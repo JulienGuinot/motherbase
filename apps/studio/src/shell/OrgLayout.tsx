@@ -85,7 +85,7 @@ export default function OrgLayout({ children }: { children: ReactNode }) {
         )}
       </aside>
 
-      <main className="flex min-w-0 flex-1 flex-col overflow-auto pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+      <main className="flex min-w-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable] pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         <div className="flex items-center gap-2 border-b p-3 hairline md:hidden">
           <span className="min-w-0 flex-1"><OrgSwitcher /></span>
           {canCreateProject && (

@@ -1,4 +1,5 @@
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { FLAT_DOMAIN } from '@/shared/ui/charts/flat-domain';
 
 // Themed bar chart for categorical/discrete series (e.g. row counts per table).
 export default function BarTrend<T extends object>({
@@ -30,6 +31,8 @@ export default function BarTrend<T extends object>({
   categoryWidth?: number;
 }) {
   const tick = { fill: 'var(--text-mute)', fontSize: 10 };
+  // Same as AreaTrend: an all-zero series would otherwise get recharts' 0..4 axis.
+  const valueDomain = data.every(point => !Number(point[yKey])) ? FLAT_DOMAIN : undefined;
   const tooltip = (
     <Tooltip
       contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12 }}
@@ -46,6 +49,7 @@ export default function BarTrend<T extends object>({
         <BarChart data={data} layout="vertical" margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
           <XAxis
             type="number"
+            domain={valueDomain}
             tick={tick}
             tickFormatter={format ? v => format(Number(v)) : undefined}
             stroke="var(--border)"
@@ -67,7 +71,7 @@ export default function BarTrend<T extends object>({
         ) : (
           <XAxis dataKey={xKey} tick={tick} stroke="var(--border)" interval={0} angle={-30} textAnchor="end" height={54} />
         )}
-        <YAxis tick={tick} tickFormatter={format ? v => format(Number(v)) : undefined} stroke="var(--border)" width={44} />
+        <YAxis tick={tick} domain={valueDomain} tickFormatter={format ? v => format(Number(v)) : undefined} stroke="var(--border)" width={44} />
         {tooltip}
         <Bar dataKey={yKey} fill={color} radius={[3, 3, 0, 0]} isAnimationActive={false} />
       </BarChart>

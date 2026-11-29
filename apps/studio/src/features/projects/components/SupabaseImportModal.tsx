@@ -325,7 +325,7 @@ function ImportPreviewView({ preview }: { preview: SupabaseImportPreview }) {
       {preview.buckets.length > 0 && (
         <div className="max-h-24 overflow-y-auto">
           {/* Labelled: without it these rows read as more tables. */}
-          <div className="mt-2 text-[10px] uppercase tracking-wide" style={{ color: 'var(--text-mute)' }}>Buckets</div>
+          <div className="mt-2 text-[11px] font-semibold" style={{ color: 'var(--text-mute)' }}>Buckets</div>
           {preview.buckets.map(b => (
             <div key={b.name} className="flex justify-between border-t hairline py-1" style={{ color: 'var(--text-mute)' }}>
               <span className="mono truncate">{b.name}</span>
@@ -336,7 +336,7 @@ function ImportPreviewView({ preview }: { preview: SupabaseImportPreview }) {
       )}
       {preview.edgeFunctions.length > 0 && (
         <>
-          <div className="mt-2 text-[10px] uppercase tracking-wide" style={{ color: 'var(--text-mute)' }}>Edge functions</div>
+          <div className="mt-2 text-[11px] font-semibold" style={{ color: 'var(--text-mute)' }}>Edge functions</div>
           <div className="break-words font-mono text-[11px]" style={{ color: 'var(--text-mute)' }}>
             {preview.edgeFunctions.join(', ')}
           </div>

@@ -149,7 +149,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
         {/* Bottom padding on phones keeps the end of every page clear of the
             fixed navigation pill. */}
-        <main className="flex flex-1 min-h-0 flex-col overflow-y-auto overflow-x-hidden pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+        <main className="flex flex-1 min-h-0 flex-col overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
           {children}
         </main>
 

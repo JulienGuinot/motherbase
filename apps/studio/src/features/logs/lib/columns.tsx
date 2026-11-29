@@ -121,7 +121,7 @@ function TaggedMessage({ message, source, expanded }: { message: string; source:
       {/* Same slot, same type size as the HTTP method it sits under: the row
           is one line of text, not a line with a smaller word bolted to it. */}
       <span
-        className="w-14 shrink-0 text-right uppercase"
+        className="w-14 shrink-0 text-right"
         style={{ color: tagged.outcome ? outcomeColor(tagged.outcome) : undefined, fontWeight: 600 }}
       >
         {tagged.outcome}
@@ -206,7 +206,7 @@ export function baseLogColumns<T extends LogLike>(): LogColumn<T>[] {
   return [
     {
       key: 'time',
-      label: 'time',
+      label: 'Time',
       width: 'w-[86px]',
       defaultOn: true,
       render: entry => (
@@ -217,15 +217,15 @@ export function baseLogColumns<T extends LogLike>(): LogColumn<T>[] {
     },
     {
       key: 'level',
-      label: 'level',
+      label: 'Level',
       width: 'w-[62px]',
       defaultOn: true,
       render: entry => {
         const style = LEVEL_STYLE[entry.level];
         return (
           <span
-            className="flex w-[62px] shrink-0 items-center gap-1.5 uppercase"
-            style={{ color: style.color, fontSize: 10, fontWeight: 650, letterSpacing: '.04em', marginTop: 1 }}
+            className="flex w-[62px] shrink-0 items-center gap-1.5"
+            style={{ color: style.color, fontSize: 11, fontWeight: 600, marginTop: 1 }}
           >
             <span className={`dot ${style.dot}`} style={{ flexShrink: 0 }} />
             {entry.level}
@@ -235,7 +235,7 @@ export function baseLogColumns<T extends LogLike>(): LogColumn<T>[] {
     },
     {
       key: 'source',
-      label: 'source',
+      label: 'Source',
       width: 'w-20',
       defaultOn: true,
       render: entry => (
@@ -246,7 +246,7 @@ export function baseLogColumns<T extends LogLike>(): LogColumn<T>[] {
     },
     {
       key: 'message',
-      label: 'message',
+      label: 'Message',
       required: true,
       defaultOn: true,
       render: (entry, expanded) => (
@@ -257,25 +257,25 @@ export function baseLogColumns<T extends LogLike>(): LogColumn<T>[] {
     },
     {
       key: 'ip',
-      label: 'ip',
+      label: 'IP',
       width: 'w-[120px]',
       render: entry => <Text value={entry.ip} width="w-[120px] shrink-0" mono />,
     },
     {
       key: 'userAgent',
-      label: 'user agent',
+      label: 'User agent',
       width: 'w-[180px]',
       render: entry => <Text value={entry.userAgent} width="w-[180px] shrink-0" />,
     },
     {
       key: 'userId',
-      label: 'user',
+      label: 'User',
       width: 'w-[110px]',
       render: entry => <Text value={entry.userId} width="w-[110px] shrink-0" mono />,
     },
     {
       key: 'requestId',
-      label: 'request id',
+      label: 'Request ID',
       width: 'w-[120px]',
       render: entry => <Text value={httpDetails(entry).requestId} width="w-[120px] shrink-0" mono />,
     },

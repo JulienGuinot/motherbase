@@ -40,7 +40,7 @@ export default function Advisor() {
       />
 
       {shield.isError && (
-        <div role="alert" className="card flex items-start gap-3 p-4" style={{ borderLeftColor: 'var(--danger)', borderLeftWidth: 3 }}>
+        <div role="alert" className="card flex items-start gap-3 p-4" style={{ borderColor: 'var(--danger)' }}>
           <AlertTriangle size={18} className="shrink-0" style={{ color: 'var(--danger)' }} />
           <div>
             <p className="text-[13px] font-semibold">{report ? 'The latest scan failed' : 'Checks could not be loaded'}</p>

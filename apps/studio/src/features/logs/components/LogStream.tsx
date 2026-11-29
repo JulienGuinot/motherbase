@@ -98,7 +98,7 @@ export function LogStream<T extends LogLike>({
             Hidden on a phone, where the message wraps under the other cells
             and there is no column left for a caption to sit over. */}
         <div
-          className="sticky top-0 z-10 hidden items-center gap-3 sm:flex border-b hairline py-1.5 pl-4 pr-12 text-[10px] uppercase tracking-wider"
+          className="sticky top-0 z-10 hidden items-center gap-3 sm:flex border-b hairline py-1.5 pl-4 pr-12 font-sans text-[11px] font-semibold"
           style={{ background: 'var(--surface-2)', color: 'var(--text-mute)' }}
         >
           <span className="w-[11px] shrink-0" />

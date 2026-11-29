@@ -3,7 +3,7 @@ import type { SelectOption } from './select-model';
 
 export function SelectGroupCaption({ label }: { label: string }) {
   return (
-    <div className="label" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.04em', padding: '6px 8px 2px' }}>
+    <div className="label" style={{ fontSize: 11, fontWeight: 600, padding: '6px 8px 2px' }}>
       {label}
     </div>
   );

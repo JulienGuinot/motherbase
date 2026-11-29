@@ -1,4 +1,5 @@
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { FLAT_DOMAIN } from '@/shared/ui/charts/flat-domain';
 
 // Themed area chart. Colors come from CSS vars so it tracks light/dark. `data`
 // is an array of points; `xKey`/`yKey` select the fields; `color` is a CSS var.
@@ -20,6 +21,9 @@ export default function AreaTrend<T extends object>({
   labelFormat?: (v: string) => string;
 }) {
   const gradId = `grad-${yKey}`;
+  // recharts scales an all-zero series to 0..4, which a percent formatter
+  // turns into an axis that tops out at 400%. A flat line needs a unit axis.
+  const flat = data.every(point => !Number(point[yKey]));
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
@@ -41,6 +45,7 @@ export default function AreaTrend<T extends object>({
           tickFormatter={format ? (v => format(Number(v))) : undefined}
           stroke="var(--border)"
           width={44}
+          domain={flat ? FLAT_DOMAIN : undefined}
         />
         <Tooltip
           contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12 }}
