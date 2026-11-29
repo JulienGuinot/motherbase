@@ -9,6 +9,19 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
+## [1.2.1] - 2026-11-29
+
+- Studio: the console reports its real version (the server package said
+  1.0.0), and Settings shows the signed-in operator instead of the proxy's
+  service identity.
+- Studio: the project overview's Advisor card counts the same findings as the
+  Advisor page, and the "Compute" card is now "Host CPU", since it counts the
+  host's cores rather than the project's CPU cap.
+- Studio: shortcut hints read Ctrl off Apple platforms; an all-zero chart no
+  longer gets a 0 to 400% axis; labels are sentence case throughout.
+- Studio: search boxes have accessible labels and a clear button, pager
+  buttons have names, and the Logs sources become a pill bar on small screens.
+
 ## [1.2.0] - 2026-11-28
 
 - Security: the Data API roles (`anon`, `authenticated`, `service_role`,
