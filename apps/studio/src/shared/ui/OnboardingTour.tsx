@@ -89,10 +89,12 @@ export function OnboardingTour({
         <div
           className="fixed modal-fade"
           style={{
-            top: rect.top - pad,
-            left: rect.left - pad,
-            width: rect.width + pad * 2,
-            height: rect.height + pad * 2,
+            // Kept inside the viewport: a nav-rail target sits at x=0, and its
+            // outline was cut off by the window edge.
+            top: Math.max(4, rect.top - pad),
+            left: Math.max(4, rect.left - pad),
+            width: rect.right + pad - Math.max(4, rect.left - pad),
+            height: rect.bottom + pad - Math.max(4, rect.top - pad),
             borderRadius: 'var(--radius-md)',
             boxShadow: '0 0 0 9999px rgba(4,5,7,0.72)',
             outline: '2px solid var(--accent)',

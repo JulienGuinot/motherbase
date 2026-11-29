@@ -173,7 +173,7 @@ export default function Branches() {
                     onOpen={() => router.push(`/p/${encodeURIComponent(branch.project)}/overview`)} />
                 ))}
                 {branches.length === 1 && (
-                  <div className="px-5 py-6"><EmptyState title="No branches yet" description="Create one below." /></div>
+                  <div className="px-5 py-6"><EmptyState title="No preview branches yet" description="Only production exists. Create a branch below to try a change on its own copy." /></div>
                 )}
               </div>
             )}

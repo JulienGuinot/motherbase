@@ -42,9 +42,9 @@ describe('log columns', () => {
 
   it('keeps a caption for every visible column', () => {
     renderStream([entry()], ['time', 'ip']);
-    expect(screen.getByText('ip')).toBeInTheDocument();
+    expect(screen.getByText('IP')).toBeInTheDocument();
     // The message column cannot be turned off, so its caption is always there.
-    expect(screen.getByText('message')).toBeInTheDocument();
+    expect(screen.getByText('Message')).toBeInTheDocument();
   });
 
   it('falls back to parsing the message when the server sent no structured fields', () => {

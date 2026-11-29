@@ -642,6 +642,13 @@ canvas {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/* SearchField: the ring goes on the box. The global *:focus-visible outline
+   drew it inside, hugging the bare input. !important to beat .hairline-strong. */
+.search-field:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
 .list-input[aria-disabled="true"] {
   opacity: .6;
   cursor: not-allowed;

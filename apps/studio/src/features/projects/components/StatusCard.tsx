@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 
-// Compact Supabase-style status tile: an icon, an uppercase label, and a value
+// Compact Supabase-style status tile: an icon, a label, and a value
 // (or an honest empty state). Optionally clickable to deep-link into a section.
 export function StatusCard({
   icon: Icon,

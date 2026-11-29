@@ -1,6 +1,7 @@
 'use client';
 
-import { Download, Search } from 'lucide-react';
+import { Download } from 'lucide-react';
+import { SearchField } from '@/shared/ui/SearchField';
 import { Segmented } from '@/features/auth/components/Segmented';
 import type { AccountFilter, RoleFilter, VerifFilter } from '@/features/auth/types';
 import type { UserFilters } from '@/features/auth/hooks/useUserFilters';
@@ -9,18 +10,7 @@ import type { UserFilters } from '@/features/auth/hooks/useUserFilters';
 export function UsersToolbar({ filters, onExport }: { filters: UserFilters; onExport: () => void }) {
   return (
     <div className="card flex flex-wrap items-center gap-3 p-3">
-      <div
-        className="flex flex-1 min-w-[200px] items-center gap-2 border hairline-strong px-3 py-1.5"
-        style={{ background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)' }}
-      >
-        <Search size={12} style={{ color: 'var(--text-mute)' }} />
-        <input
-          value={filters.query}
-          onChange={e => filters.setQuery(e.target.value)}
-          placeholder="Search"
-          className="w-full bg-transparent text-[13px] outline-none placeholder:opacity-50"
-        />
-      </div>
+      <SearchField value={filters.query} onChange={filters.setQuery} label="Search users" placeholder="Search users…" />
 
       <Segmented
         label="Role"

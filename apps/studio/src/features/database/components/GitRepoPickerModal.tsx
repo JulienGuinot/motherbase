@@ -95,7 +95,8 @@ export function GitRepoPickerModal({
                 autoFocus
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder="Search repositories..."
+                aria-label="Search repositories"
+                placeholder="Search repositories…"
                 className="w-full bg-transparent text-[12px] outline-none placeholder:opacity-50"
               />
             </div>

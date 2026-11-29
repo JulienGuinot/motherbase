@@ -66,7 +66,10 @@ export default function Projects() {
           <span className="tabular-nums">
             {fleet.orgName && <span style={{ color: 'var(--text)' }}>{fleet.orgName}</span>}
             {fleet.orgName && ' · '}
-            {fleet.projects.length} project{fleet.projects.length !== 1 ? 's' : ''} · {running} running
+            {/* "0 projects · 0 running" while the list loads reads as an empty fleet. */}
+            {fleet.loading
+              ? 'Loading projects…'
+              : `${fleet.projects.length} project${fleet.projects.length !== 1 ? 's' : ''} · ${running} running`}
           </span>
         }
         actions={
@@ -75,8 +78,14 @@ export default function Projects() {
               className="chip"
               title={fleet.dnsChecks.map(check => `${check.name}: ${check.message}`).join('\n') || 'DNS checks pending'}
             >
-              <span className="dot" style={{ background: fleet.dnsOk ? 'var(--green)' : 'var(--red)' }} />
-              DNS {fleet.dnsOk ? 'ok' : 'check'}
+              {/* No checks yet is pending, not failing: a red dot on every page load cried wolf. */}
+              <span
+                className="dot"
+                style={{
+                  background: fleet.dnsChecks.length === 0 ? 'var(--text-mute)' : fleet.dnsOk ? 'var(--green)' : 'var(--red)',
+                }}
+              />
+              DNS {fleet.dnsChecks.length === 0 ? '…' : fleet.dnsOk ? 'ok' : 'issue'}
             </span>
             {fleet.canCreate && (
               <button onClick={fleet.newProject} className="btn btn-primary">

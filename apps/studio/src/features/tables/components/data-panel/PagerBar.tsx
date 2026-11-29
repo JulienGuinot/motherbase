@@ -41,9 +41,9 @@ export function PagerBar({
         </span>
       )}
       <div className="flex items-center gap-1">
-        <button disabled={page <= 1} onClick={() => onPageChange(page - 1)} className="btn btn-ghost"><ChevronLeft size={12} /></button>
+        <button disabled={page <= 1} onClick={() => onPageChange(page - 1)} className="btn btn-ghost" aria-label="Previous page"><ChevronLeft size={12} /></button>
         <span className="px-2 tabular-nums">{page} / {totalPages}</span>
-        <button disabled={page >= totalPages} onClick={() => onPageChange(page + 1)} className="btn btn-ghost"><ChevronRight size={12} /></button>
+        <button disabled={page >= totalPages} onClick={() => onPageChange(page + 1)} className="btn btn-ghost" aria-label="Next page"><ChevronRight size={12} /></button>
       </div>
     </div>
   );

@@ -87,6 +87,7 @@ function CommandPaletteContent({ onClose }: { onClose: () => void }) {
             value={q}
             onChange={e => { setQ(e.target.value); setIdx(0); }}
             onKeyDown={onKey}
+            aria-label="Command"
             placeholder="Type a command, page, or action…"
             className="flex-1 bg-transparent text-sm outline-none placeholder:opacity-50"
           />

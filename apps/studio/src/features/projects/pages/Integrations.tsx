@@ -3,7 +3,8 @@
 import { getErrorMessage } from '@/shared/lib/errors';
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Search, X } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
+import { SearchField } from '@/shared/ui/SearchField';
 import { projectsApi } from '@/features/projects/api/projects.api';
 import { useIntegrations } from '@/features/projects/hooks/useProjects';
 import { useToast } from '@/shared/lib/toast';
@@ -162,23 +163,7 @@ export default function Integrations() {
           every app store uses and the thing this page was missing at twenty-one
           providers. */}
       <div className="space-y-3">
-        <div
-          className="flex items-center gap-2 border hairline-strong px-3 py-2"
-          style={{ background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)' }}
-        >
-          <Search size={13} style={{ color: 'var(--text-mute)' }} />
-          <input
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Search integrations…"
-            className="w-full bg-transparent text-[13px] outline-none placeholder:opacity-50"
-          />
-          {query && (
-            <button onClick={() => setQuery('')} title="Clear search" style={{ color: 'var(--text-mute)' }}>
-              <X size={13} />
-            </button>
-          )}
-        </div>
+        <SearchField value={query} onChange={setQuery} label="Search integrations" placeholder="Search integrations…" className="w-full" />
 
         <div className="flex flex-wrap gap-2">
           {filterPill(ALL, `All · ${integrations.length}`)}

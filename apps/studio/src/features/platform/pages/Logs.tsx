@@ -4,7 +4,7 @@ import { useMemo, useReducer } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
-import { PageShell } from '@/shared/ui/PageHeader';
+import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
 import { useContextMenu } from '@/shared/hooks/useContextMenu';
 import { LogContextMenu } from '@/features/logs/components/LogContextMenu';
 import { LogField } from '@/features/logs/components/LogField';
@@ -90,6 +90,9 @@ export default function Logs() {
 
   return (
     <PageShell width="wide">
+      {/* Every other org page opens with its title; this one opened on a chart. */}
+      <PageHeader size="md" title="Logs" />
+
       <LogStreamHeader
         paused={stream.paused}
         shown={stream.filtered.length}

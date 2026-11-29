@@ -62,7 +62,9 @@ export function useProjectOverview() {
   // over them was the share of log lines that were not errors, and a project
   // with no logs at all scored a confident 100%.
   const telemetry = shieldQuery.data?.telemetry.counts;
-  const advisorCounts = shieldQuery.data?.advisor.counts;
+  // The report's own counts, over every recommendation: `advisor.counts` covers
+  // only the schema advisor and disagreed with the Advisor page's totals.
+  const advisorCounts = shieldQuery.data?.counts;
 
   const migrations = migrationsQuery.data ?? [];
   const lastMigration = migrations.find(m => m.appliedAt) ?? null;

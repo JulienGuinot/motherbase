@@ -54,7 +54,7 @@ export function QueryBar({
           every other control onto a second line. */}
       <div className="input flex items-center gap-2 py-1.5" style={{ background: 'var(--surface-2)', width: 'auto' }}>
         <Search size={12} style={{ color: 'var(--text-mute)' }} />
-        <input value={search} onChange={event => onSearchChange(event.target.value)} placeholder="Filter loaded rows…" className="w-44 bg-transparent text-[12px] outline-none placeholder:opacity-60" />
+        <input value={search} onChange={event => onSearchChange(event.target.value)} aria-label="Filter loaded rows" placeholder="Filter loaded rows…" className="w-44 bg-transparent text-[12px] outline-none placeholder:opacity-60" />
       </div>
 
       <FilterControl filters={filters} onChange={onFiltersChange} open={filtersOpen} onOpenChange={onFiltersOpenChange} />

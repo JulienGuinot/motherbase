@@ -204,6 +204,7 @@ export default function Select({
                 value={query}
                 onChange={e => { setQuery(e.target.value); setActive(0); }}
                 onKeyDown={onKeyDown}
+                aria-label="Filter options"
                 placeholder="Filter…"
                 style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', color: 'var(--text)', fontSize: 13 }}
               />

@@ -24,7 +24,7 @@ export default function MessageList({ entries, streaming }: { entries: ChatEntry
         return (
           <div key={entry.id} className="group flex flex-col gap-1.5">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--text-mute)' }}>
+              <span className="text-[11px]" style={{ color: 'var(--text-mute)' }}>
                 {entry.role === 'user' ? 'You' : 'Assistant'}
               </span>
               {entry.model && (

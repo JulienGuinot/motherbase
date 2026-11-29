@@ -1,6 +1,6 @@
 {
   "name": "@motherbase/server",
-  "version": "1.0.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Motherbase API + Platform Console server.",
   "main": "dist/app.js",
