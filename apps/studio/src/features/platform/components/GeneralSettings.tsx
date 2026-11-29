@@ -1,6 +1,9 @@
 import type React from 'react';
-import { Moon, Sun, Monitor, Trash2, Database, KeyRound, Globe, RefreshCw } from 'lucide-react';
-import { useSession, usePlatformConnectInfo } from '@/features/platform/hooks/usePlatform';
+import { useQuery } from '@tanstack/react-query';
+import { Moon, Sun, Monitor, Trash2, RefreshCw } from 'lucide-react';
+import { usePlatformConnectInfo } from '@/features/platform/hooks/usePlatform';
+import { usePlatformMe } from '@/features/platform/hooks/usePlatformAccess';
+import { platform } from '@/shared/lib/api';
 import { usePreferences } from '@/shared/lib/theme';
 import { useToast } from '@/shared/lib/toast';
 import { Section } from '@/shared/ui/Section';
@@ -24,18 +27,6 @@ function PreferenceOption({ active, onClick, icon: Icon, label }: { active: bool
   );
 }
 
-function Tile({ icon: Icon, title, desc }: { icon: React.ComponentType<{ size?: number }>; title: string; desc: string }) {
-  return (
-    <div className="card flex items-start gap-3 p-4">
-      <Icon size={16} />
-      <div>
-        <div className="text-[13px]" style={{ fontWeight: 600 }}>{title}</div>
-        <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-mute)' }}>{desc}</div>
-      </div>
-    </div>
-  );
-}
-
 export function GeneralSettings() {
   const {
     theme,
@@ -48,7 +39,10 @@ export function GeneralSettings() {
   } = usePreferences();
   const toast = useToast();
 
-  const sessionQ = useSession();
+  // The console operator, not the project's admin session: through the console
+  // proxy that one is the service identity, with no email and id "platform".
+  const sessionQ = usePlatformMe();
+  const versionQ = useQuery({ queryKey: ['platform-version'], queryFn: platform.version, staleTime: 5 * 60 * 1000, retry: false });
 
   // The project's real public API URL (built server-side from BASE_HOST), not the
   // console proxy origin. Same source as the Connect page.
@@ -111,9 +105,10 @@ export function GeneralSettings() {
           <SettingRow label="API base URL" hint="The project's public API endpoint (clients call this directly).">
             <span className="mono text-[12px] break-all">{publicApiUrl}</span>
           </SettingRow>
-          <SettingRow label="Console basename"><span className="mono text-[12px]">/console</span></SettingRow>
-          <SettingRow label="Build" hint="Vite + React 19 + Tailwind v4.">
-            <span className="text-[12px]" style={{ color: 'var(--text-mute)' }}>vite · v1.0</span>
+          <SettingRow label="Motherbase version">
+            <span className="mono text-[12px]" style={{ color: 'var(--text-mute)' }}>
+              {versionQ.data ? `v${versionQ.data.current}` : '…'}
+            </span>
           </SettingRow>
         </Section>
 
@@ -143,13 +138,6 @@ export function GeneralSettings() {
           </SettingRow>
         </Section>
       </div>
-
-      {/* Surface tiles */}
-      <section className="grid gap-3 md:grid-cols-3">
-        <Tile icon={Database} title="Schema" desc="Browse models, columns, types." />
-        <Tile icon={KeyRound} title="Secrets" desc="Editable from the Settings provider tabs." />
-        <Tile icon={Globe} title="Regions" desc="Single-region deployment." />
-      </section>
     </div>
   );
 }

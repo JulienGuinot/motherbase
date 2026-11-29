@@ -10,7 +10,6 @@ export const platformApi = {
   cloneStaging: (targetDatabaseUrl: string) =>
     api.post('/admin/backups/clone-staging', { targetDatabaseUrl, confirm: 'CLONE' }),
 
-  session: () => api.get('/admin/session').then(r => r.data.data),
   connectInfo: () =>
     api.get('/admin/connect-info').then(r => r.data.data as { apiUrl?: string }),
 };

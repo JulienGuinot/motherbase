@@ -9,6 +9,7 @@ import type { SqlTab } from '@/features/sql/types';
 import { downloadCSV, downloadJSON } from '@/shared/lib/export';
 import { CodeBlock } from '@/shared/ui/CodeBlock';
 import { SqlModeBadge } from '@/features/sql/components/SqlModeBadge';
+import { useModKey } from '@/shared/lib/mod-key';
 
 const EDITOR_HEIGHT_KEY = 'mb.sql.editorHeight';
 const MIN_EDITOR = 96;
@@ -132,6 +133,7 @@ export function SqlWorkspace({
   onFormat, onSaveSnippet, onRun, onSqlChange,
 }: SqlWorkspaceProps) {
   const { height, applyHeight, persistHeight, editorRef, onDragStart } = useEditorHeight();
+  const mod = useModKey();
 
   return (
     <section className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -152,10 +154,10 @@ export function SqlWorkspace({
         </div>
         <div className="flex shrink-0 items-center gap-1 px-1 sm:gap-2 sm:px-3">
           <SqlModeBadge />
-          <button onClick={onFormat} className="btn btn-ghost" title="Format SQL (⇧⌘F)"><WandSparkles size={14} /></button>
+          <button onClick={onFormat} className="btn btn-ghost" title={`Format SQL (${mod}+Shift+F)`}><WandSparkles size={14} /></button>
           <button onClick={onSaveSnippet} className="btn btn-ghost" title="Save as snippet"><Save size={14} /></button>
           <button onClick={onRun} disabled={running} className="btn btn-primary">
-            <Play size={12} /> {running ? 'Running…' : 'Run'} <kbd style={{ background: 'rgba(0,0,0,0.18)', border: 'none', color: 'var(--accent-fg)' }}>⌘↵</kbd>
+            <Play size={12} /> {running ? 'Running…' : 'Run'} <kbd style={{ background: 'rgba(0,0,0,0.18)', border: 'none', color: 'var(--accent-fg)' }}>{mod}+↵</kbd>
           </button>
         </div>
       </div>
@@ -214,7 +216,7 @@ export function SqlWorkspace({
               </div>
             )}
           </>
-        ) : <span>Press ⌘↵ to execute</span>}
+        ) : <span>Press {mod}+↵ to execute</span>}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
@@ -250,7 +252,7 @@ export function SqlWorkspace({
         {!active.result && !active.error && !running && (
           <div className="flex flex-col items-center justify-center gap-3 p-16 text-center" style={{ color: 'var(--paper-mute)' }}>
             <span className="text-[22px]" style={{ fontWeight: 600, letterSpacing: '-0.01em' }}>Ready.</span>
-            <p className="text-[12px]">Write SQL above and press <kbd>⌘</kbd> <kbd>↵</kbd> · or browse the library on the left.</p>
+            <p className="text-[12px]">Write SQL above and press <kbd>{mod}</kbd> <kbd>↵</kbd> · or browse the library on the left.</p>
           </div>
         )}
       </div>

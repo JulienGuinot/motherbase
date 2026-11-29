@@ -16,6 +16,7 @@ import {
 import { useSignOut } from '@/shared/hooks/useSignOut';
 import { platform } from '@/shared/lib/api';
 import { usePreferences } from '@/shared/lib/theme';
+import { useModKey } from '@/shared/lib/mod-key';
 import { useToast } from '@/shared/lib/toast';
 import CommandPalette from '@/shared/ui/CommandPalette';
 import { FetchProgress } from '@/shared/ui/FetchProgress';
@@ -41,6 +42,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const platformMeQ = usePlatformMe();
   const canManageRuntime = hasPlatformCapability(platformMeQ.data, 'runtime.manage');
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const mod = useModKey();
   const [shellBusy, setShellBusy] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(() => !hasSeenProjectOnboarding());
 
@@ -129,7 +131,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-mute)' }}>
               <Search size={14} />
               <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden lg:inline">⌘K</kbd>
+              <kbd className="hidden lg:inline">{mod}+K</kbd>
             </button>
             {id && canManageRuntime && (
               <button onClick={copyProjectShell} disabled={shellBusy} className="btn btn-ghost hidden sm:inline-flex" title="Copy project shell command">
