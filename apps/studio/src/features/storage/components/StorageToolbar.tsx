@@ -1,4 +1,5 @@
-import { Grid3x3, List, Search, UploadCloud } from 'lucide-react';
+import { Grid3x3, List, UploadCloud } from 'lucide-react';
+import { SearchField } from '@/shared/ui/SearchField';
 import {
   ALL_FILES_ICON,
   FILE_CATEGORY_FILTERS,
@@ -32,18 +33,7 @@ export function StorageToolbar({
 }: StorageToolbarProps) {
   return (
     <div className="card flex flex-wrap items-center gap-3 p-3">
-      <div
-        className="flex flex-1 min-w-[200px] items-center gap-2 border hairline-strong px-3 py-1.5"
-        style={{ background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)' }}
-      >
-        <Search size={12} style={{ color: 'var(--text-mute)' }} />
-        <input
-          value={query}
-          onChange={event => onQueryChange(event.target.value)}
-          placeholder="Search by key, bucket, owner..."
-          className="w-full bg-transparent text-[13px] outline-none placeholder:opacity-50"
-        />
-      </div>
+      <SearchField value={query} onChange={onQueryChange} label="Search files" placeholder="Search by key, bucket, owner…" />
 
       <div
         className="flex max-w-full overflow-x-auto border hairline-strong"

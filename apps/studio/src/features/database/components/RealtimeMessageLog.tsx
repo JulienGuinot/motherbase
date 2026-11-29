@@ -103,7 +103,8 @@ export function RealtimeMessageLog({
           <input
             value={search}
             onChange={e => onSearch(e.target.value)}
-            placeholder="Filter by event or channel..."
+            aria-label="Filter messages"
+            placeholder="Filter by event or channel…"
             className="w-44 bg-transparent text-[12px] outline-none placeholder:opacity-50"
           />
         </div>

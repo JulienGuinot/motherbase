@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Power, PowerOff, Copy, Hash, Search, X } from 'lucide-react';
+import { Power, PowerOff, Copy, Hash } from 'lucide-react';
+import { SearchField } from '@/shared/ui/SearchField';
 import { extensionsApi } from '@/features/database/api/extensions.api';
 import { useExtensions } from '@/features/database/hooks/useExtensions';
 import { useToast } from '@/shared/lib/toast';
@@ -109,23 +110,7 @@ export default function Extensions() {
         title="Extensions"
         subtitle="Enable PostgreSQL extensions for your database."
         actions={
-          <div
-            className="flex w-[min(320px,60vw)] items-center gap-2 border hairline-strong px-3 py-1.5"
-            style={{ background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)' }}
-          >
-            <Search size={12} style={{ color: 'var(--text-mute)' }} />
-            <input
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="Search extensions…"
-              className="w-full bg-transparent text-[13px] outline-none placeholder:opacity-50"
-            />
-            {query && (
-              <button onClick={() => setQuery('')} title="Clear" style={{ color: 'var(--text-mute)' }}>
-                <X size={12} />
-              </button>
-            )}
-          </div>
+          <SearchField value={query} onChange={setQuery} label="Search extensions" placeholder="Search extensions…" className="w-[min(320px,60vw)]" />
         }
       />
 

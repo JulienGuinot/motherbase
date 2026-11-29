@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
-import { Pause, Play, RefreshCw, Search, X } from 'lucide-react';
+import { Pause, Play, RefreshCw, X } from 'lucide-react';
+import { SearchField } from '@/shared/ui/SearchField';
 import CopyButton from '@/shared/ui/CopyButton';
 import ExportButton from '@/shared/ui/ExportButton';
 import RangePicker from '@/shared/ui/RangePicker';
@@ -59,23 +60,7 @@ export function LogToolbar<T extends LogLike>({
       {/* Two bands rather than one wrapping row of thirteen controls: what
           window am I looking at, then what am I filtering it by. */}
       <div className="flex flex-wrap items-center gap-2 p-2.5">
-        <div
-          className="flex min-w-[220px] flex-1 items-center gap-2 border hairline-strong px-3 py-1.5"
-          style={{ background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)' }}
-        >
-          <Search size={12} style={{ color: 'var(--text-mute)' }} />
-          <input
-            value={stream.query}
-            onChange={e => stream.setQuery(e.target.value)}
-            placeholder="Search messages…"
-            className="w-full bg-transparent text-[13px] outline-none placeholder:opacity-50"
-          />
-          {stream.query && (
-            <button onClick={() => stream.setQuery('')} title="Clear search" style={{ color: 'var(--text-mute)' }}>
-              <X size={12} />
-            </button>
-          )}
-        </div>
+        <SearchField value={stream.query} onChange={stream.setQuery} label="Search messages" placeholder="Search messages…" className="min-w-[220px] flex-1" />
 
         <RangePicker value={stream.range} onChange={stream.setRange} ranges={ranges} />
 

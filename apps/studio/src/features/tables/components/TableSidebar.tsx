@@ -40,7 +40,7 @@ export function TableSidebar({
       <div className="border-b hairline p-2">
         <div className="flex items-center gap-2 px-2">
           <Search size={12} style={{ color: 'var(--paper-mute)' }} />
-          <input value={search} onChange={event => onSearchChange(event.target.value)} placeholder="Filter..." className="w-full bg-transparent py-1.5 text-[12px] outline-none placeholder:opacity-50" />
+          <input value={search} onChange={event => onSearchChange(event.target.value)} aria-label="Filter tables" placeholder="Filter tables…" className="w-full bg-transparent py-1.5 text-[12px] outline-none placeholder:opacity-50" />
         </div>
       </div>
       <ul className="flex-1 overflow-auto">

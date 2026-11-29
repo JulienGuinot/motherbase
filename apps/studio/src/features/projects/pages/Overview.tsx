@@ -116,8 +116,10 @@ export default function Overview() {
         />
         <StatusCard
           icon={Cpu}
-          label="Compute"
-          value={`${overview.system?.cpuCount ?? '-'} vCPU`}
+          // os.cpus() inside the container counts the host's cores, not this
+          // project's CPU cap, which the Projects grid shows as "x cores".
+          label="Host CPU"
+          value={`${overview.system?.cpuCount ?? '-'} cores`}
           hint={overview.system?.platform ?? 'self-hosted'}
         />
         <StatusCard
