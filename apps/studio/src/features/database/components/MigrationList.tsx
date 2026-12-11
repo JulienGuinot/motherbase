@@ -38,7 +38,7 @@ export function MigrationList({
 
   if (migrations.length === 0) {
     return (
-      <div className="card">
+      <div className="card-empty">
         <EmptyState
           size="md"
           mascot="update"

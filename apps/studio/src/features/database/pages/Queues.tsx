@@ -135,7 +135,7 @@ export default function Queues() {
                 </Section>
 
                 {data.queues.length === 0 ? (
-                  <div className="card">
+                  <div className="card-empty">
                     <EmptyState
                       size="md"
                       mascot="sleeping"

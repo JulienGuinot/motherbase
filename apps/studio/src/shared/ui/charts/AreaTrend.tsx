@@ -15,9 +15,19 @@ import type AreaTrendImpl from '@/shared/ui/charts/AreaTrend.impl';
  * The cast restores the generic signature that `dynamic()` erases, so call
  * sites keep inferring `xKey`/`yKey` from the data they pass.
  */
-const AreaTrend = dynamic(() => import('@/shared/ui/charts/AreaTrend.impl'), {
+const LazyAreaTrend = dynamic(() => import('@/shared/ui/charts/AreaTrend.impl'), {
   ssr: false,
-  loading: () => <div className="shimmer" style={{ height: 180 }} />,
+  loading: () => <div className="shimmer h-full" />,
 }) as typeof AreaTrendImpl;
 
-export default AreaTrend;
+/**
+ * The box is sized here, outside the lazy boundary, so the placeholder holds
+ * the chart's own height: a fixed 180px placeholder made a 40px chart jump.
+ */
+export default function AreaTrend<T extends object>(props: Parameters<typeof AreaTrendImpl<T>>[0]) {
+  return (
+    <div style={{ height: props.height ?? 180 }}>
+      <LazyAreaTrend {...props} />
+    </div>
+  );
+}

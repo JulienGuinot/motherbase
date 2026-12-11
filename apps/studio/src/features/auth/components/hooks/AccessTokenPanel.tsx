@@ -12,7 +12,7 @@ import { joinList, splitList } from '@/shared/lib/list-values';
 export function AccessTokenPanel({ initial, status, onSaved, toast, editable }: AuthPanelProps) {
   const initialStatic = JSON.stringify(initial.staticClaims ?? {}, null, 2);
   const [jsonError, setJsonError] = useState<string | null>(null);
-  const { v, patch, saving, save: write } = useSettingsDraft(
+  const { v, patch, saving, save: write, dirty } = useSettingsDraft(
     'auth.hooks.accessToken',
     {
       enabled: !!initial.enabled,
@@ -53,7 +53,7 @@ export function AccessTokenPanel({ initial, status, onSaved, toast, editable }: 
       title="Custom access token"
       actions={<StatusDot tone={readinessTone(state)} />}
       description="Add claims to every issued JWT."
-      footer={<button className="btn btn-primary" disabled={!editable || saving} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>}
+      footer={<button className="btn btn-primary" disabled={!editable || !dirty || saving} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>}
     >
       <ToggleRow
         label="Enable custom claims"

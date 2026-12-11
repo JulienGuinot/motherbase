@@ -168,6 +168,7 @@ export default function Overview() {
         successRate={overview.successRate}
         logLines={overview.logLines}
         sources={overview.sources}
+        activityChart={overview.activityChart}
       />
 
       {/* Each of these three was a hard-coded string on every project: "Not

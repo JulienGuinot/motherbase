@@ -17,8 +17,9 @@ export function projectFill(size: number, quota: number | undefined, diskTotal: 
   return capacity ? (size / capacity) * 100 : null;
 }
 
-function usageColor(percent: number) {
-  return percent >= 90 ? 'var(--red)' : percent >= 75 ? 'var(--amber)' : 'var(--accent)';
+/** Amber and red past the warning lines; below them, `calm` (the bar's own colour). */
+function usageColor(percent: number, calm: string) {
+  return percent >= 90 ? 'var(--red)' : percent >= 75 ? 'var(--amber)' : calm;
 }
 
 /**
@@ -52,7 +53,7 @@ export function DiskUsageCard() {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-[13px]" style={{ color: 'var(--text-dim)' }}>Server disk</span>
                 <span className="text-[13px] tabular-nums">
-                  <span style={{ fontWeight: 600, color: usageColor(host.percent) }}>{host.percent}%</span>
+                  <span style={{ fontWeight: 600, color: usageColor(host.percent, 'var(--text)') }}>{host.percent}%</span>
                   <span style={{ color: 'var(--text-mute)' }}>
                     {' '}· {formatBytes(host.used)} used of {formatBytes(host.total)} · {formatBytes(host.free)} free
                   </span>
@@ -107,7 +108,7 @@ export function DiskUsageCard() {
                       <div className="mt-1 h-1.5 w-full overflow-hidden" style={{ background: 'var(--surface-2)', borderRadius: 999 }}>
                         <div className="h-full" style={{
                           width: `${Math.min(100, Math.max(1, percent))}%`,
-                          background: p.quota ? usageColor(percent) : color,
+                          background: p.quota ? usageColor(percent, color) : color,
                           borderRadius: 999,
                         }} />
                       </div>

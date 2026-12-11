@@ -1,12 +1,17 @@
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { LabelList } from 'recharts';
+import { EvilBarChart } from '@/shared/ui/charts/evil/recharts-bar-chart';
 import { FLAT_DOMAIN } from '@/shared/ui/charts/flat-domain';
+import { seriesConfig } from '@/shared/ui/charts/series-config';
 
-// Themed bar chart for categorical/discrete series (e.g. row counts per table).
+// Bars, drawn by EvilCharts. Three shapes, picked from the props:
+// - `horizontal`: a ranking, with the value written at the tip of each bar;
+// - `labelFormat`: a time series, with only the window's two ends on the axis;
+// - none of these: categories along the bottom, with a value axis.
 export default function BarTrend<T extends object>({
   data,
   xKey,
   yKey,
-  color = 'var(--accent)',
+  color = 'var(--series)',
   height = 180,
   format,
   labelFormat,
@@ -30,51 +35,111 @@ export default function BarTrend<T extends object>({
   /** Room for the category labels, when horizontal. */
   categoryWidth?: number;
 }) {
-  const tick = { fill: 'var(--text-mute)', fontSize: 10 };
   // Same as AreaTrend: an all-zero series would otherwise get recharts' 0..4 axis.
   const valueDomain = data.every(point => !Number(point[yKey])) ? FLAT_DOMAIN : undefined;
-  const tooltip = (
-    <Tooltip
-      contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12 }}
-      labelStyle={{ color: 'var(--text-dim)' }}
-      labelFormatter={labelFormat ? (label: unknown) => labelFormat(String(label)) : undefined}
-      cursor={{ fill: 'var(--hover)' }}
-      formatter={(v: unknown) => (format ? format(Number(v)) : String(v ?? ''))}
-    />
-  );
+  const rows = data as Record<string, unknown>[];
+  const config = seriesConfig(yKey, color);
+  const tooltip = <EvilBarChart.Tooltip variant="frosted-glass" valueFormatter={format} labelFormatter={labelFormat} />;
 
   if (horizontal) {
+    // A ranking: the value is written at the tip of each bar, so no value axis
+    // and no grid are needed to read it.
     return (
-      <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
-          <XAxis
-            type="number"
-            domain={valueDomain}
-            tick={tick}
-            tickFormatter={format ? v => format(Number(v)) : undefined}
-            stroke="var(--border)"
-          />
-          <YAxis type="category" dataKey={xKey} tick={tick} stroke="var(--border)" width={categoryWidth} interval={0} />
+      <div style={{ height }}>
+        <EvilBarChart
+          data={rows}
+          config={config}
+          layout="horizontal"
+          barCategoryGap={8}
+          barRadius={4}
+          backgroundVariant="dots"
+          className="aspect-auto h-full"
+          chartProps={{ margin: { top: 4, right: 64, left: 0, bottom: 4 } }}
+        >
+          <EvilBarChart.XAxis domain={valueDomain} hide />
+          <EvilBarChart.YAxis dataKey={xKey} width={categoryWidth} interval={0} />
           {tooltip}
-          <Bar dataKey={yKey} fill={color} radius={[0, 3, 3, 0]} isAnimationActive={false} barSize={12} />
-        </BarChart>
-      </ResponsiveContainer>
+          <EvilBarChart.Bar
+            dataKey={yKey}
+            variant="hatched"
+            enableHoverHighlight
+            barProps={{
+              maxBarSize: 18,
+              children: (
+                <LabelList
+                  dataKey={yKey}
+                  position="right"
+                  offset={8}
+                  className="fill-muted-foreground tabular-nums"
+                  fontSize={11}
+                  formatter={(v: unknown) => (format ? format(Number(v)) : String(v ?? ''))}
+                />
+              ),
+            }}
+          />
+        </EvilBarChart>
+      </div>
+    );
+  }
+
+  if (labelFormat) {
+    // A time series: solid bars running orange into amber on a dotted field
+    // (sixty buckets are too thin to carry hatching without moiré), no value axis
+    // (the card header carries the number, the tooltip the exact one), and
+    // only the window's two ends on the time axis.
+    const first = rows[0]?.[xKey];
+    const last = rows.at(-1)?.[xKey];
+    return (
+      <div style={{ height }}>
+        <EvilBarChart
+          data={rows}
+          config={config}
+          className="aspect-auto h-full"
+          barRadius={3}
+          backgroundVariant="dots"
+          chartProps={{ margin: { top: 8, right: 0, left: 0, bottom: 0 }, barCategoryGap: '12%' }}
+        >
+          <EvilBarChart.XAxis
+            dataKey={xKey}
+            ticks={first == null || last == null ? [] : [first as string, last as string]}
+            interval={0}
+            // The two ends hug the plot's edges, so anchor them inward: a
+            // centred label on the first bar is cut off by the card.
+            tick={({ x, y, payload, index }: { x?: number | string; y?: number | string; payload?: { value?: unknown }; index?: number }) => (
+              <text x={x} y={y} dy={10} textAnchor={index === 0 ? 'start' : 'end'} className="fill-muted-foreground" fontSize={12}>
+                {labelFormat(String(payload?.value))}
+              </text>
+            )}
+          />
+          <EvilBarChart.YAxis domain={valueDomain} hide />
+          {tooltip}
+          <EvilBarChart.Bar dataKey={yKey} enableHoverHighlight />
+        </EvilBarChart>
+      </div>
     );
   }
 
   return (
-    <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-        {labelFormat ? (
-          // A time series: few, horizontal ticks, not one slanted label per bar.
-          <XAxis dataKey={xKey} tick={tick} stroke="var(--border)" tickFormatter={labelFormat} minTickGap={32} />
-        ) : (
-          <XAxis dataKey={xKey} tick={tick} stroke="var(--border)" interval={0} angle={-30} textAnchor="end" height={54} />
-        )}
-        <YAxis tick={tick} domain={valueDomain} tickFormatter={format ? v => format(Number(v)) : undefined} stroke="var(--border)" width={44} />
+    <div style={{ height }}>
+      <EvilBarChart
+        data={rows}
+        config={config}
+        className="aspect-auto h-full"
+        barRadius={4}
+        backgroundVariant="dots"
+        chartProps={{ margin: { top: 8, right: 4, left: 0, bottom: 0 } }}
+      >
+        <EvilBarChart.Grid />
+        <EvilBarChart.XAxis dataKey={xKey} interval={0} angle={-30} textAnchor="end" height={54} />
+        <EvilBarChart.YAxis
+          domain={valueDomain}
+          width={44}
+          tickCount={4}
+          tickFormatter={format ? (v: unknown) => format(Number(v)) : undefined}
+        />
         {tooltip}
-        <Bar dataKey={yKey} fill={color} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-      </BarChart>
-    </ResponsiveContainer>
+        <EvilBarChart.Bar dataKey={yKey} variant="hatched" enableHoverHighlight barProps={{ maxBarSize: 28 }} />
+      </EvilBarChart>
+    </div>
   );
 }

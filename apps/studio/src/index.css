@@ -1,28 +1,59 @@
 @import 'tailwindcss';
 
+/* `dark:` follows the theme the studio sets, not the OS preference. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* The shadcn colour names the vendored charts (src/shared/ui/charts/evil) are
+   written against, mapped onto this system's tokens so they follow the theme. */
+@theme inline {
+  --color-background: var(--surface);
+  --color-foreground: var(--text);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--text-mute);
+  --color-border: var(--border);
+  --color-primary: var(--accent);
+}
+
 /* =========================================================
-   STUDIO: Sober Studio (Notion-inspired) Design System
+   STUDIO: Sober Studio Design System
    ========================================================= */
 
 :root {
   /* Canonical: LIGHT (default) */
-  /* Canvas < content < inset controls: keep each role distinct. The whole
-     light ramp is warm (hue ~40deg, low chroma), not the blue-grey it used to
-     be: paper and cream, so the console reads as a document, not a dialog. */
-  --bg: #f0ede4;
-  --surface: #fdfcf8;
-  --surface-2: #f5f2e9;
-  --text: #211f1b;
-  --text-dim: #57524a;
-  --text-mute: #6e6860;
-  --border: #e0dbcd;
-  --border-strong: #c2baa8;
-  --hover: rgba(60, 45, 20, .06);
-  /* Burnt orange, not the SaaS #f97316. Dark enough that white sits on it at
-     4.6:1 and that it still reads as text on paper when nav items go active. */
+  /* Canvas < content < inset controls. Neutral, not warm: a control plane
+     reads as a tool, and cream paper made every panel blur into the next. */
+  /* Contrast is the point of this ramp: secondary text at 9.6:1 and muted text
+     at 6.1:1 on the canvas, borders a visible step off white, so a card is an
+     edge and not a guess. */
+  --bg: #f5f5f6;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --text: #09090b;
+  --text-dim: #3f3f46;
+  --text-mute: #5c5c66;
+  --border: #dcdce0;
+  --border-strong: #c2c2c9;
+  --hover: rgba(9, 9, 11, .05);
+  /* The interactive colour is the brand orange: primary buttons, focus, the
+     active nav item. It is the console's identity, so it is spent on actions
+     only; states keep their own hues (green ok, amber warn, red error).
+     #c94e0c carries white text at 4.6:1. */
   --accent: #c94e0c;
   --accent-fg: #fff;
   --accent-soft: rgba(201, 78, 12, .10);
+  /* The brand mark and the active-nav indicator. Decoration, never a state. */
+  --brand: #c94e0c;
+  /* The off track of a switch. A control needs 3:1 against what it sits on
+     (WCAG 1.4.11); the old track used a surface tint and was 1.2:1. */
+  --control-off: #82828c;
+  /* The one colour a data series is drawn in: the brand orange, so the charts
+     carry the console's identity. Failure series use --red; nothing else gets
+     a hue of its own. */
+  --series: var(--brand);
+  /* Where a series gradient ends (charts/series-config.ts): brand orange runs
+     into amber, a failure red into rose. Both still 3:1 on the surface. */
+  --series-end: #c27100;
+  --red-end: #c2185b;
 
   /* Status (desaturated) */
   --green: #287c46;
@@ -40,25 +71,28 @@
   --code-bg: var(--surface-2);
 
   /* Scales */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
+  /* Tight corners: a soft 10px radius is what made a panel read as a bubble. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
   --control-py: .45rem;
   --control-px: .8rem;
   --input-py: .5rem;
   --input-px: .7rem;
   --table-py: 11px;
   --table-px: 14px;
-  --shadow-sm: 0 1px 2px rgba(60, 45, 20, .07);
-  --shadow-md: 0 2px 8px rgba(60, 45, 20, .09);
-  --shadow-pop: 0 8px 28px rgba(45, 35, 15, .16);
+  /* Panels are drawn by their border alone. A drop shadow under a 1px border
+     weighted only the bottom edge, so every card looked like it floated. Shadows
+     are kept for what really floats: menus, popovers, dialogs (--shadow-pop). */
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-pop: 0 8px 28px rgba(0, 0, 0, .14);
 
-  /* Fonts. The --font-geist / --font-jetbrains / --font-gaegu vars come from
+  /* Fonts. The --font-geist / --font-jetbrains vars come from
      next/font in app/layout.tsx, so the faces are self-hosted; the tails below
      are what renders before hydration and in tests, where those vars are unset. */
   --font-sans: var(--font-geist), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, 'SF Mono', Menlo, monospace;
-  --font-display: var(--font-gaegu), var(--font-sans);
   --font-serif: var(--font-sans);
   /* serif retired */
 
@@ -68,15 +102,15 @@
   --surface-3: var(--ink-3);
   --ink-1: var(--surface);
   --ink-2: var(--surface-2);
-  --ink-3: #eae6db;
-  --ink-4: #ded9cb;
-  --ink-5: #ccc5b4;
+  --ink-3: #ececef;
+  --ink-4: #e2e2e6;
+  --ink-5: #d0d0d6;
   --paper: var(--text);
   --paper-dim: var(--text-dim);
   --paper-mute: var(--text-mute);
   --hairline: var(--border);
   --hairline-strong: var(--border-strong);
-  --ember: var(--accent);
+  --ember: var(--brand);
   --ember-glow: #f3813f;
   --lime: var(--green);
   --violet: var(--blue);
@@ -89,42 +123,43 @@
 [data-theme='dark'] {
   /* Deep canvas, restrained panel lift, then controls. Borders define edges
      without turning large surfaces into light grey blocks. */
-  --bg: #1f1f1f;
-  --surface: #262626;
-  --surface-2: #2d2d2d;
-  --text: #e9e7e3;
-  --text-dim: #b4afa6;
-  /* The warm canvas lifted every background, and #837c72 followed the old one
-     down to 3.3:1 on --surface-2 -- below WCAG AA for the 11px it is used at
-     (the pager counts, table footers, timestamps). Same hue, lifted until the
-     lightest surface clears 4.5:1; it is 4.5, 5.0 and 5.4 on the three. */
-  --text-mute: #9a938a;
-  /* Alpha, not a mid grey. A solid #2b3037 line sat several steps brighter
-     than every surface it framed, so each card read as an outlined box drawn on
-     top of the page rather than as a panel. A translucent hairline keeps the
-     same relative weight over --surface and --surface-2 alike, and the panels
-     go back to separating by value, which is what the palette was built for. */
-  --border: rgba(255, 255, 255, .07);
-  --border-strong: rgba(255, 255, 255, .14);
+  --bg: #111113;
+  --surface: #1a1a1d;
+  --surface-2: #222226;
+  --text: #f4f4f5;
+  --text-dim: #c8c8ce;
+  /* 6.1:1 on the lightest dark surface: the 11px counts and timestamps it is
+     used at need more than the AA floor. */
+  --text-mute: #a0a0a9;
+  /* Alpha, so a hairline keeps the same weight over --surface and --surface-2. */
+  --border: rgba(255, 255, 255, .11);
+  --border-strong: rgba(255, 255, 255, .20);
   --hover: rgba(255, 255, 255, .06);
   /* Dark surfaces separate by border and value, never by shadow: a drop shadow
      on a near-black panel only smears the edge it was meant to define. */
   --shadow-sm: none;
   --shadow-md: none;
   --shadow-pop: 0 16px 48px rgba(0, 0, 0, .55);
+  /* White on this orange is 2.6:1, so dark mode puts ink on it (7.6:1). */
   --accent: #f3813f;
-  --accent-fg: #24150a;
+  --accent-fg: #09090b;
   --accent-soft: rgba(243, 129, 63, .14);
+  --brand: #f3813f;
+  --control-off: #77777f;
   --green: #5fae79;
   --amber: #e0a64c;
   --red: #e0695e;
+  --series-end: #f5b335;
+  --red-end: #f06aa0;
   --blue: #4a9eff;
   --purple: #9b8ce8;
-  --code-bg: #0c0e11;
+  /* One step under the canvas, not a near-black blue: the old #0c0e11 read
+     as a hole cut through every editor and the schema canvas. */
+  --code-bg: #151517;
 
-  --ink-3: #22272e;
-  --ink-4: #2d343e;
-  --ink-5: #3b4552;
+  --ink-3: #2a2a2e;
+  --ink-4: #34343a;
+  --ink-5: #45454c;
   --ember-glow: #ff9b50;
 
   color-scheme: dark;
@@ -269,15 +304,6 @@ canvas {
   word-break: break-word !important;
 }
 
-/* Brand mark only: the wordmark and the square rail avatar. The display face is
-   the marketing site's voice, not the console's: a handwriting font on every
-   page title is what made a database control plane read as a hobby project. */
-.display-type {
-  font-family: var(--font-display);
-  font-weight: 700 !important;
-  letter-spacing: 0 !important;
-}
-
 /* Page and panel titles. Tight sans, the same face as the rest of the console:
    a control plane earns its weight from density and alignment, not from a
    35px heading shouting the name of the page you already navigated to. */
@@ -337,6 +363,13 @@ canvas {
 *:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* Native checkboxes and radios drew in the browser's own blue, beside switches
+   drawn in the accent: two "on" colours on one form. */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
 }
 
 /* Page entrance. Was 6px over 400ms with a 300ms stagger tail, so every single
@@ -509,7 +542,7 @@ canvas {
   flex: none;
   vertical-align: -0.1em;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, var(--accent), var(--ember-glow), var(--purple), var(--accent));
+  background: conic-gradient(from 0deg, var(--brand), var(--ember-glow), var(--purple), var(--brand));
   animation: orbPulse 1.6s ease-in-out infinite;
 }
 
@@ -602,6 +635,16 @@ canvas {
   .btn:disabled {
     opacity: .45;
     cursor: not-allowed;
+  }
+  /* A primary with nothing to do (Save before any edit) recedes to an outline
+     instead of a grey slab: half-transparent ink still reads as the loudest
+     thing on a page of untouched panels. */
+  .btn-primary:disabled,
+  .btn-primary:disabled:hover {
+    opacity: 1;
+    background: var(--surface-2);
+    color: var(--text-mute);
+    border-color: var(--border);
   }
 }
 
@@ -724,6 +767,15 @@ canvas {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   position: relative;
+}
+
+/* A place where something will be: the "nothing yet, create the first one"
+   state of a list or page. Dashed and unfilled, so it reads as a slot waiting
+   to be filled, never as a panel that failed to load. */
+.card-empty {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
 }
 
 .dropzone {

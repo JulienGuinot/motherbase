@@ -95,7 +95,7 @@ export default function ObservabilityReports() {
 
       {!report ? (
         <EmptyState
-          className="card"
+          className="card-empty"
           size="md"
           title={reports.isLoading ? 'Loading reports…' : 'No reports yet'}
           description="Create one, then add the charts you want on it."
@@ -133,7 +133,7 @@ export default function ObservabilityReports() {
           <CoverageNotice coverage={seriesQ.data?.coverage} />
 
           {report.content.charts.length === 0 ? (
-            <EmptyState className="card" size="md" title="Empty report" description="Add a chart from the menu above." />
+            <EmptyState className="card-empty" size="md" title="Empty report" description="Add a chart from the menu above." />
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               {report.content.charts.map(chart => {
