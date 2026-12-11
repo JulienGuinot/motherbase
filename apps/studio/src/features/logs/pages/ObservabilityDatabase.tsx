@@ -17,6 +17,7 @@ import { EmptyState } from '@/shared/ui/EmptyState';
 import { CoverageNotice } from '@/features/logs/components/CoverageNotice';
 import { SlowQueriesSection } from '@/features/logs/components/PerformancePanel';
 import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
+import { seriesColor } from '@/features/logs/lib/series-color';
 
 
 /** Below this a sequential-scan share is statistical noise, not a finding. */
@@ -83,25 +84,23 @@ export default function ObservabilityDatabase() {
       <CoverageNotice coverage={coverage} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Kpi icon={<Database size={14} />} label="Total rows" value={totalRows.toLocaleString()} sub={`${counts.length} models`} color="var(--accent)" />
+        <Kpi icon={<Database size={14} />} label="Total rows" value={totalRows.toLocaleString()} sub={`${counts.length} models`} />
         <Kpi
           icon={<HardDrive size={14} />}
           label="Cache hit ratio"
           value={cacheHitRatioPct == null ? 'n/a' : `${cacheHitRatioPct.toFixed(1)}%`}
           sub={cacheHitRatioPct == null ? 'pg_stat unavailable' : 'shared buffers'}
-          color="var(--blue)"
         />
-        <Kpi icon={<Search size={14} />} label="Scan-heavy tables" value={String(missingIndexCandidates)} sub="index candidates" color="var(--amber)" />
+        <Kpi icon={<Search size={14} />} label="Scan-heavy tables" value={String(missingIndexCandidates)} sub="index candidates" />
         <Kpi
           icon={<Gauge size={14} />}
           label="p95 latency"
           value={summary.typicalP95 == null ? 'n/a' : formatMs(summary.typicalP95)}
           sub={summary.typicalP95 == null ? 'no traffic in window' : `median bucket · peak ${formatMs(summary.peakP95)}`}
-          color="var(--green)"
           trend={summary.p95}
           polarity="lower-is-better"
         />
-        <Kpi icon={<Cpu size={14} />} label="Memory (RSS)" value={`${(last?.memMb ?? 0).toFixed(0)} MB`} sub="process resident" color="var(--amber)" trend={summary.memMb} polarity="lower-is-better" />
+        <Kpi icon={<Cpu size={14} />} label="Memory (RSS)" value={`${(last?.memMb ?? 0).toFixed(0)} MB`} sub="process resident" trend={summary.memMb} polarity="lower-is-better" />
       </div>
 
       <InsightList insights={insights} />
@@ -113,7 +112,7 @@ export default function ObservabilityDatabase() {
       <ChartCard title="Largest tables" hint="row counts">
         {topTables.length === 0
           ? <EmptyState mascot="hugging-postgres" title="No tables yet" description="Table statistics appear once this project has tables with rows in them." />
-          : <BarTrend data={topTables} xKey="model" yKey="count" color="var(--accent)" height={28 * topTables.length + 30} format={v => v.toLocaleString()} horizontal />}
+          : <BarTrend data={topTables} xKey="model" yKey="count" height={28 * topTables.length + 30} format={v => v.toLocaleString()} horizontal />}
       </ChartCard>
 
       {scanRatios.length > 0 && (
@@ -122,7 +121,6 @@ export default function ObservabilityDatabase() {
             data={scanRatios}
             xKey="table"
             yKey="seqPct"
-            color="var(--amber)"
             height={28 * scanRatios.length + 30}
             format={v => `${v}%`}
             horizontal
@@ -134,10 +132,10 @@ export default function ObservabilityDatabase() {
       {series.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-2">
           <ChartCard title="p95 latency" value={summary.typicalP95 == null ? 'n/a' : formatMs(summary.typicalP95)} hint={range}>
-            <AreaTrend data={series} xKey="at" yKey="p95" color="var(--green)" labelFormat={formatClock} format={v => formatMs(v)} />
+            <AreaTrend data={series} xKey="at" yKey="p95" color={seriesColor('p95')} labelFormat={formatClock} format={v => formatMs(v)} />
           </ChartCard>
           <ChartCard title="Memory (RSS)" value={`${(last?.memMb ?? 0).toFixed(0)} MB`} hint={range}>
-            <AreaTrend data={series} xKey="at" yKey="memMb" color="var(--amber)" labelFormat={formatClock} format={v => `${v.toFixed(0)}MB`} />
+            <AreaTrend data={series} xKey="at" yKey="memMb" color={seriesColor('memMb')} labelFormat={formatClock} format={v => `${v.toFixed(0)}MB`} />
           </ChartCard>
         </div>
       )}

@@ -34,7 +34,7 @@ export function TableSidebar({
       </SidebarHeader>
       {!readOnly && (
         <div className="border-b hairline p-2">
-          <button onClick={onCreateTable} className="btn btn-primary w-full justify-center"><Plus size={12} /> New table</button>
+          <button onClick={onCreateTable} className="btn w-full justify-center"><Plus size={12} /> New table</button>
         </div>
       )}
       <div className="border-b hairline p-2">

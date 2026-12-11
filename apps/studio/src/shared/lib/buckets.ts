@@ -1,7 +1,6 @@
 // Bucket timestamped items into `n` equal slots over the last `windowMs`,
-// returning per-slot counts (oldest → newest). Used by log sparklines.
-export function bucketCounts(items: { at: string }[], n: number, windowMs: number): number[] {
-  const now = Date.now();
+// returning per-slot counts (oldest → newest). Used by the log activity charts.
+export function bucketCounts(items: { at: string }[], n: number, windowMs: number, now = Date.now()): number[] {
   const start = now - windowMs;
   const slot = windowMs / n;
   const arr = new Array(n).fill(0);
@@ -12,4 +11,11 @@ export function bucketCounts(items: { at: string }[], n: number, windowMs: numbe
     arr[idx] += 1;
   }
   return arr;
+}
+
+/** When each of `bucketCounts`' slots starts, as ISO strings, for a time axis. */
+export function bucketStarts(n: number, windowMs: number, now = Date.now()): string[] {
+  const start = now - windowMs;
+  const slot = windowMs / n;
+  return Array.from({ length: n }, (_, i) => new Date(start + i * slot).toISOString());
 }

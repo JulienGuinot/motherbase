@@ -88,7 +88,7 @@ export function GitRepoCard() {
         {header}
         <WriteButton
           capability="secrets.manage"
-          className="btn btn-primary sm:ml-auto"
+          className="btn sm:ml-auto"
           onClick={git.connect}
           disabled={git.connecting}
         >

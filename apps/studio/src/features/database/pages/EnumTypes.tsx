@@ -72,7 +72,7 @@ export default function EnumTypes() {
       <QueryState
         query={enumsQuery}
         empty={
-          <div className="card">
+          <div className="card-empty">
             <EmptyState size="md" mascot="plug-cable" title={`No enumerated types in ${schema}`} description="Create one, then pick it as a column type in the Table Editor." />
           </div>
         }

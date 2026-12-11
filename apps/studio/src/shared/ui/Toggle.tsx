@@ -25,14 +25,17 @@ export function Toggle({
       style={{
         width: 34,
         height: 20,
-        background: checked ? 'var(--accent)' : 'var(--surface-3, var(--border))',
+        background: checked ? 'var(--accent)' : 'var(--control-off)',
         opacity: disabled ? 0.5 : 1,
         cursor: disabled ? 'not-allowed' : 'pointer',
       }}
     >
       <span
-        className="inline-block rounded-full bg-white transition-transform"
+        className="inline-block rounded-full transition-transform"
         style={{
+          // On: the accent's own foreground, so the knob stays visible when the
+          // accent is light (dark theme). Off: white on the --control-off track.
+          background: checked ? 'var(--accent-fg)' : '#fff',
           width: 14,
           height: 14,
           transform: checked ? 'translateX(16px)' : 'translateX(3px)',

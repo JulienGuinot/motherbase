@@ -138,7 +138,7 @@ export default function Vault() {
                   />
                 </div>
               ) : data.secrets.length === 0 ? (
-                <div className="card">
+                <div className="card-empty">
                   <EmptyState
                     size="md"
                     icon={KeyRound}

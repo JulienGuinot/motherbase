@@ -69,7 +69,7 @@ export default function DatabaseTables() {
         query={statsQuery}
         skeletonRows={6}
         empty={
-          <div className="card">
+          <div className="card-empty">
             <EmptyState size="md" mascot="plug-cable" title={`No tables in ${schema}`} description="Create one with New table, or from the SQL Editor." />
           </div>
         }

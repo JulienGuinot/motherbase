@@ -1,6 +1,9 @@
 'use client';
 
-import Sparkline from '@/shared/ui/Sparkline';
+import StackedBarTrend, { type StackedSeries } from '@/shared/ui/charts/StackedBarTrend';
+import { formatClock } from '@/shared/lib/format';
+import { categoricalPalette } from '@/shared/ui/charts/palette';
+import { usePreferences } from '@/shared/lib/theme';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import SupabaseLogo from '@/shared/ui/SupabaseLogo';
 import { ArrowUpRight } from 'lucide-react';
@@ -53,6 +56,7 @@ export function RequestActivityPanel({
   successRate,
   logLines,
   sources,
+  activityChart,
 }: {
   /** Undefined until the telemetry has been read. */
   events: number | undefined;
@@ -60,7 +64,11 @@ export function RequestActivityPanel({
   successRate: number | null | undefined;
   logLines: number;
   sources: SourceBreakdown[];
+  /** The same per-source counts, one row per time slot, for the stacked chart. */
+  activityChart: { series: StackedSeries[]; rows: Record<string, string | number>[] };
 }) {
+  // Each card's swatch is its source's colour in the stacked chart above.
+  const palette = categoricalPalette(usePreferences().resolvedTheme);
   const rateColor =
     successRate == null
       ? 'var(--text-mute)'
@@ -98,12 +106,20 @@ export function RequestActivityPanel({
         <span className="chip">Last 60 minutes</span>
       </div>
 
+      {sources.length > 0 && (
+        <div className="mt-5">
+          <div className="label mb-2">Log lines by source · per 5 minutes</div>
+          <StackedBarTrend rows={activityChart.rows} series={activityChart.series} xKey="at" height={200} labelFormat={formatClock} />
+        </div>
+      )}
+
       <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {sources.map(source => (
+        {sources.map((source, i) => (
           <div key={source.name} className="rounded-lg border hairline p-3" style={{ background: 'var(--surface-1)' }}>
             <div className="flex items-center justify-between">
-              <span className="mono truncate text-[12px]" style={{ color: 'var(--text-dim)' }}>
-                {source.name}
+              <span className="mono flex min-w-0 items-center gap-1.5 text-[12px]" style={{ color: 'var(--text-dim)' }}>
+                <span aria-hidden className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: palette[i] }} />
+                <span className="truncate">{source.name}</span>
               </span>
               <div className="flex items-center gap-2 text-[10px]">
                 <span style={{ color: 'var(--amber)' }}>{source.warns} warn</span>
@@ -114,9 +130,6 @@ export function RequestActivityPanel({
             </div>
             <div className="mt-1 text-[20px] tabular-nums" style={{ fontWeight: 600 }}>
               {source.total.toLocaleString()}
-            </div>
-            <div className="mt-2">
-              <Sparkline values={source.buckets} width={260} height={40} />
             </div>
           </div>
         ))}

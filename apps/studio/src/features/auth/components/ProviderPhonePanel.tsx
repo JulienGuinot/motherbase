@@ -1,8 +1,7 @@
-import { getErrorMessage } from '@/shared/lib/errors';
-import { useState } from 'react';
 import Link from 'next/link';
 import { useToast } from '@/shared/lib/toast';
-import { saveSettings, type AuthStatusItem } from '@/shared/lib/settings';
+import type { AuthStatusItem } from '@/shared/lib/settings';
+import { useSettingsDraft } from '@/features/auth/lib/settings-panel';
 import { projectPath } from '@/shared/lib/project';
 import { Section } from '@/shared/ui/Section';
 import { ToggleRow } from '@/shared/ui/Toggle';
@@ -28,34 +27,20 @@ export function ProviderPhonePanel({
   accessPending: boolean;
 }) {
   const toast = useToast();
-  const [v, setV] = useState({
-    enabled: !!otp.enabled,
-    otpLength: Number(otp.otpLength ?? 6),
-    expiresIn: Number(otp.expiresIn ?? 300),
-    signUpOnVerification: otp.signUpOnVerification !== false,
-  });
-  const [saving, setSaving] = useState(false);
+  const { v, patch, saving, save, dirty } = useSettingsDraft(
+    'auth.phoneOtp',
+    {
+      enabled: !!otp.enabled,
+      otpLength: Number(otp.otpLength ?? 6),
+      expiresIn: Number(otp.expiresIn ?? 300),
+      signUpOnVerification: otp.signUpOnVerification !== false,
+    },
+    { toast, onSaved, savedTitle: 'Phone sign-in saved' },
+  );
 
   const state = readinessOf(v.enabled, status?.configured);
   // The server's verdict: the auth token is a secret and never reaches the console.
   const transportReady = !!status?.configured;
-
-  function patch(p: Partial<typeof v>) {
-    setV(s => ({ ...s, ...p }));
-  }
-
-  async function save() {
-    setSaving(true);
-    try {
-      await saveSettings('auth.phoneOtp', v);
-      toast.push({ kind: 'success', title: 'Phone sign-in saved' });
-      onSaved();
-    } catch (e) {
-      toast.push({ kind: 'error', title: 'Save failed', message: getErrorMessage(e) });
-    } finally {
-      setSaving(false);
-    }
-  }
 
   return (
     <Section
@@ -63,7 +48,7 @@ export function ProviderPhonePanel({
       actions={<StatusDot tone={readinessTone(state)} />}
       description="Sign-in and sign-up by phone number, with a one-time code sent by SMS."
       footer={
-        <button className="btn btn-primary" disabled={!editable || saving} onClick={save}>
+        <button className="btn btn-primary" disabled={!editable || !dirty || saving} onClick={save}>
           {saving ? 'Saving…' : 'Save changes'}
         </button>
       }

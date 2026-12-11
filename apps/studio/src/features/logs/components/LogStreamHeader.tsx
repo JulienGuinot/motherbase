@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { LogHistogram } from '@/features/logs/components/LogHistogram';
 import { LevelStat } from '@/features/logs/components/LevelStat';
-import type { LogLevel } from '@/features/logs/lib/log-stream';
+import type { LevelHistogramRow } from '@/features/logs/lib/log-stream';
 
 /** Recording state, the counts in the current window, and the volume histogram. */
 export function LogStreamHeader({
@@ -13,7 +13,7 @@ export function LogStreamHeader({
   range,
   description,
   counts,
-  levelBuckets,
+  histogram,
   children,
 }: {
   paused: boolean;
@@ -22,7 +22,7 @@ export function LogStreamHeader({
   range: string;
   description: ReactNode;
   counts: { info: number; warn: number; error: number };
-  levelBuckets: Record<LogLevel, number[]>;
+  histogram: LevelHistogramRow[];
   /** Notices that belong with the header, such as unreachable projects. */
   children?: ReactNode;
 }) {
@@ -71,7 +71,7 @@ export function LogStreamHeader({
       {children}
 
       <div className="mt-4">
-        <LogHistogram levelBuckets={levelBuckets} range={range} />
+        <LogHistogram rows={histogram} range={range} />
       </div>
     </header>
   );
