@@ -107,6 +107,13 @@ const envSchema = z.object({
   // '0' when the Console left the sidecar out of this stack (project Runtime
   // settings). Compose scales the service from the same variable.
   EDGE_RUNTIME_REPLICAS: z.string().optional().default('1'),
+  // 'false' when the project runs without realtime (project Runtime settings):
+  // websockets are refused and writes queue no change event.
+  REALTIME_ENABLED: z
+    .string()
+    .optional()
+    .default('true')
+    .transform(v => v !== 'false'),
   // This API as the sidecar reaches it, for the sendMail() callback.
   EDGE_RUNTIME_CALLBACK_URL: z.string().url().optional().default('http://api:5001'),
   // On by default: storing a secret has no other purpose than being readable

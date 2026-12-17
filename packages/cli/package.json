@@ -1,10 +1,10 @@
 {
   "name": "@motherbase/cli",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "Motherbase operator CLI: drives the Platform Console and linked projects.",
   "type": "commonjs",
   "bin": {
-    "motherbase": "./bin/motherbase.js"
+    "motherbase": "bin/motherbase.js"
   },
   "engines": {
     "node": ">=18"

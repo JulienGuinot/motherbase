@@ -236,6 +236,8 @@ services:
       EDGE_RUNTIME_URL: http://edge-runtime:9000
       # Lets the API say "edge functions are turned off" instead of "unreachable".
       EDGE_RUNTIME_REPLICAS: ${EDGE_RUNTIME_REPLICAS:-1}
+      # The same kind of switch for realtime, which runs inside the API.
+      REALTIME_ENABLED: ${REALTIME_ENABLED:-true}
       EDGE_RUNTIME_TOKEN: ${EDGE_RUNTIME_TOKEN:?EDGE_RUNTIME_TOKEN is required}
       EDGE_RUNTIME_CALLBACK_URL: http://api:5001
       # Read from the project's .env.prod like everything above. Left out, a

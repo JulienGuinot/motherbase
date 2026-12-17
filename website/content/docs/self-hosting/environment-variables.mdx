@@ -63,6 +63,10 @@ Generated values live in `deploy/console/.env`; Compose also supports the option
 | `TRAEFIK_NETWORK` | Console and orchestrator | no | `traefik_proxy` | Shared routing network. |
 | `PLATFORM_DOMAIN_SUFFIX` | Console | no | `localhost` in dev mode, otherwise empty; setup writes `DOMAIN` | Default project-domain suffix. |
 | `CERT_RESOLVER` | Console and project manifest | no | `letsencrypt` | Resolver written into newly generated project environments. |
+| `CONSOLE_STUDIO_ENABLED` | Console | no | `true` | `false` serves the Console API without Studio. Written by [setup](/docs/self-hosting/setup-script/#single-project-server). |
+| `PROJECT_EDGE_RUNTIME_DEFAULT` | Console | no | `true` | Whether a new project runs the edge runtime when its creator does not say. |
+| `PROJECT_REALTIME_DEFAULT` | Console | no | `true` | The same for realtime. |
+| `PROJECT_SIZING` | Console | no | `shared` | `dedicated` sizes the first project to the server. |
 | `UPDATE_CHECK_URL` | Console | no | empty | Read-only release-channel endpoint. |
 | `TRUST_PROXY` | Console | no | Compose defaults to `1` in production | Express trusted proxy setting. |
 | `CONSOLE_BASE_URL` | Console auth | no | `<scheme>://localhost:<port>` | Better Auth public base URL outside standard Compose wiring. |
@@ -157,6 +161,7 @@ Values live in `deploy/traefik/.env`; the generated file starts the dashboard fi
 | `EDGE_RUNTIME_TOKEN` | API and `edge-runtime` | prod: yes | none | Shared secret between the two. The sidecar refuses to start without it and answers `401` to a request without it. |
 | `EDGE_RUNTIME_CALLBACK_URL` | API | no | `http://api:5001` | This API as the sidecar reaches it, for a function's `sendMail()`. |
 | `EDGE_RUNTIME_REPLICAS` | API and Compose | no | `1` | `0` runs the project without the edge runtime container. Written by the Console's [runtime options](/docs/console/projects/#runtime-options). |
+| `REALTIME_ENABLED` | API | no | `true` | `false` refuses websockets and queues no change event. Written by the Console's [runtime options](/docs/console/projects/#runtime-options). |
 | `AUTO_PAUSE_MINUTES` | Console | no | `0` | Read by the Console only: stop this project after that many idle minutes. `0` is never. |
 
 ### The `edge-runtime` service

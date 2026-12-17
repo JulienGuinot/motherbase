@@ -61,3 +61,55 @@ describe('VPS project API deployment', () => {
     expect(reconcileIndex).toBeGreaterThan(buildIndex);
   });
 });
+
+describe('single-project choices', () => {
+  const bashFunction = (name: string) => {
+    const body = setupScript.match(new RegExp(`^${name}\\(\\) \\{[\\s\\S]*?^\\}`, 'm'))?.[0];
+    if (!body) throw new Error(`${name} not found in setup.sh`);
+    return body;
+  };
+
+  /** Runs the prompt with `answers` on stdin, then returns the resulting deploy/console/.env. */
+  function consoleEnvAfter({ answers = '', stored = '', vars = '' }: { answers?: string; stored?: string; vars?: string }) {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-single-'));
+    const envFile = path.join(work, 'deploy', 'console', '.env');
+    fs.mkdirSync(path.dirname(envFile), { recursive: true });
+    fs.writeFileSync(envFile, stored);
+    const functions = ['section', 'ask_yn', 'ask_choice', 'get_env_file', 'set_env_file', 'ask_service', 'collect_project_count', 'persist_project_choices'];
+    const script = [
+      'set -euo pipefail',
+      'BOLD= DIM= RST= ASSUME_YES=0 SINGLE_PROJECT=0',
+      'CONSOLE_STUDIO_ENABLED= PROJECT_EDGE_RUNTIME_DEFAULT= PROJECT_REALTIME_DEFAULT= PROJECT_SIZING=',
+      'warn(){ :; }',
+      vars,
+      ...functions.map(name => name === 'section' ? 'section(){ :; }' : bashFunction(name)),
+      'collect_project_count',
+      'persist_project_choices deploy/console/.env',
+    ].join('\n');
+    const run = spawnSync('bash', ['-c', script], { cwd: work, input: answers, encoding: 'utf8' });
+    expect(run.status, run.stderr).toBe(0);
+    const written = fs.readFileSync(envFile, 'utf8').trim();
+    fs.rmSync(work, { recursive: true, force: true });
+    return written ? Object.fromEntries(written.split('\n').map(line => line.split('='))) : {};
+  }
+  const lean = { CONSOLE_STUDIO_ENABLED: 'false', PROJECT_EDGE_RUNTIME_DEFAULT: 'false', PROJECT_REALTIME_DEFAULT: 'false', PROJECT_SIZING: 'dedicated' };
+  const asFile = (values: Record<string, string>) => Object.entries(values).map(([k, v]) => `${k}=${v}\n`).join('');
+
+  it('writes nothing for several projects, which is the default', () => {
+    expect(consoleEnvAfter({ answers: '\n' })).toEqual({});
+    expect(consoleEnvAfter({ vars: 'ASSUME_YES=1' })).toEqual({});
+  });
+
+  it('stores one answer per service, off unless asked for', () => {
+    expect(consoleEnvAfter({ answers: 'one\n\ny\n\n' })).toEqual({ ...lean, PROJECT_EDGE_RUNTIME_DEFAULT: 'true' });
+    expect(consoleEnvAfter({ vars: 'ASSUME_YES=1 SINGLE_PROJECT=1' })).toEqual(lean);
+  });
+
+  it('keeps earlier choices on a rerun, and undoes them when the answer becomes many', () => {
+    const stored = { ...lean, PROJECT_REALTIME_DEFAULT: 'true' };
+    expect(consoleEnvAfter({ stored: asFile(stored), vars: 'ASSUME_YES=1 SINGLE_PROJECT=1' })).toEqual(stored);
+    expect(consoleEnvAfter({ stored: asFile(stored), answers: 'many\n' })).toEqual({
+      CONSOLE_STUDIO_ENABLED: 'true', PROJECT_EDGE_RUNTIME_DEFAULT: 'true', PROJECT_REALTIME_DEFAULT: 'true', PROJECT_SIZING: 'shared',
+    });
+  });
+});

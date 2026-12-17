@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { env } from '../config/env';
 import { getGroup } from '../config/settings';
 import {
   DataRetentionService,
@@ -207,6 +208,21 @@ describe('DataRetentionService: realtime outbox', () => {
     expect(outboxCalls[0].values).toEqual(['completed', new Date('2026-07-13T12:00:00.000Z'), 3]);
     const failedCall = outboxCalls.find(c => c.values[0] === 'failed')!;
     expect(failedCall.values).toEqual(['failed', new Date('2026-06-20T12:00:00.000Z'), 3]);
+  });
+
+  it('also prunes undeliverable pending rows, but only while realtime is off', async () => {
+    const pendingCalls = async () => {
+      const { service, calls } = outboxHarness([], [], { enabled: true, completedDays: 7, failedDays: 30 });
+      await service.runOnce();
+      return calls.filter(c => c.sql.includes(`"status" = 'pending'`)).length;
+    };
+    expect(await pendingCalls()).toBe(0);
+    env.REALTIME_ENABLED = false;
+    try {
+      expect(await pendingCalls()).toBe(1);
+    } finally {
+      env.REALTIME_ENABLED = true;
+    }
   });
 
   it('leaves the outbox untouched when realtime retention is disabled or unset', async () => {

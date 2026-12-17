@@ -71,22 +71,53 @@ export function parseLimits(env: string, base: ResourceLimits = DEFAULT_LIMITS):
   return out;
 }
 
+// Left to the OS, Traefik and the Console on a server dedicated to one project.
+const HOST_RESERVED_MB = 1024;
+
 /**
- * Per-project runtime switches. Both live in `.env.prod`: compose reads the
- * first, and keeping the second beside it leaves one file to back up.
+ * Limits for the only project on a server: the machine is its own, so the
+ * "small" tier would leave most of it idle. Never below {@link DEFAULT_LIMITS},
+ * so a small server behaves as it did before.
+ *
+ * The API and the storage gain little past a couple of cores; Postgres is what
+ * uses the rest. Disk stops at 40%, because the quota applies to each of the
+ * two buckets and the database shares the same disk.
+ */
+export function dedicatedLimits(host: { cpuCount: number; memTotalMb: number; diskTotalGb?: number }): ResourceLimits {
+  const memMb = Math.max(0, host.memTotalMb - HOST_RESERVED_MB);
+  const share = (ratio: number, floor: number) => Math.max(floor, Math.floor(memMb * ratio));
+  return {
+    apiCpus: Math.min(host.cpuCount, 2),
+    apiMemMb: share(0.2, DEFAULT_LIMITS.apiMemMb),
+    dbCpus: host.cpuCount,
+    dbMemMb: share(0.5, DEFAULT_LIMITS.dbMemMb),
+    minioCpus: Math.min(host.cpuCount, 1),
+    minioMemMb: share(0.1, DEFAULT_LIMITS.minioMemMb),
+    edgeCpus: Math.min(host.cpuCount, 1),
+    edgeMemMb: share(0.15, DEFAULT_LIMITS.edgeMemMb),
+    diskGb: Math.max(DEFAULT_LIMITS.diskGb, Math.floor((host.diskTotalGb ?? 0) * 0.4)),
+  };
+}
+
+/**
+ * Per-project runtime switches. All live in `.env.prod`: compose reads the
+ * first two, and keeping the third beside them leaves one file to back up.
  */
 export interface RuntimeOptions {
   /** Whether the stack runs the edge-runtime container at all. */
   edgeRuntime: boolean;
+  /** Whether the API accepts websockets and delivers change events. */
+  realtime: boolean;
   /** Stop the stack after this many minutes without a request. 0 = never. */
   autoPauseMinutes: number;
 }
 
-// Both defaults are "as before": a project that predates the switches, or one
-// created without them, keeps its edge runtime and is never stopped for it.
-export const DEFAULT_RUNTIME_OPTIONS: RuntimeOptions = { edgeRuntime: true, autoPauseMinutes: 0 };
+// The defaults are "as before": a project that predates the switches, or one
+// created without them, keeps its edge runtime and realtime, and is never stopped.
+export const DEFAULT_RUNTIME_OPTIONS: RuntimeOptions = { edgeRuntime: true, realtime: true, autoPauseMinutes: 0 };
 
 const EDGE_REPLICAS_ENV = 'EDGE_RUNTIME_REPLICAS';
+const REALTIME_ENV = 'REALTIME_ENABLED';
 const AUTO_PAUSE_ENV = 'AUTO_PAUSE_MINUTES';
 // Shorter than this and a project is stopped between two page loads of the
 // person using it; longer than 30 days is "never" with extra steps.
@@ -95,6 +126,7 @@ export const AUTO_PAUSE_MAX_MINUTES = 30 * 24 * 60;
 
 export const runtimeOptionsPatchSchema = z.object({
   edgeRuntime: z.boolean(),
+  realtime: z.boolean(),
   autoPauseMinutes: z.number().int().max(AUTO_PAUSE_MAX_MINUTES)
     .refine(n => n === 0 || n >= AUTO_PAUSE_MIN_MINUTES, `autoPauseMinutes must be 0 (never) or at least ${AUTO_PAUSE_MIN_MINUTES}`),
 }).partial().strict().refine(
@@ -103,7 +135,11 @@ export const runtimeOptionsPatchSchema = z.object({
 );
 
 export function runtimeOptionsToEnv(o: RuntimeOptions): Record<string, string> {
-  return { [EDGE_REPLICAS_ENV]: o.edgeRuntime ? '1' : '0', [AUTO_PAUSE_ENV]: String(o.autoPauseMinutes) };
+  return {
+    [EDGE_REPLICAS_ENV]: o.edgeRuntime ? '1' : '0',
+    [REALTIME_ENV]: String(o.realtime),
+    [AUTO_PAUSE_ENV]: String(o.autoPauseMinutes),
+  };
 }
 
 /** Read the switches back out of a raw `.env.prod`. A missing or unreadable var is its default. */
@@ -112,6 +148,7 @@ export function parseRuntimeOptions(env: string): RuntimeOptions {
   const minutes = Number(value(AUTO_PAUSE_ENV));
   return {
     edgeRuntime: value(EDGE_REPLICAS_ENV) !== '0',
+    realtime: value(REALTIME_ENV) !== 'false',
     autoPauseMinutes: Number.isInteger(minutes) && minutes >= AUTO_PAUSE_MIN_MINUTES ? minutes : 0,
   };
 }
@@ -120,14 +157,16 @@ export function parseRuntimeOptions(env: string): RuntimeOptions {
  * The quota usage is measured against: a project with its edge runtime turned
  * off runs no edge container, so the edge limits it keeps for later count as 0.
  */
-export function meteredLimits(limits: ResourceLimits, options: RuntimeOptions): ResourceLimits {
+export function meteredLimits(limits: ResourceLimits, options: Pick<RuntimeOptions, 'edgeRuntime'>): ResourceLimits {
   return options.edgeRuntime ? limits : { ...limits, edgeCpus: 0, edgeMemMb: 0 };
 }
 
 export interface CreateProjectInput {
   name: string;
-  /** Leave the edge-runtime container out of the new stack. Defaults to running it. */
+  /** Leave the edge-runtime container out of the new stack. Defaults to the install's choice. */
   edgeRuntime?: boolean;
+  /** Turn realtime off in the new project. Defaults to the install's choice. */
+  realtime?: boolean;
   /** Host port for this project's PostgreSQL. Allocate with `allocateDbPort`. */
   dbPort?: number;
   domain?: string;
@@ -319,6 +358,8 @@ export interface BuildOptions {
   domainSuffix?: string;
   certResolver?: string;
   apiImage?: string;
+  /** The install's defaults for a project that does not choose (see setup.sh). */
+  runtimeDefaults?: Pick<RuntimeOptions, 'edgeRuntime' | 'realtime'>;
 }
 
 export function resolveProjectConfig(input: CreateProjectInput, opts: BuildOptions = {}): ProjectConfig {
@@ -344,6 +385,7 @@ export function buildManifest(
 ): ProjectManifest {
   if (!SLUG_RE.test(input.name)) throw new Error(`invalid project name: ${input.name}`);
   const config = resolveProjectConfig(input, opts);
+  const runtimeDefaults = { ...DEFAULT_RUNTIME_OPTIONS, ...opts.runtimeDefaults };
   return {
     name: input.name,
     ...config,
@@ -355,7 +397,11 @@ export function buildManifest(
     minioRootUser: 'admin',
     minioRootPassword: gen(24),
     limits: { ...DEFAULT_LIMITS, ...(input.limits ?? {}) },
-    runtime: { ...DEFAULT_RUNTIME_OPTIONS, edgeRuntime: input.edgeRuntime !== false },
+    runtime: {
+      ...runtimeDefaults,
+      edgeRuntime: (input.edgeRuntime ?? runtimeDefaults.edgeRuntime) !== false,
+      realtime: (input.realtime ?? runtimeDefaults.realtime) !== false,
+    },
     ...(input.dbPort === undefined ? {} : { dbPort: input.dbPort }),
     ...(input.branch ? { branch: input.branch } : {}),
     createdAt: new Date().toISOString(),

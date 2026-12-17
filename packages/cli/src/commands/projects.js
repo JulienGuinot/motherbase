@@ -8,6 +8,22 @@ const { outputFormat } = require('../format');
 
 const LIFECYCLE = ['start', 'stop', 'restart', 'update', 'rebuild'];
 
+function parseSwitch(flags, name) {
+  const value = flags[name];
+  if (value === 'on') return true;
+  if (value === 'off') return false;
+  throw new CliError(`--${name} must be on or off`);
+}
+
+// The runtime options named in the flags; absent ones stay absent, so the
+// Console keeps its current value (or the install's default on create).
+function runtimeFlags(flags) {
+  const body = {};
+  if (flags['edge-functions'] !== undefined) body.edgeRuntime = parseSwitch(flags, 'edge-functions');
+  if (flags.realtime !== undefined) body.realtime = parseSwitch(flags, 'realtime');
+  return body;
+}
+
 function lifecycleCmd(action) {
   return {
     summary: `${action} a project`,
@@ -37,13 +53,13 @@ const subcommands = {
   },
   create: {
     summary: 'Create a new project',
-    usage: 'motherbase projects create <name> [--domain <domain>]',
+    usage: 'motherbase projects create <name> [--domain <domain>] [--edge-functions on|off] [--realtime on|off]',
     async run(ctx, args, flags) {
       const name = requireArg(args[0], 'name');
-      const body = { name };
+      const body = { name, ...runtimeFlags(flags) };
       if (flags.domain) body.domain = flags.domain;
       const data = await api.consoleRequest(ctx, 'POST', '/projects', { body });
-      output(ctx, data, (d, ui) => ui.success(`Created project ${name}`));
+      output(ctx, data, (d, ui) => ui.success(`Created project ${name}${d && d.domain ? ` at ${d.domain}` : ''}`));
     },
   },
   delete: {
@@ -99,7 +115,7 @@ const subcommands = {
   },
   limits: {
     summary: 'Get or set per-project resource limits',
-    usage: 'motherbase projects limits <id> [--api-cpus n --api-mem mb --db-cpus n --db-mem mb --minio-cpus n --minio-mem mb --edge-cpus n --edge-mem mb]',
+    usage: 'motherbase projects limits <id> [--api-cpus n --api-mem mb --db-cpus n --db-mem mb --minio-cpus n --minio-mem mb --edge-cpus n --edge-mem mb --disk gb]',
     async run(ctx, args, flags) {
       const id = requireArg(args[0], 'id');
       const map = {
@@ -107,6 +123,7 @@ const subcommands = {
         'db-cpus': 'dbCpus', 'db-mem': 'dbMemMb',
         'minio-cpus': 'minioCpus', 'minio-mem': 'minioMemMb',
         'edge-cpus': 'edgeCpus', 'edge-mem': 'edgeMemMb',
+        disk: 'diskGb',
       };
       const body = {};
       for (const [flag, key] of Object.entries(map)) {
@@ -114,6 +131,18 @@ const subcommands = {
       }
       const method = Object.keys(body).length ? 'PATCH' : 'GET';
       const data = await api.consoleRequest(ctx, method, `/projects/${id}/limits`, method === 'PATCH' ? { body } : {});
+      output(ctx, data, (d, ui) => ui.keyValue(d || {}));
+    },
+  },
+  runtime: {
+    summary: 'Get or set what a project runs (edge functions, realtime, auto-pause)',
+    usage: 'motherbase projects runtime <id> [--edge-functions on|off] [--realtime on|off] [--auto-pause minutes]',
+    async run(ctx, args, flags) {
+      const id = requireArg(args[0], 'id');
+      const body = runtimeFlags(flags);
+      if (flags['auto-pause'] !== undefined) body.autoPauseMinutes = Number(flags['auto-pause']);
+      const method = Object.keys(body).length ? 'PATCH' : 'GET';
+      const data = await api.consoleRequest(ctx, method, `/projects/${id}/runtime-options`, method === 'PATCH' ? { body } : {});
       output(ctx, data, (d, ui) => ui.keyValue(d || {}));
     },
   },
@@ -126,6 +155,6 @@ subcommands['api-keys'] = alias(keys.subcommands.list, 'motherbase projects api-
 
 module.exports = {
   summary: 'Manage projects on the Platform Console',
-  usage: 'motherbase projects <list|create|start|stop|restart|update|rebuild|delete|logs|info|limits|api-keys> ...',
+  usage: 'motherbase projects <list|create|start|stop|restart|update|rebuild|delete|logs|info|limits|runtime|api-keys> ...',
   subcommands,
 };

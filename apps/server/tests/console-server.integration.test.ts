@@ -55,6 +55,22 @@ describe('console server', { timeout: SLOW }, () => {
     expect(response.headers.location).toBe('/studio');
   });
 
+  it('serves its API without Studio when Studio is turned off', async () => {
+    process.env.CONSOLE_STUDIO_ENABLED = 'false';
+    try {
+      const app = await loadApp(dir);
+      // 200, not a redirect: the container health check fetches the root.
+      const root = await request(app).get('/').redirects(0);
+      expect(root.status).toBe(200);
+      expect(root.text).toContain('Studio is turned off');
+      expect((await request(app).get('/studio').redirects(0)).status).toBe(404);
+      const login = await request(app).post('/api/platform/login').send({ email: 'admin@example.com', password: 'pw12345' });
+      expect(login.status).toBe(200);
+    } finally {
+      Reflect.deleteProperty(process.env, 'CONSOLE_STUDIO_ENABLED');
+    }
+  });
+
   it('preserves the path and query when redirecting off the former root', async () => {
     const app = await loadApp(dir);
 

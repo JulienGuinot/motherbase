@@ -5,6 +5,7 @@ import {
   parseLimits,
   parseRuntimeOptions,
   meteredLimits,
+  dedicatedLimits,
   runtimeOptionsPatchSchema,
   DEFAULT_LIMITS,
   type CreateProjectInput,
@@ -45,9 +46,17 @@ describe('buildManifest', () => {
 describe('runtime options', () => {
   it('a new project runs its edge runtime unless asked not to, and round-trips through .env.prod', () => {
     expect(parseRuntimeOptions(renderEnvProd(buildManifest(input, fixedSecret))))
-      .toEqual({ edgeRuntime: true, autoPauseMinutes: 0 });
+      .toEqual({ edgeRuntime: true, realtime: true, autoPauseMinutes: 0 });
     expect(renderEnvProd(buildManifest({ ...input, edgeRuntime: false }, fixedSecret)))
       .toContain('EDGE_RUNTIME_REPLICAS=0');
+  });
+
+  it('takes the install defaults for what the creator did not choose, and the creator wins', () => {
+    const opts = { runtimeDefaults: { edgeRuntime: false, realtime: false } };
+    const inherited = renderEnvProd(buildManifest(input, fixedSecret, opts));
+    expect(parseRuntimeOptions(inherited)).toEqual({ edgeRuntime: false, realtime: false, autoPauseMinutes: 0 });
+    const chosen = renderEnvProd(buildManifest({ ...input, realtime: true }, fixedSecret, opts));
+    expect(parseRuntimeOptions(chosen)).toEqual({ edgeRuntime: false, realtime: true, autoPauseMinutes: 0 });
   });
 
   it('reads a hand-edited or out-of-range delay as never, rather than pausing on a typo', () => {
@@ -56,9 +65,9 @@ describe('runtime options', () => {
   });
 
   it('meters a turned-off edge runtime as no quota, keeping its stored limits', () => {
-    const off = meteredLimits(DEFAULT_LIMITS, { edgeRuntime: false, autoPauseMinutes: 0 });
+    const off = meteredLimits(DEFAULT_LIMITS, { edgeRuntime: false });
     expect(off).toEqual({ ...DEFAULT_LIMITS, edgeCpus: 0, edgeMemMb: 0 });
-    expect(meteredLimits(DEFAULT_LIMITS, { edgeRuntime: true, autoPauseMinutes: 0 })).toEqual(DEFAULT_LIMITS);
+    expect(meteredLimits(DEFAULT_LIMITS, { edgeRuntime: true })).toEqual(DEFAULT_LIMITS);
     expect(DEFAULT_LIMITS.edgeCpus).toBeGreaterThan(0);
   });
 
@@ -159,5 +168,21 @@ describe('buildManifest dev mode', () => {
       domainSuffix: 'localhost',
     });
     expect(m.domain).toBe('custom.localhost');
+  });
+});
+
+describe('dedicatedLimits', () => {
+  it('gives a lone project most of the server, within its cores and memory', () => {
+    const limits = dedicatedLimits({ cpuCount: 4, memTotalMb: 8192, diskTotalGb: 160 });
+    expect(limits).toMatchObject({ apiCpus: 2, dbCpus: 4, dbMemMb: 3584, diskGb: 64 });
+    expect(limits.apiMemMb + limits.dbMemMb + limits.minioMemMb + limits.edgeMemMb).toBeLessThanOrEqual(8192 - 1024);
+  });
+
+  it('never goes below the small tier, nor above the cores Docker would accept', () => {
+    const limits = dedicatedLimits({ cpuCount: 1, memTotalMb: 1024 });
+    for (const key of ['apiMemMb', 'dbMemMb', 'minioMemMb', 'edgeMemMb', 'diskGb'] as const) {
+      expect(limits[key]).toBe(DEFAULT_LIMITS[key]);
+    }
+    expect([limits.apiCpus, limits.dbCpus, limits.minioCpus, limits.edgeCpus]).toEqual([1, 1, 1, 1]);
   });
 });

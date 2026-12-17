@@ -4,7 +4,7 @@
 
 | Command | Usage | What it does |
 |---|---|---|
-| `login` | `motherbase login [--url <consoleUrl>] [--email <email>] [--code <totp>]` | Log in to a Motherbase Console (email/password → session token) |
+| `login` | `motherbase login [--url <consoleUrl>] [--email <email>] [--code <totp>] [--new-password <password>]` | Log in to a Motherbase Console (email/password → session token) |
 | `logout` | `motherbase logout [--url <consoleUrl>]` | Remove the stored token for the current (or --url) console |
 | `whoami` | `motherbase whoami` | Show the current console, account and platform info |
 | `link` | `motherbase link [projectNameOrId]` | Link the current directory to a project (writes ./.motherbase/config.json) |
@@ -18,13 +18,14 @@
 | `orgs` | `motherbase orgs <list\|create> ...` | Manage organizations on the Platform Console |
 | `orgs list` | `motherbase orgs list` | List the organizations you belong to |
 | `orgs create` | `motherbase orgs create <name>` | Create an organization |
-| `projects` | `motherbase projects <list\|create\|start\|stop\|restart\|update\|rebuild\|delete\|logs\|info\|limits\|api-keys> ...` | Manage projects on the Platform Console |
+| `projects` | `motherbase projects <list\|create\|start\|stop\|restart\|update\|rebuild\|delete\|logs\|info\|limits\|runtime\|api-keys> ...` | Manage projects on the Platform Console |
 | `projects list` | `motherbase projects list` | List all projects on the console |
-| `projects create` | `motherbase projects create <name> [--domain <domain>]` | Create a new project |
+| `projects create` | `motherbase projects create <name> [--domain <domain>] [--edge-functions on\|off] [--realtime on\|off]` | Create a new project |
 | `projects delete` | `motherbase projects delete <id> --confirm <name>` | Delete a project (requires --confirm <name>) |
 | `projects logs` | `motherbase projects logs <id> [-f]` | Show recent logs for a project |
 | `projects info` | `motherbase projects info <id>` | Show project details and DNS checks |
-| `projects limits` | `motherbase projects limits <id> [--api-cpus n --api-mem mb --db-cpus n --db-mem mb --minio-cpus n --minio-mem mb --edge-cpus n --edge-mem mb]` | Get or set per-project resource limits |
+| `projects limits` | `motherbase projects limits <id> [--api-cpus n --api-mem mb --db-cpus n --db-mem mb --minio-cpus n --minio-mem mb --edge-cpus n --edge-mem mb --disk gb]` | Get or set per-project resource limits |
+| `projects runtime` | `motherbase projects runtime <id> [--edge-functions on\|off] [--realtime on\|off] [--auto-pause minutes]` | Get or set what a project runs (edge functions, realtime, auto-pause) |
 | `projects start` | `motherbase projects start <id>` | start a project |
 | `projects stop` | `motherbase projects stop <id>` | stop a project |
 | `projects restart` | `motherbase projects restart <id>` | restart a project |

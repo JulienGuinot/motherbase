@@ -118,6 +118,17 @@ export function RuntimeSection({ pid }: { pid: string }) {
         />
       </SettingRow>
       <SettingRow
+        label="Realtime"
+        hint="Websockets, broadcasts and change events. Off, clients are refused and writes queue no event. Changing it restarts the project API."
+      >
+        <Toggle
+          checked={options?.realtime ?? true}
+          onChange={realtime => saveOptions.mutate({ realtime })}
+          disabled={!options || saveOptions.isPending}
+          ariaLabel="Realtime"
+        />
+      </SettingRow>
+      <SettingRow
         label="Auto-pause"
         hint="Stops the project when it receives no request for this long. Its data is kept; it answers nothing, and runs no cron job, scheduled function or backup, until someone presses Start."
       >

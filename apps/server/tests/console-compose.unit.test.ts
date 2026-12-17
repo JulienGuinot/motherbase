@@ -102,6 +102,7 @@ describe('deploy/console/docker-compose.yml', () => {
       const contents = readFileSync(path.join(__dirname, '..', '..', '..', 'deploy', file), 'utf8');
       expect(contents).toContain('replicas: ${EDGE_RUNTIME_REPLICAS:-1}');
       expect(contents).toContain('EDGE_RUNTIME_REPLICAS: ${EDGE_RUNTIME_REPLICAS:-1}');
+      expect(contents).toContain('REALTIME_ENABLED: ${REALTIME_ENABLED:-true}');
     }
   });
 });

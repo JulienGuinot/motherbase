@@ -15,7 +15,7 @@ function serviceFor(options: {
   const service = new AutoPauseService({
     registry: { list: async () => [{ name: 'demo', status: options.status ?? 'running' }] },
     orchestrator: {
-      readRuntimeOptions: async () => ({ edgeRuntime: true, autoPauseMinutes: options.autoPauseMinutes ?? 60 }),
+      readRuntimeOptions: async () => ({ edgeRuntime: true, realtime: true, autoPauseMinutes: options.autoPauseMinutes ?? 60 }),
       stop,
     },
     admin: { request: (async () => { if (activity instanceof Error) throw activity; return activity; }) as never },

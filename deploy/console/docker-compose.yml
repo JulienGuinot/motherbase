@@ -71,6 +71,12 @@ services:
       COMPOSE_FILE: /app/deploy/docker-compose.prod.yml
       TRAEFIK_NETWORK: traefik_proxy
       CERT_RESOLVER: ${CERT_RESOLVER:-letsencrypt}
+      # Written by setup.sh for a single-project server. Unset keeps Studio on
+      # and gives new projects every service at the small resource tier.
+      CONSOLE_STUDIO_ENABLED: ${CONSOLE_STUDIO_ENABLED:-true}
+      PROJECT_EDGE_RUNTIME_DEFAULT: ${PROJECT_EDGE_RUNTIME_DEFAULT:-true}
+      PROJECT_REALTIME_DEFAULT: ${PROJECT_REALTIME_DEFAULT:-true}
+      PROJECT_SIZING: ${PROJECT_SIZING:-shared}
     volumes:
       - /srv/projects:/srv/projects
     networks:

@@ -1,4 +1,5 @@
 import type { RealtimeOutbox } from '@prisma/client';
+import { env } from '../../config/env';
 import { errorMessage } from '../../lib/errors';
 import { logActivity } from '../../lib/activity-log';
 import { withOwnerRole } from '../../lib/with-owner-role';
@@ -74,7 +75,8 @@ export class RealtimeOutboxService extends BaseContext {
     payloads: unknown[],
     deleteAudience?: DeleteRealtimeAudience
   ): Promise<void> {
-    if (!payloads.length) return;
+    // With realtime off no worker drains the outbox: queueing would only fill it.
+    if (!payloads.length || !env.REALTIME_ENABLED) return;
     await withOwnerRole(client, async () => {
       await client.query(
         [

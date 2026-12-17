@@ -9,6 +9,9 @@
 #   DOMAIN=x.com \
 #     ACME_EMAIL=y@z.com \
 #     ./setup.sh --yes           # non-interactive VPS mode
+#   ./setup.sh --single-project  # VPS for one project: asks which services it
+#                                # needs (with --yes: no Studio, edge functions
+#                                # or realtime) and sizes it to the server
 #   ./setup.sh --skip-dns-check  # skip DNS propagation prompt in VPS mode
 #   ./setup.sh --build           # compile every image locally instead of pulling
 #                                # the ones CI published for this commit
@@ -70,6 +73,7 @@ ALLOW_ROOT=0
 FRESH_RESET=0
 FRESH_RESET_CONFIRMED=0
 FORCE_BUILD=0
+SINGLE_PROJECT=0
 MODE_DEFAULT="L"
 for a in "$@"; do
   case "$a" in
@@ -79,6 +83,7 @@ for a in "$@"; do
     --skip-dns-check)   SKIP_DNS_CHECK=1 ;;
     --allow-root)       ALLOW_ROOT=1 ;;
     --build)            FORCE_BUILD=1 ;;
+    --single-project)   SINGLE_PROJECT=1; MODE_DEFAULT="v" ;;
     --help|-h)          grep '^#' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   esac
 done
@@ -136,6 +141,10 @@ ADMIN_EMAIL="${ADMIN_EMAIL:-}" ADMIN_PASSWORD="${ADMIN_PASSWORD:-}" ADMIN_PASSWO
 API_PORT="5001" MINIO_PORT="59000" MINIO_CONSOLE_PORT="59001"
 DOMAIN="${DOMAIN:-}" STORAGE_DOMAIN="" CONSOLE_DOMAIN="${CONSOLE_DOMAIN:-}" ACME_EMAIL="${ACME_EMAIL:-}"
 SMTP_HOST="" SMTP_PORT="587" SMTP_USER="" SMTP_PASS="" SMTP_FROM=""
+# Single-project choices, persisted to deploy/console/.env. Empty means "keep what
+# is there", so an update never turns back on what the install turned off.
+CONSOLE_STUDIO_ENABLED="${CONSOLE_STUDIO_ENABLED:-}" PROJECT_SIZING="${PROJECT_SIZING:-}"
+PROJECT_EDGE_RUNTIME_DEFAULT="${PROJECT_EDGE_RUNTIME_DEFAULT:-}" PROJECT_REALTIME_DEFAULT="${PROJECT_REALTIME_DEFAULT:-}"
 DNS_CHALLENGE_PROVIDER="" GODADDY_API_KEY="" GODADDY_API_SECRET="" CERT_RESOLVER="letsencrypt"
 FB_PROJECT_ID="" FB_CLIENT_EMAIL="" FB_PRIVATE_KEY=""
 APNS_KEY="" APNS_KEY_ID="" APNS_TEAM_ID="" APNS_BUNDLE_ID="" APNS_PRODUCTION="true"
@@ -537,6 +546,44 @@ collect_local() {
 }
 
 # ── Collect: VPS mode ───────────────────────────────────────────────────────────
+# ask_service "Prompt" varname: yes/no stored as true/false. The default is the
+# env var, then what a previous run stored, then no.
+ask_service() {
+  local prompt="$1" var="$2" default="n" current yn
+  current="${!var:-$(get_env_file deploy/console/.env "$var")}"
+  if [ "$current" = "true" ]; then default="y"; fi
+  ask_yn "$prompt" "$default" yn
+  if [ "$yn" = "y" ]; then printf -v "$var" '%s' true; else printf -v "$var" '%s' false; fi
+}
+
+# One project in production does not need what a multi-project server does.
+# "many" is the behaviour without this step.
+collect_project_count() {
+  local count="many" previous
+  previous="$(get_env_file deploy/console/.env PROJECT_SIZING)"
+  if [ "$previous" = "dedicated" ]; then count="one"; fi
+  if [ "$SINGLE_PROJECT" = "1" ]; then
+    count="one"
+  else
+    printf '\n  One project: you choose which services run, and it gets the whole server.\n'
+    ask_choice "Projects on this server" "one|many" "$count" count
+  fi
+  if [ "$count" = "many" ]; then
+    # Coming back from a single-project install: undo what it stored.
+    if [ "$previous" = "dedicated" ]; then
+      CONSOLE_STUDIO_ENABLED=true PROJECT_EDGE_RUNTIME_DEFAULT=true PROJECT_REALTIME_DEFAULT=true PROJECT_SIZING=shared
+    fi
+    return 0
+  fi
+
+  section "Single project"
+  printf '  %sEverything can be turned back on later.%s\n' "$DIM" "$RST"
+  ask_service "Run Studio, the web interface? (without it: CLI only)" CONSOLE_STUDIO_ENABLED
+  ask_service "Run edge functions? (one more container)"              PROJECT_EDGE_RUNTIME_DEFAULT
+  ask_service "Run realtime? (websockets, live changes)"              PROJECT_REALTIME_DEFAULT
+  PROJECT_SIZING="dedicated"
+}
+
 collect_vps() {
   section "VPS / Console"
   # Console-only install: we provision the Console + Traefik. Per-project
@@ -547,6 +594,7 @@ collect_vps() {
   ask_required "Let's Encrypt email"   "$ACME_EMAIL"                      ACME_EMAIL
   ask          "Console admin email" "${ADMIN_EMAIL:-admin@example.com}" ADMIN_EMAIL
   collect_admin_password "Console admin password"
+  collect_project_count
 
   local server_ip
   server_ip="$(curl -4fsSL --max-time 5 https://ifconfig.me 2>/dev/null \
@@ -794,6 +842,7 @@ ensure_console_env() {
     require_console_password_for_repair "deploy/console/.env is missing"
     pw_hash="$(hash_console_password "$ADMIN_PASSWORD")"
     write_console_env "$pw_hash"
+    persist_project_choices "$envf"
     return 0
   fi
 
@@ -837,7 +886,15 @@ ensure_console_env() {
     set_env_file "$envf" PLATFORM_DOMAIN_SUFFIX "${PLATFORM_DOMAIN_SUFFIX:-$DOMAIN}"
     set_env_file "$envf" CERT_RESOLVER "${CERT_RESOLVER:-letsencrypt}"
   fi
+  persist_project_choices "$envf"
   chmod 600 "$envf" 2>/dev/null || true
+}
+
+persist_project_choices() {
+  local envf="$1" key
+  for key in CONSOLE_STUDIO_ENABLED PROJECT_EDGE_RUNTIME_DEFAULT PROJECT_REALTIME_DEFAULT PROJECT_SIZING; do
+    set_env_file "$envf" "$key" "${!key}"
+  done
 }
 
 ensure_vps_runtime_config() {
@@ -1190,6 +1247,28 @@ start_local() {
 }
 
 # ── Start: VPS ──────────────────────────────────────────────────────────────────
+print_studio_next_steps() {
+  printf '    1. Open the Console:  https://%s\n' "$CONSOLE_DOMAIN"
+  printf '       Admin email: %s\n' "$ADMIN_EMAIL"
+  printf '    2. Create your first project. Each project gets its own isolated\n'
+  printf '       db + api + storage and its own domain (prefilled as <name>.%s).\n' "$PLATFORM_DOMAIN_SUFFIX"
+  printf '    3. Do not touch DNS again for new projects under this domain.\n\n'
+}
+
+# The CLI needs Node, which the server does not have: these run on the
+# operator's machine.
+print_cli_next_steps() {
+  printf '    Studio is off. From your own machine:\n'
+  printf '    1. npx @motherbase/cli login --url https://%s --email %s\n' "$CONSOLE_DOMAIN" "$ADMIN_EMAIL"
+  printf '    2. npx @motherbase/cli projects create my-app\n'
+  printf '       (served at https://my-app.%s)\n' "$PLATFORM_DOMAIN_SUFFIX"
+  printf '    3. npx @motherbase/cli link my-app\n\n'
+  printf '  %sChange your mind%s\n' "$BOLD" "$RST"
+  printf '    Studio back on    CONSOLE_STUDIO_ENABLED=true ./setup.sh --yes\n'
+  printf '    Edge functions    npx @motherbase/cli projects runtime my-app --edge-functions on\n'
+  printf '    Realtime          npx @motherbase/cli projects runtime my-app --realtime on\n\n'
+}
+
 start_vps() {
   DOMAIN="${DOMAIN:-$(get_env BASE_HOST)}"
   ensure_vps_runtime_config
@@ -1238,15 +1317,13 @@ start_vps() {
   fi
   printf '    Covers Console + future projects; no DNS change per project.\n\n'
   printf '  %sNext steps%s\n' "$BOLD" "$RST"
-  printf '    1. Open the Console:  https://%s\n' "$CONSOLE_DOMAIN"
-  printf '       Admin email: %s\n' "$ADMIN_EMAIL"
-  printf '    2. Create your first project. Each project gets its own isolated\n'
-  printf '       db + api + storage and its own domain (prefilled as <name>.%s).\n' "$PLATFORM_DOMAIN_SUFFIX"
-  printf '    3. Do not touch DNS again for new projects under this domain.\n\n'
+  local studio=1
+  if [ "$(get_env_file deploy/console/.env CONSOLE_STUDIO_ENABLED)" = "false" ]; then studio=0; fi
+  if [ "$studio" = "1" ]; then print_studio_next_steps; else print_cli_next_steps; fi
   printf '  %sManage%s\n' "$BOLD" "$RST"
   printf '    Console logs   docker compose -f deploy/console/docker-compose.yml --env-file deploy/console/.env logs -f\n'
   printf '    Traefik logs   docker compose -f deploy/traefik/docker-compose.yml --env-file deploy/traefik/.env logs -f\n\n'
-  warn "Each project's Studio + /admin are reachable on its own public domain (behind login). Restrict by IP/VPN if sensitive."
+  [ "$studio" = "0" ] || warn "Each project's Studio + /admin are reachable on its own public domain (behind login). Restrict by IP/VPN if sensitive."
 }
 
 confirm_fresh_reset() {
@@ -1377,6 +1454,7 @@ if [ "$ENV_EXISTS" = "0" ]; then
   fi
 else
   load_existing_install
+  if [ "$MODE" = "vps" ] && [ "$SINGLE_PROJECT" = "1" ]; then collect_project_count; fi
 fi
 
 fresh_reset_install

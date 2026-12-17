@@ -161,3 +161,28 @@ test('MCP branch tools call the linked project\'s Console routes', async () => {
   ]);
   assert.deepStrictEqual(JSON.parse(calls[1].body), { name: 'dev', withData: true });
 });
+
+test('projects runtime reads without flags and patches only what is named', async () => {
+  const { fetch, calls } = mockFetch([{ data: {} }]);
+  global.fetch = fetch;
+  const ctx = createContext({ url: 'http://console.test', token: 'tok', json: true }, {}, os.tmpdir());
+  const { runtime } = registry.projects.subcommands;
+  await quiet(() => runtime.run(ctx, ['shop'], {}));
+  await quiet(() => runtime.run(ctx, ['shop'], { 'edge-functions': 'off', realtime: 'on' }));
+  assert.strictEqual(calls[0].method, 'GET');
+  assert.strictEqual(calls[1].method, 'PATCH');
+  assert.strictEqual(calls[1].url, 'http://console.test/api/platform/projects/shop/runtime-options');
+  assert.deepStrictEqual(JSON.parse(calls[1].body), { edgeRuntime: false, realtime: true });
+  await assert.rejects(runtime.run(ctx, ['shop'], { realtime: 'yes' }), /must be on or off/);
+});
+
+test('login replaces a temporary password before storing the session', async () => {
+  const refused = { ok: false, status: 403, headers: { get: () => null }, async text() { return JSON.stringify({ message: 'Password change required', code: 'PASSWORD_CHANGE_REQUIRED' }); } };
+  const { fetch, calls } = mockFetch([{ token: 'session' }, { __raw: true, value: refused }, { data: { changed: true } }]);
+  global.fetch = fetch;
+  const ctx = createContext({}, {}, os.tmpdir());
+  const flags = { url: 'http://console.test', email: 'a@b.c', password: 'temporary', 'new-password': 'chosen-by-me' };
+  await quiet(() => registry.login.run(ctx, [], flags));
+  assert.strictEqual(calls[2].url, 'http://console.test/api/platform/account/password');
+  assert.deepStrictEqual(JSON.parse(calls[2].body), { currentPassword: 'temporary', newPassword: 'chosen-by-me' });
+});

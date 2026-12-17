@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { env } from '../../config/env';
 import { errorMessage } from '../../lib/errors';
 import BaseContext from '../../context/base-context';
 import { parseOutboxRetention } from '../realtime/realtime-outbox-retention';
@@ -153,6 +154,16 @@ export class DataRetentionService extends BaseContext {
       this.deleteExpiredBatch(outbox('completed')));
     results.realtimeOutboxFailed = await this.purgeTarget(daysBefore(now, retention.failedDays), config,
       this.deleteExpiredBatch(outbox('failed')));
+    // `realtime.send` in the database still queues broadcasts while realtime is
+    // off, and no worker will deliver them: they count as failed, at any age.
+    if (!env.REALTIME_ENABLED) {
+      const undeliverable = await this.purgeTarget(now, config, this.deleteExpiredBatch({
+        table: '"platform"."realtime_outbox"',
+        timestampColumn: '"createdAt"',
+        where: Prisma.sql`"status" = 'pending'`,
+      }));
+      results.realtimeOutboxFailed = mergeResults(results.realtimeOutboxFailed, undeliverable);
+    }
     results.realtimeMessages = await this.purgeTarget(daysBefore(now, retention.completedDays), config,
       this.deleteExpiredBatch({ table: '"realtime"."messages"', timestampColumn: '"inserted_at"' }));
     return { ran: true, results };
