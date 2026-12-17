@@ -124,7 +124,7 @@ export function PgCronPanel({
         isEmpty={data => !data.extensionMissing && data.jobs.length === 0}
         errorTitle="Could not load cron jobs"
         empty={
-          <div className="card">
+          <div className="card-empty">
             <EmptyState
               size="md"
               mascot="sleeping"

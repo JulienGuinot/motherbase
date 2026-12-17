@@ -76,6 +76,7 @@ import { HTTP_ROUTES } from '@motherbase/contracts';
 import { registerProjectAuthRoutes } from './auth/routes';
 import { makeIdentityResolver } from './auth/session';
 import { createAuthRateLimiter } from './auth/rate-limits';
+import { REALTIME_OFF_MESSAGE } from './constants/realtime.constants';
 // Reuse the same CORS allowlist for Socket.IO instead of a blanket '*'.
 const socketOrigins = parseCorsOrigins(env.CORS_ORIGINS);
 const socketCorsOrigin =
@@ -94,6 +95,13 @@ const io = new Server(http, {
 // Who a bearer or a cookie names, for the two callers below that are not an
 // Express middleware. Same resolution as the auth middleware (auth/session.ts).
 const identityOf = makeIdentityResolver(() => container.resolve('AuthManager').current(), prisma);
+
+// A refusal here reaches the client as `connect_error` with this message, and
+// socket.io does not retry it. Not listening on /ws at all would instead leave
+// every client reconnecting forever against a 404.
+if (!env.REALTIME_ENABLED) {
+  io.use((_socket, next) => next(new Error(REALTIME_OFF_MESSAGE)));
+}
 
 // Optional auth at the Socket.IO level (has access to handshake.auth).
 // Anonymous connections are allowed: the token just enriches socket.data.
@@ -436,7 +444,7 @@ const bootstrap = async () => {
   // Don't advertise readiness before the DB is actually reachable.
   await dbReady;
 
-  if (NODE_ENV !== 'test') {
+  if (NODE_ENV !== 'test' && env.REALTIME_ENABLED) {
     await container.resolve('RealtimeOutboxSchedulerService').start();
   }
 

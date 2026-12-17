@@ -5,6 +5,8 @@ import IContextContainer from '../context/icontext-container';
 import * as apiResponse from '../helpers/api-response.helper';
 import { optionalAuthMiddleware } from '../middlewares/auth.middleware';
 import { apiKeyMiddleware, callerFor } from '../middlewares/api-key.middleware';
+import { env } from '../config/env';
+import { REALTIME_OFF_MESSAGE } from '../constants/realtime.constants';
 import { HttpException } from '../exceptions/http-exception';
 // Same ceiling the socket relay applies, so an event name accepted on one path
 // is accepted on the other.
@@ -37,6 +39,7 @@ export default class RealtimeBroadcastController {
   @before([optionalAuthMiddleware, apiKeyMiddleware])
   async broadcast(req: Request, res: Response, next: NextFunction) {
     try {
+      if (!env.REALTIME_ENABLED) throw new HttpException(REALTIME_OFF_MESSAGE, 503);
       const body = req.body as { messages?: unknown } | undefined;
       const messages: BroadcastMessageInput[] = Array.isArray(body?.messages) ? body.messages : [];
       if (messages.length > MAX_MESSAGES) {

@@ -11,7 +11,7 @@ import { readinessOf, readinessTone } from '@/features/auth/lib/readiness';
 type Channel = 'off' | 'email' | 'sms';
 
 export function MfaPanel({ initial, status, onSaved, toast, editable }: AuthPanelProps) {
-  const { v, patch, saving, save } = useSettingsDraft(
+  const { v, patch, saving, save, dirty } = useSettingsDraft(
     'auth.twoFactor',
     {
       enabled: !!initial.enabled,
@@ -34,7 +34,7 @@ export function MfaPanel({ initial, status, onSaved, toast, editable }: AuthPane
       title="Two-factor authentication"
       actions={<StatusDot tone={readinessTone(state)} />}
       description="Time-based codes, email/SMS codes, and backup codes."
-      footer={<button className="btn btn-primary" disabled={!editable || saving} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>}
+      footer={<button className="btn btn-primary" disabled={!editable || !dirty || saving} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>}
     >
       <ToggleRow
         label="Enable two-factor"

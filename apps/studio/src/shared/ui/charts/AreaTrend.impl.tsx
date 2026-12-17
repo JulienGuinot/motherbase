@@ -1,16 +1,20 @@
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { EvilAreaChart } from '@/shared/ui/charts/evil/recharts-area-chart';
 import { FLAT_DOMAIN } from '@/shared/ui/charts/flat-domain';
+import { seriesConfig } from '@/shared/ui/charts/series-config';
 
-// Themed area chart. Colors come from CSS vars so it tracks light/dark. `data`
-// is an array of points; `xKey`/`yKey` select the fields; `color` is a CSS var.
+// One series over time, drawn by EvilCharts: a line that runs through the
+// series gradient (orange into amber, red into rose) over a diagonal-hatched
+// fill, a dashed grid and cursor, a frosted tooltip and a left-to-right reveal.
+// `color` is a CSS var, so it follows light and dark.
 export default function AreaTrend<T extends object>({
   data,
   xKey,
   yKey,
-  color = 'var(--accent)',
+  color = 'var(--series)',
   height = 180,
   format,
   labelFormat,
+  domain,
 }: {
   data: T[];
   xKey: keyof T & string;
@@ -19,42 +23,34 @@ export default function AreaTrend<T extends object>({
   height?: number;
   format?: (v: number) => string;
   labelFormat?: (v: string) => string;
+  /** A fixed value axis, e.g. [0, 100] for a share: a flat 18% otherwise fills the plot. */
+  domain?: [number, number];
 }) {
-  const gradId = `grad-${yKey}`;
   // recharts scales an all-zero series to 0..4, which a percent formatter
   // turns into an axis that tops out at 400%. A flat line needs a unit axis.
   const flat = data.every(point => !Number(point[yKey]));
   return (
-    <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity={0.28} />
-            <stop offset="100%" stopColor={color} stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <XAxis
-          dataKey={xKey}
-          tick={{ fill: 'var(--text-mute)', fontSize: 10 }}
-          tickFormatter={labelFormat}
-          stroke="var(--border)"
-          minTickGap={40}
+    <div style={{ height }}>
+      <EvilAreaChart
+        data={data as Record<string, unknown>[]}
+        config={seriesConfig(yKey, color)}
+        curveType="monotone"
+        className="aspect-auto h-full"
+        chartProps={{ margin: { top: 8, right: 4, left: 0, bottom: 0 } }}
+      >
+        <EvilAreaChart.Grid />
+        <EvilAreaChart.XAxis dataKey={xKey} tickFormatter={labelFormat} minTickGap={48} />
+        <EvilAreaChart.YAxis
+          width={52}
+          tickCount={5}
+          tickFormatter={format ? (v: unknown) => format(Number(v)) : undefined}
+          domain={domain ?? (flat ? FLAT_DOMAIN : undefined)}
         />
-        <YAxis
-          tick={{ fill: 'var(--text-mute)', fontSize: 10 }}
-          tickFormatter={format ? (v => format(Number(v))) : undefined}
-          stroke="var(--border)"
-          width={44}
-          domain={flat ? FLAT_DOMAIN : undefined}
-        />
-        <Tooltip
-          contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12 }}
-          labelStyle={{ color: 'var(--text-dim)' }}
-          labelFormatter={labelFormat}
-          formatter={(v: unknown) => (format ? format(Number(v)) : String(v ?? ''))}
-        />
-        <Area type="monotone" dataKey={yKey} stroke={color} strokeWidth={2} fill={`url(#${gradId})`} isAnimationActive={false} />
-      </AreaChart>
-    </ResponsiveContainer>
+        <EvilAreaChart.Tooltip variant="frosted-glass" valueFormatter={format} labelFormatter={labelFormat} />
+        <EvilAreaChart.Area dataKey={yKey} variant="lines" strokeVariant="solid" strokeWidth={2}>
+          <EvilAreaChart.ActiveDot variant="colored-border" />
+        </EvilAreaChart.Area>
+      </EvilAreaChart>
+    </div>
   );
 }

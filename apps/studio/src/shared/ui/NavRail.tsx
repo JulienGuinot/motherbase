@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { PRODUCTS, resolveProduct } from '@/shared/lib/nav';
 import { useSidebar, type SidebarMode } from '@/shared/lib/sidebar';
 import { platform } from '@/shared/lib/api';
-import { Mascot } from './Mascot';
+import Logo from './Logo';
 
 const RAIL = 52;
 const WIDE = 220;
@@ -46,12 +46,7 @@ export default function NavRail() {
             data-active={isActive}
             style={{ color: isActive ? 'var(--accent)' : 'var(--text-dim)' }}
           >
-            {isActive && (
-              <span
-                className="absolute left-[-6px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r"
-                style={{ background: 'var(--accent)' }}
-              />
-            )}
+
             <Icon size={18} color={isActive ? 'var(--accent)' : 'currentColor'} />
             {expanded && (
               <span className="truncate text-[13px]" style={{ color: isActive ? 'var(--text)' : 'inherit' }}>
@@ -81,7 +76,7 @@ export default function NavRail() {
           className="flex items-center gap-2.5 border-b px-2.5"
           style={{ height: 56, borderColor: 'var(--border)' }}
         >
-          <Mascot name='logo' size={60} />
+          <Logo size={28} />
           {expanded && <span className="truncate text-[13px] font-semibold" style={{ color: 'var(--text)' }}>Motherbase</span>}
         </div>
 

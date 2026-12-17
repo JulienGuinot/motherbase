@@ -72,7 +72,7 @@ export class Orchestrator {
   private readonly projectQueues = new Map<string, Promise<void>>();
 
   constructor(
-    private cfg: { composeFile: string; projectsDir: string; scheme?: 'http' | 'https'; domainSuffix?: string; traefikNetwork?: string; certResolver?: string; apiImage?: string },
+    private cfg: { composeFile: string; projectsDir: string; scheme?: 'http' | 'https'; domainSuffix?: string; traefikNetwork?: string; certResolver?: string; apiImage?: string; newProjects?: Pick<RuntimeOptions, 'edgeRuntime' | 'realtime'> },
     private fsx: Fsx,
     private exec: ExecFn,
     private gen?: SecretGen,
@@ -188,6 +188,7 @@ export class Orchestrator {
       domainSuffix: this.cfg.domainSuffix,
       certResolver: this.cfg.certResolver,
       apiImage: this.cfg.apiImage,
+      runtimeDefaults: this.cfg.newProjects,
     });
     const dir = this.dir(m.name);
     await this.fsx.mkdir(dir, { recursive: true });
@@ -368,8 +369,9 @@ export class Orchestrator {
 
   /**
    * Persist the runtime switches. The edge switch is a container that has to
-   * appear or go, so it reapplies the stack (`up` removes a service scaled to
-   * 0), but only when `apply` says the project is running: reapplying a stopped
+   * appear or go and the realtime one is read by the API at boot, so either
+   * reapplies the stack (`up` removes a service scaled to 0 and recreates one
+   * whose environment changed), but only when `apply` says the project is running: reapplying a stopped
    * project would start it. A stopped one picks the change up on its next start.
    * The auto-pause delay is read by the Console alone and needs no container.
    */
@@ -382,7 +384,8 @@ export class Orchestrator {
       const next: RuntimeOptions = { ...current, ...patch };
       await this.fsx.writeFile(this.envFile(name), rewriteEnv(env, runtimeOptionsToEnv(next)), { mode: 0o600 });
       await this.fsx.chmod(this.envFile(name), 0o600);
-      if (apply && next.edgeRuntime !== current.edgeRuntime) await this.runDockerAction(name, 'up');
+      const changed = next.edgeRuntime !== current.edgeRuntime || next.realtime !== current.realtime;
+      if (apply && changed) await this.runDockerAction(name, 'up');
       return next;
     });
   }

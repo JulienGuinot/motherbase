@@ -1,45 +1,40 @@
 import type { CSSProperties } from 'react';
 
-// Motherbase wordmark mock. The brand mark is a hand-drawn brush "M"; instead of
-// a fixed PNG (which can't invert for dark mode) we render the glyph in the
-// display font (Gaegu) and inherit `var(--text)`, so it flips automatically
-// between light and dark themes. Callers place it inside their own badge/chip.
+// The Motherbase mark: a geometric "M" on a brand tile, drawn in SVG so it is
+// sharp at any size and identical in both themes. It replaces two marks that
+// disagreed: a 24px raster of the mascot in the project rail, and a
+// handwritten "M" set in the display font in the org shell.
+//
+// The tile is --brand: the one place the orange still appears by default.
 type LogoProps = {
+  /** Edge of the square tile, in px. */
   size?: number;
   className?: string;
   style?: CSSProperties;
-  /** Override the glyph color. Defaults to var(--text) so it inverts with the theme. */
-  color?: string;
   title?: string;
 };
 
-export default function Logo({
-  size = 18,
-  className,
-  style,
-  color = 'var(--text)',
-  title = 'Motherbase',
-}: LogoProps) {
+export default function Logo({ size = 18, className, style, title = 'Motherbase' }: LogoProps) {
   return (
-    <span
+    <svg
       className={className}
+      style={{ display: 'inline-block', flexShrink: 0, ...style }}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
       role="img"
       aria-label={title}
-      title={title}
-      style={{
-        fontFamily: 'var(--font-display)',
-        fontWeight: 700,
-        fontSize: size,
-        lineHeight: 1,
-        color,
-        display: 'inline-block',
-        letterSpacing: '-0.03em',
-        transform: 'translateY(-0.04em)',
-        userSelect: 'none',
-        ...style,
-      }}
     >
-      M
-    </span>
+      <title>{title}</title>
+      <rect width="24" height="24" rx="6" fill="var(--brand)" />
+      <path
+        d="M6.5 17V7.5l5.5 6.25 5.5-6.25V17"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="2.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

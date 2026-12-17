@@ -414,11 +414,11 @@ export const handlers: HttpHandler[] = [
 
   // ── Per-project runtime switches ────────────────────────────────────────
   http.get('/api/platform/projects/:id/runtime-options', ({ params }) =>
-    ok(runtimeOptions[String(params.id)] ?? { edgeRuntime: true, autoPauseMinutes: 0 })),
+    ok(runtimeOptions[String(params.id)] ?? { edgeRuntime: true, realtime: true, autoPauseMinutes: 0 })),
   http.patch('/api/platform/projects/:id/runtime-options', async ({ params, request }) => {
     const id = String(params.id);
     const patch = asRecord(await request.json().catch(() => ({})));
-    runtimeOptions[id] = { ...(runtimeOptions[id] ?? { edgeRuntime: true, autoPauseMinutes: 0 }), ...patch };
+    runtimeOptions[id] = { ...(runtimeOptions[id] ?? { edgeRuntime: true, realtime: true, autoPauseMinutes: 0 }), ...patch };
     return ok(runtimeOptions[id]);
   }),
 

@@ -9,6 +9,25 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
+## [1.3.0] - 2026-12-17
+
+- Setup asks whether a VPS runs one project or many (`--single-project`). For
+  one, Studio, edge functions and realtime are opt-in, and the project is sized
+  to the server instead of the small tier. Existing installs are unchanged.
+- The Console can run without Studio (`CONSOLE_STUDIO_ENABLED=false`), driven by
+  the CLI alone.
+- Realtime can be turned off per project, like edge functions.
+- A project created without a domain in production gets `<name>.<base domain>`
+  instead of an error.
+- CLI: `projects runtime`, `projects limits --disk`, `projects create
+  --edge-functions/--realtime`, and `login` replaces a temporary password.
+- Studio redesign: higher contrast in both themes, orange as the one action
+  colour, crisp panel borders, a vector logo, and rebuilt charts. Usage ranks
+  containers by CPU and memory, and the project overview charts log lines by
+  source.
+- Security: `cross-spawn`, `websocket-driver`, `engine.io` and `ws` updated past
+  their published advisories.
+
 ## [1.2.1] - 2026-11-29
 
 - Studio: the console reports its real version (the server package said

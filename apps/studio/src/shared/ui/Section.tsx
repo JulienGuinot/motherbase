@@ -54,7 +54,7 @@ export function Section({
         ? <div className={hasHeader ? 'border-t hairline' : ''}>{children}</div>
         : <div className={`px-5 ${hasHeader ? 'pb-5 pt-4' : 'py-5'} ${bodyClassName}`}>{children}</div>)}
       {footer && (
-        <div className="flex items-center justify-end gap-3 border-t hairline px-5 py-3" style={{ background: 'var(--surface-2)' }}>
+        <div className="flex items-center justify-end gap-3 border-t hairline px-5 py-3">
           {footer}
         </div>
       )}

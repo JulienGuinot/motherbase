@@ -55,7 +55,7 @@ export function AppJobPanel({ query }: { query: QueryLike<{ jobs: AppJob[]; part
         isEmpty={data => data.jobs.length === 0}
         errorTitle="Could not load app jobs"
         empty={
-          <div className="card">
+          <div className="card-empty">
             <EmptyState
               size="md"
               mascot="sleeping"

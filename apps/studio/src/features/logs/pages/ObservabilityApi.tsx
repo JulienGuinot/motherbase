@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Activity, Gauge, AlertTriangle, CheckCircle2, Layers } from 'lucide-react';
 import ChartCard from '@/shared/ui/charts/ChartCard';
 import AreaTrend from '@/shared/ui/charts/AreaTrend';
+import BarTrend from '@/shared/ui/charts/BarTrend';
 import RangePicker from '@/shared/ui/RangePicker';
 import type { RangeKey } from '@/shared/lib/range';
 import { formatClock, formatMs, formatPercent } from '@/shared/lib/format';
@@ -16,6 +17,7 @@ import { useShield } from '@/features/logs/hooks/useAdvisor';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { CoverageNotice } from '@/features/logs/components/CoverageNotice';
 import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
+import { seriesColor } from '@/features/logs/lib/series-color';
 
 
 // API Gateway view: request throughput, latency and errors over time.
@@ -46,19 +48,18 @@ export default function ObservabilityApi() {
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Kpi icon={<Activity size={14} />} label="Requests / sec" value={(last?.rps ?? 0).toFixed(2)} sub={`peak ${summary.peakRps.toFixed(2)}`} color="var(--accent)" trend={summary.rps} />
-        <Kpi icon={<Layers size={14} />} label="Requests" value={summary.totalRequests.toLocaleString()} sub={`in last ${range}`} color="var(--blue)" />
+        <Kpi icon={<Activity size={14} />} label="Requests / sec" value={(last?.rps ?? 0).toFixed(2)} sub={`peak ${summary.peakRps.toFixed(2)}`} trend={summary.rps} />
+        <Kpi icon={<Layers size={14} />} label="Requests" value={summary.totalRequests.toLocaleString()} sub={`in last ${range}`} />
         <Kpi
           icon={<Gauge size={14} />}
           label="p95 latency"
           value={summary.typicalP95 == null ? 'n/a' : formatMs(summary.typicalP95)}
           sub={summary.typicalP95 == null ? 'no traffic in window' : `median bucket · peak ${formatMs(summary.peakP95)}`}
-          color="var(--green)"
           trend={summary.p95}
           polarity="lower-is-better"
         />
         <Kpi icon={<AlertTriangle size={14} />} label="Error rate" value={formatPercent(last?.errorRate ?? 0)} sub={`peak ${formatPercent(summary.peakErrorRate)}`} color="var(--red)" trend={summary.errorRate} polarity="lower-is-better" />
-        <Kpi icon={<CheckCircle2 size={14} />} label="Success rate" value={formatPercent(summary.successRatio)} sub={`${summary.totalErrors} failed`} color="var(--green)" />
+        <Kpi icon={<CheckCircle2 size={14} />} label="Success rate" value={formatPercent(summary.successRatio)} sub={`${summary.totalErrors} failed`} />
       </div>
 
       <CoverageNotice coverage={coverage} />
@@ -70,16 +71,17 @@ export default function ObservabilityApi() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <ChartCard title="Throughput" value={`${(last?.rps ?? 0).toFixed(2)} rps`} hint={range}>
-            <AreaTrend data={series} xKey="at" yKey="rps" color="var(--accent)" labelFormat={formatClock} format={v => v.toFixed(2)} />
+            <AreaTrend data={series} xKey="at" yKey="rps" color={seriesColor('rps')} labelFormat={formatClock} format={v => v.toFixed(2)} />
           </ChartCard>
           <ChartCard title="p95 latency" value={summary.typicalP95 == null ? 'n/a' : formatMs(summary.typicalP95)} hint={range}>
-            <AreaTrend data={series} xKey="at" yKey="p95" color="var(--green)" labelFormat={formatClock} format={v => formatMs(v)} />
+            <AreaTrend data={series} xKey="at" yKey="p95" color={seriesColor('p95')} labelFormat={formatClock} format={v => formatMs(v)} />
           </ChartCard>
           <ChartCard title="Error rate" value={formatPercent(last?.errorRate ?? 0)} hint={range}>
-            <AreaTrend data={series} xKey="at" yKey="errorRate" color="var(--red)" labelFormat={formatClock} format={formatPercent} />
+            <AreaTrend data={series} xKey="at" yKey="errorRate" color={seriesColor('errorRate')} labelFormat={formatClock} format={formatPercent} />
           </ChartCard>
           <ChartCard title="Requests / bucket" value={`${last?.reqs ?? 0}`} hint={range}>
-            <AreaTrend data={series} xKey="at" yKey="reqs" color="var(--amber)" labelFormat={formatClock} format={v => v.toFixed(0)} />
+            {/* A count per bucket, so bars: an area would draw requests between samples. */}
+            <BarTrend data={series} xKey="at" yKey="reqs" color={seriesColor('reqs')} labelFormat={formatClock} format={v => v.toFixed(0)} />
           </ChartCard>
         </div>
       )}

@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { bucketCounts } from '@/shared/lib/buckets';
+import { bucketCounts, bucketStarts } from '@/shared/lib/buckets';
+import { sourceActivityRows } from '@/features/projects/lib/source-activity';
 import { useConnectInfo, useOverviewLogs, useOverviewStats } from '@/features/projects/hooks/useProjects';
 import { useProjectReadiness } from '@/shared/hooks/useProjectReadiness';
 import { useShield } from '@/features/logs/hooks/useAdvisor';
@@ -12,8 +13,11 @@ import { useBackupList } from '@/features/database/hooks/useDbBackups';
 /** The window every count on this page is taken over, and labelled with. */
 export const OVERVIEW_WINDOW_MS = 60 * 60_000;
 
-/** Requests per source over the last hour, busiest first. */
-function sourceBreakdown(logs: { source: string; level: string; at: string }[]) {
+/** How many bars the hour is split into: 5 minutes each, wide enough to hold a count. */
+const ACTIVITY_SLOTS = 12;
+
+/** Log lines per source over the last hour, busiest first. */
+function sourceBreakdown(logs: { source: string; level: string; at: string }[], now: number) {
   const bySource = new Map<string, typeof logs>();
   for (const line of logs) {
     const key = line.source || 'app';
@@ -25,7 +29,7 @@ function sourceBreakdown(logs: { source: string; level: string; at: string }[]) 
       total: lines.length,
       errors: lines.filter(l => l.level === 'error').length,
       warns: lines.filter(l => l.level === 'warn').length,
-      buckets: bucketCounts(lines, 24, 60 * 60_000),
+      buckets: bucketCounts(lines, ACTIVITY_SLOTS, OVERVIEW_WINDOW_MS, now),
     }))
     .sort((a, b) => b.total - a.total)
     .slice(0, 4);
@@ -54,6 +58,13 @@ export function useProjectOverview() {
   const userTables = counts.filter(c => c.schema === 'public');
 
   const logs = useMemo(() => logsQuery.data ?? [], [logsQuery.data]);
+  // The per-source counts and the time of each slot are taken at the instant
+  // the lines were fetched, so a bar's label is the slot its count covers.
+  const fetchedAt = logsQuery.dataUpdatedAt;
+  const activity = useMemo(() => {
+    const sources = sourceBreakdown(logs, fetchedAt);
+    return { sources, activityChart: sourceActivityRows(sources, bucketStarts(ACTIVITY_SLOTS, OVERVIEW_WINDOW_MS, fetchedAt)) };
+  }, [logs, fetchedAt]);
   const errors = logs.filter(l => l.level === 'error').length;
   const warns = logs.filter(l => l.level === 'warn').length;
 
@@ -101,7 +112,7 @@ export function useProjectOverview() {
     repo: gitQuery.data,
     lastMigration,
     lastBackup,
-    sources: useMemo(() => sourceBreakdown(logs), [logs]),
+    ...activity,
     // Unknown is not healthy: a probe that never succeeded stays not green.
     healthy: readiness.data?.ready === true,
     // The console's probe requires a 2xx from the project's own health-check,

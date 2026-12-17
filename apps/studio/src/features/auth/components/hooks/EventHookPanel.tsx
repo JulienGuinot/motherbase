@@ -10,7 +10,7 @@ import { ListInput } from '@/shared/ui/ListInput';
 import { joinList, splitList } from '@/shared/lib/list-values';
 
 export function EventHookPanel({ initial, status, onSaved, toast, editable }: AuthPanelProps) {
-  const { v, patch, saving, save } = useSettingsDraft(
+  const { v, patch, saving, save, dirty } = useSettingsDraft(
     'auth.hooks.events',
     {
       enabled: !!initial.enabled,
@@ -27,7 +27,7 @@ export function EventHookPanel({ initial, status, onSaved, toast, editable }: Au
       title="Auth event webhook"
       actions={<StatusDot tone={readinessTone(state)} />}
       description="Fire-and-forget notification after auth requests. Audit trails, new-login alerts. Never blocks the user's request."
-      footer={<button className="btn btn-primary" disabled={!editable || saving} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>}
+      footer={<button className="btn btn-primary" disabled={!editable || !dirty || saving} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>}
     >
       <ToggleRow disabled={!editable} label="Enable event webhook" hint="POST a signed event on matching auth requests." checked={v.enabled} onChange={x => patch({ enabled: x })} />
       {v.enabled && (

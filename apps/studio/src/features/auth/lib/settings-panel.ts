@@ -33,7 +33,12 @@ export function useSettingsDraft<T extends Record<string, unknown>>(
   },
 ) {
   const [v, setV] = useState<T>(initial);
+  // What the server holds: the draft as loaded, then as last saved. `dirty`
+  // keeps Save disabled until there is something to save, so a page full of
+  // untouched panels no longer shows a row of live Save buttons.
+  const [baseline, setBaseline] = useState<T>(initial);
   const [saving, setSaving] = useState(false);
+  const dirty = JSON.stringify(v) !== JSON.stringify(baseline);
 
   function patch(p: Partial<T>) {
     setV(s => ({ ...s, ...p }));
@@ -43,6 +48,7 @@ export function useSettingsDraft<T extends Record<string, unknown>>(
     setSaving(true);
     try {
       await saveSettings(group, options.payload ? options.payload(v) : v);
+      setBaseline(v);
       options.toast.push({ kind: 'success', title: options.savedTitle });
       options.onSaved();
     } catch (e) {
@@ -52,5 +58,5 @@ export function useSettingsDraft<T extends Record<string, unknown>>(
     }
   }
 
-  return { v, setV, patch, saving, save };
+  return { v, setV, patch, saving, save, dirty };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countByLevel, entriesSince, facetOptions, filterEntries } from '@/features/logs/lib/log-stream';
+import { countByLevel, entriesSince, facetOptions, filterEntries, levelHistogram } from '@/features/logs/lib/log-stream';
 
 const of = (entry: { source: string }) => entry.source;
 const rows = (...sources: string[]) => sources.map(source => ({ source }));
@@ -96,5 +96,22 @@ describe('countByLevel', () => {
   it('counts each level in one pass', () => {
     const rows = ['info', 'error', 'error', 'warn'].map(level => ({ at: '', level: level as 'info' | 'warn' | 'error', source: '', message: '' }));
     expect(countByLevel(rows)).toEqual({ info: 1, warn: 1, error: 2 });
+  });
+});
+
+describe('levelHistogram', () => {
+  it('counts each level per slot and labels each slot with its start', () => {
+    const now = Date.parse('2026-01-01T01:00:00.000Z');
+    const at = (iso: string, level: 'info' | 'warn' | 'error') => ({ at: iso, level, source: 'api', message: '' });
+    const histogram = levelHistogram(
+      [at('2026-01-01T00:05:00.000Z', 'info'), at('2026-01-01T00:10:00.000Z', 'error'), at('2026-01-01T00:40:00.000Z', 'warn')],
+      2,
+      60 * 60_000,
+      now,
+    );
+    expect(histogram).toEqual([
+      { at: '2026-01-01T00:00:00.000Z', info: 1, warn: 0, error: 1 },
+      { at: '2026-01-01T00:30:00.000Z', info: 0, warn: 1, error: 0 },
+    ]);
   });
 });

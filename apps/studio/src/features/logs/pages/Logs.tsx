@@ -209,7 +209,7 @@ export default function Logs() {
                 ? `${source.label}: ${source.description} Auto-refresh every 2s.`
                 : 'API traffic, SQL, auth, storage, edge functions, realtime, jobs and webhooks. Auto-refresh every 2s.'}
               counts={stream.counts}
-              levelBuckets={stream.levelBuckets}
+              histogram={stream.histogram}
             />
 
             {page && !page.persisted && (

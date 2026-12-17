@@ -72,6 +72,13 @@ not enforced by Docker; it is the quota the Console's disk-usage card measures t
 volumes against, between 1 GB and the host's disk size. All of them are read back for
 usage-versus-quota metering. Projects created before these vars existed parse back to the defaults instead of failing.
 
+On a server set up for [one project](/docs/self-hosting/setup-script/#single-project-server)
+(`PROJECT_SIZING=dedicated`), the first project gets `dedicatedLimits` instead: Postgres may use
+every core and half of the memory left after 1 GB is set aside for the system, the API up to 2
+cores and 20%, MinIO 1 core and 10%, the edge runtime 1 core and 15%, and `diskGb` is 40% of the
+disk. No value goes below the table above, limits named in the request win, and a second project
+gets the Small tier.
+
 Note that generated projects get `CONSOLE_SQL_ENABLED=true`: the SQL editor is on, and may write, out of the box. Restrict it to reads per project under **Database → Settings → SQL editor**.
 
 ## Actions
@@ -95,12 +102,13 @@ Every action for a given project is **serialized through a per-project queue** (
 
 ## Runtime options
 
-Two per-project switches, under **Backend control → Runtime** in the Console and at
-`/api/platform/projects/:id/runtime-options`. Both are stored in the project's `.env.prod`.
+Three per-project switches, under **Backend control → Runtime** in the Console, with
+`motherbase projects runtime <id>`, and at `/api/platform/projects/:id/runtime-options`. All are stored in the project's `.env.prod`.
 
 | Field | Env var | Default | Effect |
 |---|---|---|---|
 | `edgeRuntime` | `EDGE_RUNTIME_REPLICAS` (`1` / `0`) | `true` | Whether the stack runs the `edge-runtime` container |
+| `realtime` | `REALTIME_ENABLED` | `true` | Whether the API accepts websockets and delivers change events |
 | `autoPauseMinutes` | `AUTO_PAUSE_MINUTES` | `0` (never) | Stop the stack after this long without a request. `0`, or 5 minutes to 30 days |
 
 **Edge runtime.** Compose scales the service from `EDGE_RUNTIME_REPLICAS`, so turning it off
@@ -108,6 +116,15 @@ on a running project removes that one container and turning it on creates it; a 
 project picks the change up on its next start. Functions, their code and their secrets are
 untouched: while it is off, deploying or invoking one answers "Edge functions are turned off
 for this project". A project created with `edgeRuntime: false` never starts the container.
+
+**Realtime.** It runs inside the API, so turning it off removes no container: it saves the
+outbox worker (a query every 2 seconds and one open connection) and one insert per REST
+write. Changing it on a running project recreates the API container. While it is off,
+websocket clients get a `connect_error` naming the reason and
+`POST /realtime/v1/api/broadcast` answers `503`.
+
+A server set up for [one project](/docs/self-hosting/setup-script/#single-project-server)
+can make `false` the default of the first two for new projects.
 
 **Auto-pause.** Once a minute the Console looks at each running project that set a delay and
 runs `stop` on the ones idle for longer. A project is in use when any of these is more recent

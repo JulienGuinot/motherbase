@@ -293,8 +293,8 @@ export const platform = {
   setProjectLimits: (id: string, patch: Partial<ProjectLimits>) =>
     api.patch(`/platform/projects/${id}/limits`, patch).then(r => r.data.data as ProjectLimits),
 
-  // Per-project runtime switches. Turning the edge runtime on or off recreates
-  // that one container when the project is running.
+  // Per-project runtime switches. Turning the edge runtime or realtime
+  // on or off recreates the container concerned when the project is running.
   projectRuntimeOptions: (id: string) =>
     api.get(`/platform/projects/${id}/runtime-options`).then(r => r.data.data as ProjectRuntimeOptions),
   setProjectRuntimeOptions: (id: string, patch: Partial<ProjectRuntimeOptions>) =>
@@ -493,6 +493,8 @@ export interface PlatformContainerStat {
 export interface ProjectRuntimeOptions {
   /** Whether the project's stack runs the edge-runtime container. */
   edgeRuntime: boolean;
+  /** Whether the project's API accepts websockets and delivers change events. */
+  realtime: boolean;
   /** Stop the project after this many minutes without a request. 0 = never. */
   autoPauseMinutes: number;
 }

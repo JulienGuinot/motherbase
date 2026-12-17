@@ -8,7 +8,7 @@ import { readinessOf, readinessTone } from '@/features/auth/lib/readiness';
 import { WebhookFields } from '@/features/auth/components/hooks/WebhookFields';
 
 export function SendHookPanel({ initial, status, onSaved, toast, editable }: AuthPanelProps) {
-  const { v, patch, saving, save } = useSettingsDraft(
+  const { v, patch, saving, save, dirty } = useSettingsDraft(
     'auth.hooks.send',
     {
       enabled: !!initial.enabled,
@@ -26,7 +26,7 @@ export function SendHookPanel({ initial, status, onSaved, toast, editable }: Aut
       title="Delivery override (send email / SMS)"
       actions={<StatusDot tone={readinessTone(state)} />}
       description="Send OTP codes, magic links and 2FA codes through your own provider. Fails open. If the webhook doesn't claim a message, built-in delivery still runs."
-      footer={<button className="btn btn-primary" disabled={!editable || saving} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>}
+      footer={<button className="btn btn-primary" disabled={!editable || !dirty || saving} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>}
     >
       <ToggleRow disabled={!editable} label="Enable delivery override" hint="Route auth messages to your webhook." checked={v.enabled} onChange={x => patch({ enabled: x })} />
       {v.enabled && (

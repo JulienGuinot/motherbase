@@ -263,6 +263,7 @@ These configure the API's half of that link.
 | `EDGE_RUNTIME_TOKEN` | empty | Shared secret, sent as `x-edge-runtime-token`. Must match the one the sidecar was started with |
 | `EDGE_RUNTIME_CALLBACK_URL` | `http://api:5001` | This API as the sidecar reaches it, for the `sendMail()` callback |
 | `EDGE_RUNTIME_REPLICAS` | `1` | `0` when the Console left the sidecar out of the stack; the API then reports functions as turned off rather than unreachable |
+| `REALTIME_ENABLED` | `true` | `false` refuses websockets and broadcasts, and queues no change event |
 
 And these are read by the sidecar process itself, not by the API:
 
@@ -327,6 +328,10 @@ Only needed when running the multi-project Platform Console.
 | `CONSOLE_RATE_LIMIT_PROXY_MAX` | `600` | Requests per window through the Console project proxy |
 | `CONSOLE_AUDIT_MAX_ENTRIES` | `10000` | Audit log retention, clamped to `[1, 1000000]` |
 | `CONSOLE_BILLING_ENABLED` | `false` | Show the Billing tab |
+| `CONSOLE_STUDIO_ENABLED` | `true` | Serve Studio. `false` leaves the API alone, for the CLI |
+| `PROJECT_EDGE_RUNTIME_DEFAULT` | `true` | Whether new projects run the edge runtime |
+| `PROJECT_REALTIME_DEFAULT` | `true` | Whether new projects run realtime |
+| `PROJECT_SIZING` | `shared` | `dedicated` sizes the first project to the server |
 | `CONSOLE_STACK_COMPOSE` | `deploy/console/docker-compose.yml` | Stack the self-update targets |
 | `CONSOLE_STACK_SERVICES` | `console orchestrator` | Services in that stack |
 | `PLATFORM_DOMAIN_SUFFIX` | dev: `localhost` | Base domain new project hostnames are derived from |

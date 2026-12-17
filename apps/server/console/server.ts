@@ -204,6 +204,19 @@ function mountApiRoutes(app: Express, services: ConsoleServices): void {
   app.use('/api', proxyRouter({ registry, requireSession: guard, logs, audit }));
 }
 
+const STUDIO_OFF_MESSAGE =
+  'Motherbase Console API. Studio is turned off on this server: use the CLI (npx @motherbase/cli login --url <this URL>), '
+  + 'or set CONSOLE_STUDIO_ENABLED=true and re-run setup.sh.';
+
+/**
+ * What a browser gets when Studio is off. The root answers 200 because the
+ * container health check reads it; a page that no longer exists is a 404.
+ */
+function mountStudioOffRoutes(app: Express): void {
+  app.get('/', (_req: Request, res: Response) => res.type('text/plain').send(STUDIO_OFF_MESSAGE));
+  app.get('*', (_req: Request, res: Response) => res.status(404).json({ success: false, message: STUDIO_OFF_MESSAGE }));
+}
+
 async function mountStudioRoutes(app: Express): Promise<void> {
   app.get('/docs/sdk.md', (_req: Request, res: Response) => res.sendFile(path.join(process.cwd(), 'docs', 'sdk.md')));
 
@@ -252,7 +265,8 @@ export async function createConsoleApp(overrides?: ConsoleOverrides) {
   applyHttpHardening(app);
   mountAuthRoutes(app, services);
   mountApiRoutes(app, services);
-  await mountStudioRoutes(app);
+  if (cfg.studioEnabled) await mountStudioRoutes(app);
+  else mountStudioOffRoutes(app);
   schedulePreviewSweep(services);
   return app;
 }

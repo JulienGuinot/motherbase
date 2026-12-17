@@ -72,7 +72,9 @@ async function parseResponse(res) {
     try { body = JSON.parse(text); } catch { body = undefined; }
   }
   if (!res.ok) {
-    throw new CliError(errorMessage(res.status, body, text));
+    const err = new CliError(errorMessage(res.status, body, text));
+    err.code = body && body.code;
+    throw err;
   }
   return body === undefined ? text : unwrap(body);
 }

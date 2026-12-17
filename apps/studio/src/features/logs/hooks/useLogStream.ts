@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { LOG_RANGE_MS, type LogRangeKey } from '@/shared/lib/range';
 import {
-  bucketsByLevel,
+  levelHistogram,
   countByLevel,
   entriesSince,
   facetOptions,
@@ -134,7 +134,7 @@ export function useLogStream<T extends LogLike>({
     windowed,
     filtered,
     counts,
-    levelBuckets: bucketsByLevel(windowed, 60, rangeMs),
+    histogram: levelHistogram(windowed, 60, rangeMs),
   };
 }
 

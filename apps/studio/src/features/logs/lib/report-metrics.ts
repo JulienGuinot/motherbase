@@ -1,6 +1,7 @@
 import { formatMs, formatPercent } from '@/shared/lib/format';
 import type { ReportChart } from '@/shared/lib/content';
 import type { MetricSample } from '@/features/logs/types';
+import { seriesColor } from '@/features/logs/lib/series-color';
 
 /**
  * The metrics a custom report can chart: the series the Observability pages
@@ -17,12 +18,12 @@ export interface ReportMetric {
 }
 
 export const REPORT_METRICS: Record<string, ReportMetric> = {
-  rps: { label: 'Requests / sec', field: 'rps', color: 'var(--accent)', format: v => v.toFixed(2) },
-  requests: { label: 'Requests', field: 'reqs', color: 'var(--blue)', format: v => v.toLocaleString() },
-  errors: { label: 'Errors', field: 'errs', color: 'var(--red)', format: v => v.toLocaleString() },
-  p95: { label: 'p95 latency', field: 'p95', color: 'var(--green)', format: formatMs },
-  errorRate: { label: 'Error rate', field: 'errorRate', color: 'var(--red)', format: formatPercent },
-  memMb: { label: 'Memory (RSS)', field: 'memMb', color: 'var(--amber)', format: v => `${v.toFixed(0)} MB` },
+  rps: { label: 'Requests / sec', field: 'rps', color: seriesColor('rps'), format: v => v.toFixed(2) },
+  requests: { label: 'Requests', field: 'reqs', color: seriesColor('reqs'), format: v => v.toLocaleString() },
+  errors: { label: 'Errors', field: 'errs', color: seriesColor('errs'), format: v => v.toLocaleString() },
+  p95: { label: 'p95 latency', field: 'p95', color: seriesColor('p95'), format: formatMs },
+  errorRate: { label: 'Error rate', field: 'errorRate', color: seriesColor('errorRate'), format: formatPercent },
+  memMb: { label: 'Memory (RSS)', field: 'memMb', color: seriesColor('memMb'), format: v => `${v.toFixed(0)} MB` },
 };
 
 export const REPORT_METRIC_KEYS = Object.keys(REPORT_METRICS);

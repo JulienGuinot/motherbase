@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { Gaegu, Geist, JetBrains_Mono } from 'next/font/google';
+import { Geist, JetBrains_Mono } from 'next/font/google';
 import { Providers } from './providers';
 import '../src/index.css';
 
@@ -8,7 +8,6 @@ import '../src/index.css';
 // first paint and still load in the air-gapped installs this console targets.
 const sans = Geist({ subsets: ['latin'], display: 'swap', variable: '--font-geist' });
 const mono = JetBrains_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-jetbrains' });
-const display = Gaegu({ subsets: ['latin'], weight: ['400', '700'], display: 'swap', variable: '--font-gaegu' });
 
 export const metadata: Metadata = {
   title: 'Motherbase',
@@ -36,7 +35,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} ${display.variable}`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body>
         <Providers>{children}</Providers>
       </body>

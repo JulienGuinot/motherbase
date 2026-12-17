@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../config/env';
 import { RealtimeOutboxService, serializeDeleteAudience } from '../services/realtime/realtime-outbox.service';
 import { RealtimeOutboxSchedulerService } from '../services/realtime/realtime-outbox-scheduler.service';
 
@@ -180,5 +181,16 @@ describe('RealtimeOutboxSchedulerService', () => {
 
     expect(calls).toBe(100);
     expect(maxActive).toBe(1);
+  });
+});
+
+describe('with realtime turned off', () => {
+  afterEach(() => { env.REALTIME_ENABLED = true; });
+
+  it('queues nothing, since no worker would drain it', async () => {
+    env.REALTIME_ENABLED = false;
+    const client = { query: vi.fn() };
+    await new RealtimeOutboxService({} as any).enqueue(client as any, model, 'created', [{ id: 'row-1' }]);
+    expect(client.query).not.toHaveBeenCalled();
   });
 });

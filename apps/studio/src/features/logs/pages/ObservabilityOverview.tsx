@@ -17,6 +17,7 @@ import { useShield } from '@/features/logs/hooks/useAdvisor';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { CoverageNotice } from '@/features/logs/components/CoverageNotice';
 import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
+import { seriesColor } from '@/features/logs/lib/series-color';
 
 
 // Observability landing: the full runtime picture for this API process. The
@@ -55,20 +56,19 @@ export default function ObservabilityOverview() {
       <CoverageNotice coverage={coverage} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <Kpi icon={<Activity size={14} />} label="Requests / sec" value={(last?.rps ?? 0).toFixed(2)} sub={`peak ${summary.peakRps.toFixed(2)}`} color="var(--accent)" trend={summary.rps} polarity="neutral" />
+        <Kpi icon={<Activity size={14} />} label="Requests / sec" value={(last?.rps ?? 0).toFixed(2)} sub={`peak ${summary.peakRps.toFixed(2)}`} trend={summary.rps} polarity="neutral" />
         <Kpi
           icon={<Gauge size={14} />}
           label="p95 latency"
           value={summary.typicalP95 == null ? 'n/a' : formatMs(summary.typicalP95)}
           sub={summary.typicalP95 == null ? 'no traffic in window' : `median bucket · peak ${formatMs(summary.peakP95)}`}
-          color="var(--green)"
           trend={summary.p95}
           polarity="lower-is-better"
         />
         <Kpi icon={<AlertTriangle size={14} />} label="Error rate" value={formatPercent(last?.errorRate ?? 0)} sub={`peak ${formatPercent(summary.peakErrorRate)}`} color="var(--red)" trend={summary.errorRate} polarity="lower-is-better" />
-        <Kpi icon={<CheckCircle2 size={14} />} label="Success rate" value={formatPercent(summary.successRatio)} sub={`${summary.totalErrors} failed`} color="var(--green)" />
-        <Kpi icon={<Layers size={14} />} label="Requests" value={summary.totalRequests.toLocaleString()} sub={`in last ${range}`} color="var(--blue)" />
-        <Kpi icon={<Cpu size={14} />} label="Memory (RSS)" value={`${(last?.memMb ?? 0).toFixed(0)} MB`} sub="process resident" color="var(--amber)" trend={summary.memMb} polarity="lower-is-better" />
+        <Kpi icon={<CheckCircle2 size={14} />} label="Success rate" value={formatPercent(summary.successRatio)} sub={`${summary.totalErrors} failed`} />
+        <Kpi icon={<Layers size={14} />} label="Requests" value={summary.totalRequests.toLocaleString()} sub={`in last ${range}`} />
+        <Kpi icon={<Cpu size={14} />} label="Memory (RSS)" value={`${(last?.memMb ?? 0).toFixed(0)} MB`} sub="process resident" trend={summary.memMb} polarity="lower-is-better" />
       </div>
 
       <InsightList insights={insights} />
@@ -78,16 +78,16 @@ export default function ObservabilityOverview() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <ChartCard title="API traffic" value={`${(last?.rps ?? 0).toFixed(2)} rps`} hint={range}>
-            <AreaTrend data={series} xKey="at" yKey="rps" color="var(--accent)" labelFormat={formatClock} format={v => v.toFixed(2)} />
+            <AreaTrend data={series} xKey="at" yKey="rps" color={seriesColor('rps')} labelFormat={formatClock} format={v => v.toFixed(2)} />
           </ChartCard>
           <ChartCard title="p95 latency" value={summary.typicalP95 == null ? 'n/a' : formatMs(summary.typicalP95)} hint={range}>
-            <AreaTrend data={series} xKey="at" yKey="p95" color="var(--green)" labelFormat={formatClock} format={v => formatMs(v)} />
+            <AreaTrend data={series} xKey="at" yKey="p95" color={seriesColor('p95')} labelFormat={formatClock} format={v => formatMs(v)} />
           </ChartCard>
           <ChartCard title="Error rate" value={formatPercent(last?.errorRate ?? 0)} hint={range}>
-            <AreaTrend data={series} xKey="at" yKey="errorRate" color="var(--red)" labelFormat={formatClock} format={formatPercent} />
+            <AreaTrend data={series} xKey="at" yKey="errorRate" color={seriesColor('errorRate')} labelFormat={formatClock} format={formatPercent} />
           </ChartCard>
           <ChartCard title="Memory (RSS)" value={`${(last?.memMb ?? 0).toFixed(0)} MB`} hint={range}>
-            <AreaTrend data={series} xKey="at" yKey="memMb" color="var(--amber)" labelFormat={formatClock} format={v => `${v.toFixed(0)}MB`} />
+            <AreaTrend data={series} xKey="at" yKey="memMb" color={seriesColor('memMb')} labelFormat={formatClock} format={v => `${v.toFixed(0)}MB`} />
           </ChartCard>
         </div>
       )}
@@ -97,7 +97,7 @@ export default function ObservabilityOverview() {
       <ChartCard title="Largest tables" hint="row counts">
         {topTables.length === 0
           ? <EmptyState title="No tables yet" description="Table statistics appear once this project has tables with rows in them." />
-          : <BarTrend data={topTables} xKey="model" yKey="count" color="var(--accent)" height={240} format={v => v.toLocaleString()} />}
+          : <BarTrend data={topTables} xKey="model" yKey="count" height={28 * topTables.length + 30} format={v => v.toLocaleString()} horizontal />}
       </ChartCard>
     </PageShell>
   );

@@ -270,7 +270,7 @@ export default function Publications() {
       <QueryState
         query={overviewQuery}
         isEmpty={overview => overview.publications.length === 0}
-        empty={<div className="card"><EmptyState size="md" mascot="plug-cable" title="No publications" description="Create one when an external subscriber needs this database's changes." /></div>}
+        empty={<div className="card-empty"><EmptyState size="md" mascot="plug-cable" title="No publications" description="Create one when an external subscriber needs this database's changes." /></div>}
       >
         {overview => (
           <div className="grid gap-3">

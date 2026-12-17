@@ -6,11 +6,11 @@ import { sessionUser } from '../../auth/session';
 import { hasProjectScope, requireCapability, requireProjectCapability } from '../../auth/capabilities';
 import { HttpError } from '../../helpers/http-error';
 import { fail, ok } from '../../helpers/respond';
-import { projectConfigError, projectConfigPatchSchema, resolveProjectConfig, runtimeOptionsPatchSchema, type CreateProjectInput } from '../../lib/manifest';
+import { dedicatedLimits, projectConfigError, projectConfigPatchSchema, resolveProjectConfig, runtimeOptionsPatchSchema, type CreateProjectInput } from '../../lib/manifest';
 import { resolveUpstream } from '../proxy.routes';
 import type { PlatformDeps } from './deps';
 import { guarded, requireKnownProject } from './handlers';
-import { hostLimitBounds, validateLimitsPatch } from './limits';
+import { GIB, hostLimitBounds, validateLimitsPatch } from './limits';
 
 const LIFECYCLE_ACTIONS = ['start', 'stop', 'restart', 'update', 'rebuild'] as const;
 
@@ -77,10 +77,30 @@ function assertValidProjectConfig(deps: PlatformDeps, body: CreateProjectInput):
   }
 }
 
+/**
+ * On a server set up for one project, that project is sized to the machine.
+ * Only the first: a second one shares the server, so it gets the small tier
+ * like on any other install. Limits named in the request always win.
+ */
+async function withDedicatedLimits(deps: PlatformDeps, body: CreateProjectInput): Promise<CreateProjectInput> {
+  if (deps.cfg.newProjects?.sizing !== 'dedicated') return body;
+  const existing = await deps.registry.list();
+  if (!Array.isArray(existing) || existing.length > 0) return body;
+  const { cpuCount, memTotal } = deps.metrics.host();
+  const disk = await deps.metrics.hostDisk();
+  const limits = dedicatedLimits({
+    cpuCount,
+    memTotalMb: Math.floor(memTotal / 1024 ** 2),
+    diskTotalGb: disk ? Math.floor(disk.total / GIB) : undefined,
+  });
+  return { ...body, limits: { ...limits, ...body.limits } };
+}
+
 async function createProject(deps: PlatformDeps, req: Request, res: Response) {
   const { name, domain, orgId } = req.body ?? {};
   if (!SLUG_RE.test(name ?? '')) return fail(res, 400, 'invalid project name');
-  if (!domain && deps.cfg.mode !== 'dev') return fail(res, 400, 'domain is required');
+  // Without one, the project is <name>.<suffix>, which the wildcard record covers.
+  if (!domain && !deps.cfg.domainSuffix) return fail(res, 400, 'domain is required');
 
   assertValidProjectConfig(deps, req.body ?? {});
   const targetOrgId = resolveTargetOrg(deps, req, orgId);
@@ -88,7 +108,7 @@ async function createProject(deps: PlatformDeps, req: Request, res: Response) {
 
   let created;
   try {
-    created = await deps.orchestrator.create(req.body);
+    created = await deps.orchestrator.create(await withDedicatedLimits(deps, req.body));
   } catch (error: unknown) {
     // create() already rolled the project back, so the name is free again.
     // The Docker detail goes to the logs only, like every internal error.

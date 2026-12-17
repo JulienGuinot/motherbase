@@ -88,7 +88,7 @@ export function LocalBackupList({
       {isLoading && <SkeletonList rows={3} className="card p-4" />}
 
       {!isLoading && backups.length === 0 && (
-        <div className="card">
+        <div className="card-empty">
           <EmptyState
             size="md"
             mascot="db-backup"

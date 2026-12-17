@@ -18,7 +18,7 @@ function appWith(mode: 'dev' | 'prod', orchestrator: any, extras: any = {}) {
       updates: extras.updates,
       logs: extras.logs,
       requireSession: (req: Request, _res: Response, next: NextFunction) => { (req as any).user = user; next(); },
-      cfg: { mode, domainSuffix: mode === 'dev' ? 'localhost' : '' },
+      cfg: { mode, domainSuffix: mode === 'dev' ? 'localhost' : '', ...extras.cfg },
     } as any),
   );
   return app;
@@ -38,6 +38,35 @@ describe('platform routes', () => {
     const res = await request(app).post('/api/platform/projects').send({ name: 'foo' });
     expect(res.status).toBe(200);
     expect(orchestrator.create).toHaveBeenCalledWith({ name: 'foo' });
+  });
+
+  it('allows missing domain in prod when the install has a base domain', async () => {
+    const orchestrator = { create: vi.fn().mockResolvedValue({ name: 'foo' }) };
+    const app = appWith('prod', orchestrator, { cfg: { domainSuffix: 'example.com' } });
+    expect((await request(app).post('/api/platform/projects').send({ name: 'foo' })).status).toBe(200);
+  });
+
+  describe('on a single-project server', () => {
+    const metrics = {
+      host: () => ({ cpuCount: 4, memTotal: 8 * 1024 ** 3 }),
+      hostDisk: async () => ({ total: 100 * 1024 ** 3 }),
+    };
+    const create = async (existing: unknown[], body: object) => {
+      const orchestrator = { create: vi.fn().mockResolvedValue({ name: 'foo' }) };
+      const registry = { get: vi.fn().mockResolvedValue(null), list: vi.fn().mockResolvedValue(existing) };
+      const app = appWith('dev', orchestrator, { metrics, registry, cfg: { newProjects: { sizing: 'dedicated' } } });
+      expect((await request(app).post('/api/platform/projects').send({ name: 'foo', ...body })).status).toBe(200);
+      return orchestrator.create.mock.calls[0][0];
+    };
+
+    it('sizes the first project to the host, keeping the limits the request names', async () => {
+      const input = await create([], { limits: { apiCpus: 0.5 } });
+      expect(input.limits).toMatchObject({ apiCpus: 0.5, dbCpus: 4, dbMemMb: 3584, diskGb: 40 });
+    });
+
+    it('leaves a second project at the default tier', async () => {
+      expect(await create([{ name: 'first' }], {})).toEqual({ name: 'foo' });
+    });
   });
 
   it('tells the user a failed create was cleaned up and logs the cause', async () => {

@@ -102,7 +102,7 @@ export default function Logs() {
           projectCount === 1 ? '' : 's'
         }. Auto-refresh every 5s.`}
         counts={stream.counts}
-        levelBuckets={stream.levelBuckets}
+        histogram={stream.histogram}
       />
 
       <CollectionNotice unreachable={fleet.data?.unreachable ?? []} consoleDenied={fleet.data?.consoleDenied ?? false} />

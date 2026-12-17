@@ -88,7 +88,7 @@ export default function Indexes() {
         query={indexesQuery}
         skeletonRows={6}
         empty={
-          <div className="card">
+          <div className="card-empty">
             <EmptyState size="md" mascot="plug-cable" title={`No indexes in ${schema}`} description="Primary keys and unique constraints create indexes automatically; add your own for the columns you filter on." />
           </div>
         }

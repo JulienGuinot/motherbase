@@ -40,7 +40,7 @@ export function Kpi({
   label,
   value,
   sub,
-  color,
+  color = 'var(--text-mute)',
   trend,
   polarity = 'neutral',
 }: {
@@ -48,7 +48,8 @@ export function Kpi({
   label: string;
   value: string;
   sub: string;
-  color: string;
+  /** Icon colour. Neutral unless the KPI is itself a failure measure. */
+  color?: string;
   /** Movement across the window, rendered as a chip beside the value. */
   trend?: Trend;
   polarity?: TrendPolarity;

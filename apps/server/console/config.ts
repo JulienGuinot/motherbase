@@ -25,6 +25,11 @@ function envFlag(name: string): boolean {
   return /^(1|true|yes)$/i.test(process.env[name]?.trim() ?? '');
 }
 
+/** For switches that are on unless turned off: only an explicit "no" counts. */
+function envEnabled(name: string): boolean {
+  return !/^(0|false|no)$/i.test(process.env[name]?.trim() ?? '');
+}
+
 function resolveAdminPasswordHash(): string {
   const b64 = process.env.CONSOLE_ADMIN_PASSWORD_HASH_B64;
   const raw = b64
@@ -85,6 +90,17 @@ export const consoleConfig = {
   // on with CONSOLE_BILLING_ENABLED=true.
   features: {
     billing: envFlag('CONSOLE_BILLING_ENABLED'),
+  },
+  // Off, the Console serves its API alone and is driven by the CLI. Next.js is
+  // then never loaded, about a third of this process's memory.
+  studioEnabled: envEnabled('CONSOLE_STUDIO_ENABLED'),
+  // What a project gets when its creator does not say. Written by setup.sh when
+  // the server is meant for a single project.
+  newProjects: {
+    edgeRuntime: envEnabled('PROJECT_EDGE_RUNTIME_DEFAULT'),
+    realtime: envEnabled('PROJECT_REALTIME_DEFAULT'),
+    // `dedicated` sizes the first project to the server instead of the small tier.
+    sizing: process.env.PROJECT_SIZING === 'dedicated' ? 'dedicated' as const : 'shared' as const,
   },
   // Preview projects: one isolated stack per pull request. Off unless a webhook
   // secret is configured, because a receiver with no secret verifies nothing.

@@ -97,7 +97,7 @@ export function TriggerList({
 
   if (triggers.length === 0) {
     return (
-      <div className="card">
+      <div className="card-empty">
         <EmptyState
           size="md"
           mascot="plug-cable"

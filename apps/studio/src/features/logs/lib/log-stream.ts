@@ -1,4 +1,4 @@
-import { bucketCounts } from '@/shared/lib/buckets';
+import { bucketCounts, bucketStarts } from '@/shared/lib/buckets';
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
@@ -104,21 +104,28 @@ export function logTime(at: string): string {
 }
 
 
+/** One slot of the stream header's histogram: when it starts, and its lines by level. */
+export interface LevelHistogramRow extends Record<LogLevel, number> {
+  at: string;
+}
+
 /**
  * Per-level counts per time slot, for the stacked histogram in the stream
  * header. A single total line hides the thing worth seeing: whether the spike
- * at 14:02 was traffic or a burst of errors.
+ * at 14:02 was traffic or a burst of errors. Counts and slot times are taken
+ * at the same instant, so each bar's label is the slot it counts.
  */
-export function bucketsByLevel<T extends LogLike>(
+export function levelHistogram<T extends LogLike>(
   items: T[],
   slots: number,
   windowMs: number,
-): Record<LogLevel, number[]> {
-  return {
-    info: bucketCounts(items.filter(item => item.level === 'info'), slots, windowMs),
-    warn: bucketCounts(items.filter(item => item.level === 'warn'), slots, windowMs),
-    error: bucketCounts(items.filter(item => item.level === 'error'), slots, windowMs),
-  };
+  now = Date.now(),
+): LevelHistogramRow[] {
+  const count = (level: LogLevel) => bucketCounts(items.filter(item => item.level === level), slots, windowMs, now);
+  const info = count('info');
+  const warn = count('warn');
+  const error = count('error');
+  return bucketStarts(slots, windowMs, now).map((at, i) => ({ at, info: info[i]!, warn: warn[i]!, error: error[i]! }));
 }
 
 /** Entries at or after `since`. An unparseable timestamp is kept rather than hidden. */

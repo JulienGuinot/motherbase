@@ -49,9 +49,7 @@ export default function OrgLayout({ children }: { children: ReactNode }) {
     <div className="relative flex h-dvh overflow-hidden" style={{ background: 'var(--bg)' }}>
       <aside className="hidden h-dvh w-56 shrink-0 flex-col border-r hairline md:flex" style={{ background: 'var(--ink-2, var(--surface-1))' }}>
         <div className="flex items-center gap-2 border-b hairline px-3 py-3.5">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border hairline" style={{ background: 'var(--surface-2)' }}>
-            <Logo size={18} />
-          </span>
+          <Logo size={28} />
           <OrgSwitcher />
         </div>
 
@@ -78,7 +76,7 @@ export default function OrgLayout({ children }: { children: ReactNode }) {
 
         {canCreateProject && (
           <div className="border-t hairline p-3">
-            <button onClick={() => nav.push('/new')} className="btn btn-primary w-full justify-center">
+            <button onClick={() => nav.push('/new')} className="btn w-full justify-center">
               <Plus size={14} /> New project
             </button>
           </div>

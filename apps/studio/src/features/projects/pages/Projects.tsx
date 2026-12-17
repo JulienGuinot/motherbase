@@ -113,7 +113,7 @@ export default function Projects() {
       )}
 
       {!fleet.loading && fleet.projects.length === 0 && (
-        <div className="card">
+        <div className="card-empty">
           <EmptyState
             size="md"
             mascot="happy"
@@ -152,6 +152,18 @@ export default function Projects() {
               onOpenSettings={setSettingsFor}
             />
           ))}
+          {/* The next project's slot, in the grid where it will appear. */}
+          {fleet.canCreate && (
+            <button
+              type="button"
+              onClick={fleet.newProject}
+              className="card-empty flex min-h-[180px] flex-col items-center justify-center gap-2 text-[13px] transition-colors hover:bg-[var(--hover)]"
+              style={{ color: 'var(--text-dim)' }}
+            >
+              <Plus size={16} />
+              New project
+            </button>
+          )}
         </div>
       )}
 

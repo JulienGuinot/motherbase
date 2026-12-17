@@ -14,7 +14,7 @@ import { WebhookFields } from '@/features/auth/components/hooks/WebhookFields';
 type DomainMode = 'off' | 'allow' | 'block';
 
 export function SignUpGatePanel({ initial, status, onSaved, toast, editable }: AuthPanelProps) {
-  const { v, patch, saving, save } = useSettingsDraft(
+  const { v, patch, saving, save, dirty } = useSettingsDraft(
     'auth.hooks.signUp',
     {
       enabled: !!initial.enabled,
@@ -32,7 +32,7 @@ export function SignUpGatePanel({ initial, status, onSaved, toast, editable }: A
       title="Before user created"
       actions={<StatusDot tone={readinessTone(state)} />}
       description="Allow or deny new sign-ups."
-      footer={<button className="btn btn-primary" disabled={!editable || saving} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>}
+      footer={<button className="btn btn-primary" disabled={!editable || !dirty || saving} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>}
     >
       <ToggleRow
         label="Enable sign-up gate"

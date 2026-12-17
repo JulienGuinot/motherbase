@@ -37,7 +37,7 @@ export default function TwoFactorNudge() {
           Recommended: protect your console account with two-factor authentication.
         </span>
         <div className="flex w-full items-center justify-end gap-2 sm:ml-auto sm:w-auto">
-          <button onClick={() => setModalOpen(true)} className="btn btn-primary">
+          <button onClick={() => setModalOpen(true)} className="btn">
             Enable 2FA
           </button>
           <button onClick={dismiss} className="btn btn-ghost" title="Dismiss" aria-label="Dismiss">
