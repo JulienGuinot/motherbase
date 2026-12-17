@@ -101,7 +101,7 @@ Its concurrency group is per ref with `cancel-in-progress: false`, so two pushes
 ## Deploy job
 
 `deploy-vps` runs only after `ci` and `runtime`, only on a `vX.Y.Z` release tag (a push to `master` is tested and
-never deployed), in the `production` environment, with a 25-minute timeout. It:
+never deployed), in the `production` environment, with a 45-minute timeout. It:
 
 - validates the release configuration first (`deploy/validate-release-env.cjs`): `VPS_HOST`, `VPS_SSH_KEY` and
   `VPS_KNOWN_HOSTS` are required, and `VPS_USER` must be a non-root account;
