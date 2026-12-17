@@ -280,7 +280,9 @@ jobs:
     name: Deploy to VPS
     runs-on: ubuntu-24.04
     needs: [ci, runtime]
-    timeout-minutes: 25
+    # Cancelling mid-deploy can leave the Console removed and not yet recreated.
+    # Leaves room for the VPS to build the images itself when it cannot pull them.
+    timeout-minutes: 45
     environment: production
     # Production moves on releases only. A merge to master, a contributor's
     # included, is tested and never deployed.
