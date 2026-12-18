@@ -124,7 +124,7 @@ export class DataRetentionSchedulerService extends BaseContext {
           does:
             'Deletes rows past the retention window configured for each enabled target, so logs and other expiring data do not grow without bound.',
           source: 'apps/server/services/admin/data-retention-scheduler.service.ts',
-          settingsHref: '/settings#data.retention',
+          settingsHref: '/settings/retention#data.retention',
         },
         runnable: true,
         configurable: false,

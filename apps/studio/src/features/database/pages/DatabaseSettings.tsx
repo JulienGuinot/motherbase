@@ -21,7 +21,16 @@ function ConnectionSection({ config }: { config: PostgresConfig }) {
   return (
     <Section
       title="Connection"
-      description="How the API reaches Postgres. The full connection string, password included, is on the Connect page."
+      description={
+        <>
+          How the API reaches Postgres. The full connection string, password included, is on the Connect page. Who may
+          connect from outside the project, and whether SSL is required, is under{' '}
+          <Link href={projectPath('/settings/network-access')} className="underline" style={{ color: 'var(--accent)' }}>
+            Project Settings › Network access
+          </Link>
+          .
+        </>
+      }
       actions={<Link href={projectPath('/connect')} className="btn btn-ghost">Connect</Link>}
     >
       <div className="grid gap-4 sm:grid-cols-3">

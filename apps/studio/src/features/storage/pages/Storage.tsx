@@ -1,5 +1,6 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { File as FileIcon, HardDrive, Plus } from 'lucide-react';
 import { formatBytes } from '@/shared/lib/format';
@@ -27,7 +28,9 @@ type TabId = (typeof TABS)[number]['id'];
 
 export default function Storage() {
   const storage = useStorageController();
-  const [tab, setTab] = useState<TabId>('files');
+  // `?tab=settings` lands on a tab directly: Project Settings links here.
+  const requested = useSearchParams().get('tab');
+  const [tab, setTab] = useState<TabId>(() => TABS.find(t => t.id === requested)?.id ?? 'files');
 
   return (
     <div className="rise flex h-full min-h-0 flex-col space-y-6 pt-3">

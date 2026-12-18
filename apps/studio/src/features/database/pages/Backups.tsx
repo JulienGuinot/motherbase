@@ -9,6 +9,7 @@ import { useBackupAdmin } from '@/features/database/hooks/useBackupAdmin';
 import { BackupScheduleCard } from '@/features/database/components/BackupScheduleCard';
 import { LocalBackupList, RemoteBackupList } from '@/features/database/components/BackupList';
 import { RestoreModal } from '@/features/database/components/RestoreModal';
+import { BackupToolsSection } from '@/features/database/components/BackupToolsSection';
 import type { RestoreTarget } from '@/features/database/types';
 
 export default function Backups() {
@@ -97,6 +98,8 @@ export default function Backups() {
             onDownload={key => backups.download({ kind: 'remote', key, name: key.split('/').pop() ?? key })}
           />
         )}
+
+        <BackupToolsSection />
       </PageShell>
 
       {restoreTarget && (

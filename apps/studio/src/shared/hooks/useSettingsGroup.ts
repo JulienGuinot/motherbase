@@ -37,14 +37,11 @@ export function useSettingsGroup(group: string) {
     void qc.invalidateQueries({ queryKey: ['settings-groups'] });
   };
 
+  // No toast here: saves go through the page save bar, which reports every
+  // group it wrote in one message, and the failing form shows its own error.
   const save = useMutation({
     mutationFn: (values: Record<string, unknown>) => saveSettings(group, values),
-    onSuccess: updated => {
-      seed(updated);
-      toast.push({ kind: 'success', title: 'Settings saved' });
-    },
-    onError: (e: unknown) =>
-      toast.push({ kind: 'error', title: 'Save failed', message: getErrorMessage(e) }),
+    onSuccess: seed,
   });
 
   const reset = useMutation({

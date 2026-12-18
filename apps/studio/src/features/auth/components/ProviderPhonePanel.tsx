@@ -1,3 +1,4 @@
+import { settingsPath } from '@/features/settings/lib/settings-index';
 import Link from 'next/link';
 import { useToast } from '@/shared/lib/toast';
 import type { AuthStatusItem } from '@/shared/lib/settings';
@@ -11,8 +12,8 @@ import { SettingsAccessNotice } from '@/shared/ui/SettingsAccessNotice';
 
 // Phone (SMS) sign-in: the auth-side behaviour only (auth.phoneOtp). The Twilio
 // transport (phone.sms) is shared with SMS second factors, so it lives with the
-// other delivery transports under Authentication > Settings, the way SMTP does
-// for email. This toggle is the only switch: the transport has none of its own.
+// other delivery transports under Project Settings › SMS, the way SMTP does for
+// email. This toggle is the only switch: the transport has none of its own.
 export function ProviderPhonePanel({
   otp,
   status,
@@ -63,8 +64,8 @@ export function ProviderPhonePanel({
 
       <p className="text-[12px]" style={{ color: 'var(--text-mute)' }}>
         {transportReady ? 'Codes are sent through Twilio, set up' : 'No SMS transport yet. Set up Twilio'} under{' '}
-        <Link href={projectPath('/auth/settings#phone.sms')} className="underline" style={{ color: 'var(--accent)' }}>
-          Authentication › Settings › Phone / SMS
+        <Link href={projectPath(settingsPath('phone.sms'))} className="underline" style={{ color: 'var(--accent)' }}>
+          Project Settings › SMS
         </Link>
         , where test numbers and the test message are too.
       </p>

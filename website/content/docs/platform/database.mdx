@@ -201,7 +201,7 @@ only.
 
 ### Network restrictions and SSL enforcement
 
-**Project Settings → Database access** decides who may open a Postgres connection from outside the stack, as
+**Project Settings → Network access** decides who may open a Postgres connection from outside the stack, as
 Supabase's Network Restrictions and SSL Enforcement do. Both are rendered into the database's `pg_hba.conf`
 (`services/admin/database-access.ts`) and Postgres is asked to reload:
 

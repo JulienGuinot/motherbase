@@ -48,6 +48,13 @@ import {
   Gauge,
   Inbox,
   Vault,
+  Globe,
+  KeySquare,
+  Shield,
+  Mail,
+  MessageSquare,
+  Bell,
+  Activity,
   Cable,
   FileText,
 } from 'lucide-react';
@@ -63,11 +70,25 @@ interface NavItem {
    *  called; these are what people actually type when looking for it. SMTP
    *  lives under Authentication - Settings, which nobody guesses. */
   keywords?: string[];
+  /** Heading of the run of items this one starts or continues. A label is drawn
+   *  wherever the group changes, so items of one group stay contiguous. */
+  group?: string;
+}
+
+/** A panel entry that leaves the product: drawn after the items with an
+ *  outbound arrow. `href` is project-relative, like `linkTo` returns. */
+export interface NavPanelLink {
+  label: string;
+  icon: IconType;
+  href: string;
 }
 
 export interface NavPanelConfig {
   title: string;
   items: NavItem[];
+  /** Outbound entries, under `linksTitle`. */
+  links?: NavPanelLink[];
+  linksTitle?: string;
 }
 
 export interface Product {
@@ -119,7 +140,7 @@ const authPanel: NavPanelConfig = {
     { to: 'policies', label: 'Policies', icon: Lock },
     { to: 'access', label: 'Role Access', icon: Grid3x3, keywords: ['rls', 'permissions', 'anon', 'authenticated'] },
     { to: 'providers', label: 'Sign In / Providers', icon: LogIn },
-    { to: 'sessions', label: 'Sessions', icon: KeyRound },
+    { to: 'sessions', label: 'Sessions', icon: KeyRound, keywords: ['token expiry', 'jwt expiry', 'session lifetime', 'refresh token', 'revoke'] },
     { to: 'mfa', label: 'Multi-Factor', icon: ShieldCheck },
     { to: 'rate-limits', label: 'Rate Limits', icon: Gauge, keywords: ['429', 'throttle', 'email rate limit', 'sms rate limit'] },
     { to: 'url-configuration', label: 'URL Configuration', icon: Link2, keywords: ['site url', 'redirect urls', 'redirectTo', 'callback'] },
@@ -129,7 +150,7 @@ const authPanel: NavPanelConfig = {
     { to: 'audit', label: 'Audit Logs', icon: History, keywords: ['audit_log_entries', 'sign-in history', 'events'] },
     { to: 'passkeys', label: 'Passkeys', icon: Fingerprint },
     { to: 'organizations', label: 'Organizations', icon: Building2 },
-    { to: 'settings', label: 'Settings', icon: Settings, keywords: ['smtp', 'email', 'mail', 'sms', 'twilio', 'templates', 'tokens', 'api keys'] },
+    { to: 'settings', label: 'Settings', icon: Settings, keywords: ['sign-up', 'registration', 'password policy', 'user api keys', 'email templates'] },
   ],
 };
 
@@ -140,6 +161,38 @@ const observabilityPanel: NavPanelConfig = {
     { to: 'api', label: 'API Gateway', icon: BarChart3 },
     { to: 'database', label: 'Query Performance', icon: Database },
     { to: 'reports', label: 'Reports', icon: FileText, keywords: ['custom', 'charts', 'dashboard'] },
+  ],
+};
+
+// Project Settings holds what spans the whole project; a setting that belongs to
+// one product lives on that product's page and only there (an earlier layout
+// rendered CORS, log retention and the Twilio credentials on two screens each,
+// which left the operator wondering which one won). `links` sends the operator
+// to those product pages, and the settings search covers them too.
+export const settingsPanel: NavPanelConfig = {
+  title: 'Project Settings',
+  items: [
+    { group: 'Project', to: 'general', label: 'General', icon: SlidersHorizontal, keywords: ['project id', 'api url', 'version', 'edge functions', 'realtime', 'auto-pause', 'pause', 'resources', 'cpu', 'memory', 'disk', 'quota', 'destroy', 'delete project'] },
+    { group: 'Project', to: 'domains', label: 'Custom domains', icon: Globe, keywords: ['domain', 'hostname', 'dns', 'tls', 'certificate'] },
+    { group: 'Access', to: 'api-keys', label: 'API keys', icon: KeyRound, keywords: ['project api keys', 'anon key', 'service role', 'publishable', 'secret key', 'require api key'] },
+    { group: 'Access', to: 'jwt-keys', label: 'JWT keys', icon: KeySquare, keywords: ['jwt secret', 'jwks', 'signing key', 'rotate'] },
+    { group: 'Access', to: 'network-access', label: 'Network access', icon: Network, keywords: ['ip allowlist', 'cidr', 'ssl', 'tls', 'postgres port', 'database access'] },
+    { group: 'Security', to: 'cors', label: 'CORS', icon: Shield, keywords: ['origins', 'allowed origins', 'cross-origin', 'credentials'] },
+    { group: 'Security', to: 'rate-limits', label: 'Rate limits', icon: Gauge, keywords: ['429', 'throttle', 'requests per minute', 'rate limit rules'] },
+    { group: 'Messaging', to: 'email', label: 'Email', icon: Mail, keywords: ['smtp', 'mail', 'sender', 'from address', 'test email'] },
+    { group: 'Messaging', to: 'sms', label: 'SMS', icon: MessageSquare, keywords: ['twilio', 'phone', 'test numbers', 'test sms'] },
+    { group: 'Messaging', to: 'push', label: 'Push notifications', icon: Bell, keywords: ['fcm', 'firebase', 'apns', 'apple', 'push'] },
+    { group: 'Data', to: 'retention', label: 'Retention', icon: History, keywords: ['log retention', 'prune', 'cleanup', 'webhook deliveries', 'audit log', 'realtime events', 'job runs'] },
+    { group: 'Data', to: 'log-drains', label: 'Log drains', icon: Cable, keywords: ['export logs', 'datadog', 'http drain', 'forward logs'] },
+    { group: 'Server', to: 'diagnostics', label: 'Diagnostics', icon: Activity, keywords: ['start', 'stop', 'restart', 'rebuild', 'container logs', 'shell', 'dns checks', 'backend control'] },
+  ],
+  linksTitle: 'In products',
+  links: [
+    { label: 'Backups', icon: DatabaseBackup, href: '/database/backups' },
+    { label: 'Authentication', icon: Users, href: '/auth/settings' },
+    { label: 'Database', icon: Database, href: '/database/settings' },
+    { label: 'Storage', icon: FolderOpen, href: '/storage?tab=settings' },
+    { label: 'Realtime', icon: Radio, href: '/realtime?tab=settings' },
   ],
 };
 
@@ -159,7 +212,7 @@ export const PRODUCTS: Product[] = [
   { key: 'logs', label: 'Logs', icon: ScrollText, base: '/logs' },
   { key: 'api', label: 'API Docs', icon: Code2, base: '/api' },
   { key: 'connect', label: 'Connect', icon: Plug, base: '/connect', placement: 'bottom' },
-  { key: 'settings', label: 'Project Settings', icon: Settings, base: '/settings', placement: 'bottom' },
+  { key: 'settings', label: 'Project Settings', icon: Settings, base: '/settings', placement: 'bottom', panel: settingsPanel },
 ];
 
 export const PRODUCT_BY_KEY: Record<string, Product> = Object.fromEntries(

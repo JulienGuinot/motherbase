@@ -1,72 +1,36 @@
-import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
-import SettingsGroupsPanel, { type SettingsPanelItem } from '@/shared/ui/SettingsGroupsPanel';
+'use client';
+
+import { ElsewhereList } from '@/features/settings/components/ElsewhereList';
+import { useLegacySettingsRedirect } from '@/features/settings/hooks/useLegacySettingsRedirect';
+import { settingsPath } from '@/features/settings/lib/settings-index';
 import SettingsForm from '@/shared/ui/SettingsForm';
-import { ListInput } from '@/shared/ui/ListInput';
-import { joinList, phoneCodePairError, splitList } from '@/shared/lib/list-values';
-import type { FieldRenderer } from '@/shared/ui/SettingsFields';
+import { SubPage } from '@/shared/ui/SubPage';
 
-// Test numbers are one comma-separated string on the wire (phone:code pairs);
-// edit them as chips so a bad pair is caught before the save round-trip.
-const renderPhoneSmsField: FieldRenderer = ({ field, values, setField, editable }) =>
-  field.key === 'testNumbers' ? (
-    <ListInput
-      id="phone-sms-test-numbers"
-      mono
-      disabled={!editable}
-      value={splitList(String(values.testNumbers ?? ''))}
-      placeholder="+15550001111:123456"
-      validate={phoneCodePairError}
-      onChange={pairs => setField('testNumbers', joinList(pairs))}
-    />
-  ) : undefined;
-
-// Auth-owned configuration, moved off the platform Settings page. Sign-up policy,
-// token lifetimes, API keys, plus the email/SMS delivery that auth flows depend on.
-const ITEMS: SettingsPanelItem[] = [
-  {
-    key: 'auth.signup',
-    label: 'Sign-up & passwords',
-    description: 'Who can register, and what their password must meet. Applies immediately.',
-  },
-  {
-    key: 'auth.tokens',
-    label: 'Token expiry',
-    description: 'How long access tokens and sessions last. Existing sessions keep their expiry.',
-  },
-  {
-    key: 'auth.sessions',
-    label: 'Sessions',
-    description: 'Refresh, re-authentication and revocation. Session length is under Token expiry.',
-  },
-  {
-    key: 'auth.apiKey',
-    label: 'User API keys',
-    description: 'Lets each user mint personal API keys through the auth API. Not the project keys, which are under Project Settings › API keys.',
-  },
-  {
-    key: 'email.smtp',
-    label: 'Email · SMTP',
-    description: 'Sends every auth email. Save, then send a test to confirm it works.',
-  },
-  { key: 'email.templates', label: 'Email templates' },
-  {
-    key: 'phone.sms',
-    label: 'Phone / SMS',
-    render: () => (
-      <SettingsForm
-        group="phone.sms"
-        description="Twilio, for phone sign-in and SMS second factors. Turn phone sign-in on under Sign In / Providers. Test numbers skip the provider."
-        renderField={renderPhoneSmsField}
-      />
-    ),
-  },
-];
-
+/**
+ * Auth-wide policy that has no page of its own in the Authentication nav. The
+ * delivery transports auth sends through (SMTP, Twilio) are Project Settings,
+ * since push and other products send through them too; session policy sits
+ * with the session list.
+ */
 export default function AuthSettings() {
+  // `/auth/settings#email.smtp` and friends predate the move.
+  useLegacySettingsRedirect('/auth/settings');
+
   return (
-    <PageShell>
-      <PageHeader title="Authentication settings" subtitle="Sign-up policy, tokens, API keys, and email / SMS delivery" />
-      <SettingsGroupsPanel items={ITEMS} />
-    </PageShell>
+    <SubPage width="form" title="Settings" description="Sign-up policy, personal API keys and the emails auth sends.">
+      <SettingsForm group="auth.signup" description="Who can register, and what their password must meet. Applies immediately." />
+      <SettingsForm
+        group="auth.apiKey"
+        description="Lets each user mint personal API keys through the auth API. Not the project's keys, which are under Project Settings › API keys."
+      />
+      <SettingsForm group="email.templates" />
+      <ElsewhereList
+        links={[
+          { label: 'SMTP server', where: 'Project Settings › Email', href: settingsPath('email.smtp') },
+          { label: 'Twilio', where: 'Project Settings › SMS', href: settingsPath('phone.sms') },
+          { label: 'Session policy and token expiry', where: 'Authentication › Sessions', href: settingsPath('auth.tokens') },
+        ]}
+      />
+    </SubPage>
   );
 }

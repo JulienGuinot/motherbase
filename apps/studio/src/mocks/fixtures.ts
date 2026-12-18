@@ -1,4 +1,5 @@
 import type { DataRow } from '@/shared/types/data';
+import { extraSettingsByGroup } from './settings-fixtures';
 
 // Demo data for MSW mock mode (npm run studio:mock). Pure fixtures, no logic.
 // Edit freely to exercise UI states (empty lists, error levels, etc.).
@@ -751,6 +752,8 @@ export const aiProviders = [
 ].map(p => ({ docsUrl: '', suggestedModels: p.defaultModel ? [p.defaultModel] : [], ...p }));
 
 export const settingsByGroup: Record<string, DataRow> = {
+  // Kept in their own file; the groups below win if both define one.
+  ...extraSettingsByGroup,
   'ai.assistant': {
     group: 'ai.assistant',
     label: 'AI assistant',
@@ -1494,7 +1497,7 @@ export const appJobs = [
     definition: {
       does: 'Dumps the database on its cadence and uploads the dump to the configured destination, then prunes dumps past the retention window.',
       source: 'apps/server/services/admin/backup-scheduler.service.ts',
-      settingsHref: '/settings#backups',
+      settingsHref: '/database/backups',
     },
     runnable: true,
     configurable: false,
@@ -1543,7 +1546,7 @@ export const appJobs = [
     definition: {
       does: 'Deletes rows past the retention window configured for each enabled target, so logs and other expiring data do not grow without bound.',
       source: 'apps/server/services/admin/data-retention-scheduler.service.ts',
-      settingsHref: '/settings#data.retention',
+      settingsHref: '/settings/retention#data.retention',
     },
     runnable: true,
     configurable: false,

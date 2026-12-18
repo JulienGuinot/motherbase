@@ -6,6 +6,7 @@ import { ListInput } from '@/shared/ui/ListInput';
 import { joinList, mimeTypeError, splitList } from '@/shared/lib/list-values';
 import type { FieldRenderer } from '@/shared/ui/SettingsFields';
 import { projectPath } from '@/shared/lib/project';
+import { settingsPath } from '@/features/settings/lib/settings-index';
 import { S3ConnectionPanel } from '@/features/storage/components/S3ConnectionPanel';
 
 // MIME allowlist is one comma-separated string on the wire; edit it as chips.
@@ -30,7 +31,7 @@ export function StorageSettingsPanel() {
       <p className="text-[12px]" style={{ color: 'var(--text-mute)' }}>
         These settings apply to every bucket, including buckets created later. The app origins every bucket accepts are
         the project&apos;s, under{' '}
-        <Link href={projectPath('/settings#security')} className="underline" style={{ color: 'var(--accent)' }}>Project Settings › Security</Link>;
+        <Link href={projectPath(settingsPath('server.cors'))} className="underline" style={{ color: 'var(--accent)' }}>Project Settings › CORS</Link>;
         add bucket-only origins under Bucket settings.
       </p>
       <SettingsForm group="storage.provider" description="Local disk or S3-compatible. Applies to new uploads." />
