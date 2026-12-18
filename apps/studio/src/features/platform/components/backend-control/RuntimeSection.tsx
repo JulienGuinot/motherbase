@@ -48,28 +48,22 @@ function capitalize(word: string): string {
   return word[0].toUpperCase() + word.slice(1);
 }
 
-export function RuntimeSection({ pid }: { pid: string }) {
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
+/** Live status of the project's containers, polled with the fleet view. */
+function useProjectStatus(pid: string) {
   const projectsQ = useQuery({
     queryKey: ['platform-projects'],
     queryFn: () => platform.list(),
     refetchInterval: 5000,
   });
-  const status = projectsQ.data?.find(p => p.name === pid)?.status;
+  return projectsQ.data?.find(p => p.name === pid)?.status;
+}
 
-  const optionsKey = ['platform-runtime-options', pid];
-  const { data: options } = useQuery({ queryKey: optionsKey, queryFn: () => platform.projectRuntimeOptions(pid) });
-  // Not optimistic: the switch shows what the server stored, once it has.
-  const saveOptions = useMutation({
-    mutationFn: (patch: Partial<ProjectRuntimeOptions>) => platform.setProjectRuntimeOptions(pid, patch),
-    onSuccess: saved => {
-      qc.setQueryData(optionsKey, saved);
-      toast.push({ kind: 'success', title: 'Runtime settings saved' });
-    },
-    onError: err => toast.push({ kind: 'error', title: getErrorMessage(err) ?? 'Could not save runtime settings' }),
-  });
+/** Status and the start / stop / restart / update / rebuild actions. */
+export function RuntimeControlSection({ pid }: { pid: string }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  const status = useProjectStatus(pid);
 
   const trigger = async ({ label, run }: RuntimeAction) => {
     setBusy(label);
@@ -89,9 +83,6 @@ export function RuntimeSection({ pid }: { pid: string }) {
 
   return (
     <Section bodyClassName="space-y-3" title="Runtime">
-      <SettingRow label="Project">
-        <span className="text-[12px]" style={{ fontWeight: 500 }}>{pid}</span>
-      </SettingRow>
       <SettingRow label="Status" hint="Detected from Docker containers.">
         <span className="chip" style={{ color: status === 'running' ? 'var(--green)' : 'var(--text-mute)' }}>
           {status ? capitalize(status) : 'Unknown'}
@@ -106,6 +97,36 @@ export function RuntimeSection({ pid }: { pid: string }) {
           ))}
         </div>
       </SettingRow>
+    </Section>
+  );
+}
+
+/**
+ * The optional services and auto-pause. Each switch applies as soon as it is
+ * flipped, not through the page save bar: turning a service on or off starts
+ * or stops containers, and Realtime restarts the API.
+ */
+export function RuntimeServicesSection({ pid }: { pid: string }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const optionsKey = ['platform-runtime-options', pid];
+  const { data: options } = useQuery({ queryKey: optionsKey, queryFn: () => platform.projectRuntimeOptions(pid) });
+  // Not optimistic: the switch shows what the server stored, once it has.
+  const saveOptions = useMutation({
+    mutationFn: (patch: Partial<ProjectRuntimeOptions>) => platform.setProjectRuntimeOptions(pid, patch),
+    onSuccess: saved => {
+      qc.setQueryData(optionsKey, saved);
+      toast.push({ kind: 'success', title: 'Runtime settings saved' });
+    },
+    onError: err => toast.push({ kind: 'error', title: getErrorMessage(err) ?? 'Could not save runtime settings' }),
+  });
+
+  return (
+    <Section
+      bodyClassName="space-y-3"
+      title="Services"
+      description="Optional parts of the project. Each switch applies immediately."
+    >
       <SettingRow
         label="Edge functions"
         hint="Runs the edge-runtime container. Off, the project uses less memory and its functions answer an error until it is turned back on. Their code and secrets are kept."

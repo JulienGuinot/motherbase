@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { PageShell, WorkbenchShell } from '@/shared/ui/PageHeader';
 import { Note } from '@/shared/ui/Row';
@@ -124,7 +124,9 @@ function Explorer() {
 }
 
 export default function ApiExplorer() {
-  const [view, setView] = useState<TabId>('explorer');
+  // `?tab=settings` lands on a tab directly: the settings search links here.
+  const requested = useSearchParams().get('tab');
+  const [view, setView] = useState<TabId>(() => TABS.find(t => t.id === requested)?.id ?? 'explorer');
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

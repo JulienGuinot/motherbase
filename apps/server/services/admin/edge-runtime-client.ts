@@ -77,7 +77,7 @@ export class EdgeRuntimeClient {
     } catch {
       return errorResult(
         env.EDGE_RUNTIME_REPLICAS === '0'
-          ? 'Edge functions are turned off for this project. Turn them on in the Console (Backend control > Runtime) and retry.'
+          ? 'Edge functions are turned off for this project. Turn them on in the Console (Project Settings > General > Services) and retry.'
           : `The edge runtime is not reachable at ${this.baseUrl}. Start the edge-runtime service and retry.`,
         startedAt
       );

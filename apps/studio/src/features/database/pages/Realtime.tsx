@@ -1,5 +1,6 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
 import { Tabs } from '@/shared/ui/Tabs';
@@ -30,7 +31,9 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id'];
 
 export default function Realtime() {
-  const [view, setView] = useState<TabId>('inspector');
+  // `?tab=settings` lands on a tab directly: Project Settings links here.
+  const requested = useSearchParams().get('tab');
+  const [view, setView] = useState<TabId>(() => TABS.find(t => t.id === requested)?.id ?? 'inspector');
   const [channel, setChannel] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [types, setTypes] = useState<Set<MessageType>>(() => new Set(ALL_MESSAGE_TYPES));

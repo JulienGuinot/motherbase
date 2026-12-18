@@ -13,14 +13,14 @@ Route group: `/p/:id/auth/*`, index is **Users**. Source: `apps/studio/src/featu
 | MFA | `auth/mfa` | `auth.twoFactor` |
 | Passkeys | `auth/passkeys` | `auth.passkey` |
 | Organizations | `auth/organizations` | `auth.organization`, with the separate project-wide `auth.sso` switch shown on the same page |
-| Sessions | `auth/sessions` | Live sessions per user |
+| Sessions | `auth/sessions` | Live sessions per user; the **Policy** tab (`?tab=policy`) holds `auth.tokens` and `auth.sessions` |
 | Hooks | `auth/hooks` | `auth.hooks.signUp`, `.accessToken`, `.send`, `.events` |
-| Rate limits | `auth/rate-limits` | `auth.rateLimits` (per-kind limits; the global auth limit is `security.rateLimit`, under Project Settings → Security) |
+| Rate limits | `auth/rate-limits` | `auth.rateLimits` (per-kind limits; the global auth limit is `security.rateLimit`, under Project Settings → Rate limits) |
 | URL configuration | `auth/url-configuration` | `auth.urls` |
 | Attack protection | `auth/protection` | `auth.attackProtection`: CAPTCHA on auth endpoints and on any other route, and breached-password protection |
 | Third-party auth | `auth/third-party` | `auth.thirdParty` |
 | Audit | `auth/audit` | `auth.audit_log_entries`, newest first: `GET /admin/auth/audit-logs?action=&log_type=&actor=&from=&to=&page=&per_page=` (at most 500 per page) |
-| Settings | `auth/settings` | `auth.signup`, `auth.tokens`, `auth.sessions`, `auth.apiKey` (user API keys), and the delivery transports `email.smtp`, `email.templates`, `phone.sms` |
+| Settings | `auth/settings` | `auth.signup`, `auth.apiKey` (user API keys) and `email.templates`. The delivery transports `email.smtp` and `phone.sms` are under Project Settings → Email and SMS |
 | Policies | `auth/policies` | Postgres RLS policies |
 | Role Access | `auth/access` | Nothing — read-only matrix of what `anon` and `authenticated` can do per table |
 
@@ -98,7 +98,7 @@ Enabling and disabling both require the current password.
 
 ## Providers screen composition
 
-`ProviderMethodsPanel` (email/password, magic link and email OTP), `ProviderSocialPanel` (the built-in social list, with `AuthProviderLogo`), `ProviderCustomPanel` (generic OIDC/OAuth2) and `ProviderPhonePanel` (SMS OTP: the `auth.phoneOtp` behaviour only). The Twilio credentials are the `phone.sms` transport, shared with SMS second factors, so they live under **Authentication → Settings → Phone / SMS** next to SMTP, with the **Send test SMS** action. Individual credentials render through `ProviderField`, which shows the `__SECRET_SET__` sentinel rather than a stored secret — retyping is only needed when you actually rotate a key.
+`ProviderMethodsPanel` (email/password, magic link and email OTP), `ProviderSocialPanel` (the built-in social list, with `AuthProviderLogo`), `ProviderCustomPanel` (generic OIDC/OAuth2) and `ProviderPhonePanel` (SMS OTP: the `auth.phoneOtp` behaviour only). The Twilio credentials are the `phone.sms` transport, shared with SMS second factors, so they live under **Project Settings → SMS** next to SMTP (**Project Settings → Email**), with the **Send test** action. Individual credentials render through `ProviderField`, which shows the `__SECRET_SET__` sentinel rather than a stored secret — retyping is only needed when you actually rotate a key.
 
 ## Attack protection
 

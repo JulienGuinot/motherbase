@@ -39,7 +39,7 @@ from an unauthenticated request. A guest can later become a permanent account wi
 `client.auth.updateUserCredentials({ email })` or `client.auth.linkSocial()` without changing its user id. This is distinct
 from a signed-out request, which still uses the PostgreSQL `anon` role.
 
-Every account gets a `username` even though Better Auth does not set one: the `user.create.before` hook (`apps/server/auth/instance.ts`) fills it from `UserService.getRandomUsername()` when the sign-up does not supply one, across every method — password, social, magic link, OTP, passkey. A client-supplied username is kept as is, and a generation failure leaves the column null rather than failing the sign-up. Passwordless methods (magic link, email OTP, password reset) require SMTP — configure it in **Project Studio → Authentication → Settings → Email · SMTP**. See [Notifications](/docs/platform/notifications/) for SMTP, SMS and template handling.
+Every account gets a `username` even though Better Auth does not set one: the `user.create.before` hook (`apps/server/auth/instance.ts`) fills it from `UserService.getRandomUsername()` when the sign-up does not supply one, across every method — password, social, magic link, OTP, passkey. A client-supplied username is kept as is, and a generation failure leaves the column null rather than failing the sign-up. Passwordless methods (magic link, email OTP, password reset) require SMTP — configure it in **Project Studio → Project Settings → Email**. See [Notifications](/docs/platform/notifications/) for SMTP, SMS and template handling.
 
 ## Sessions and tokens
 
@@ -306,7 +306,7 @@ Codes are delivered as `${APP_NAME} verification code`. Rate limits apply per IP
 ## Phone / SMS OTP
 
 Enable `auth.phoneOtp` under **Authentication → Sign In / Providers**. That is the only
-switch: the SMS transport (`phone.sms`, under **Authentication → Settings → Phone / SMS**) has
+switch: the SMS transport (`phone.sms`, under **Project Settings → SMS**) has
 no toggle of its own and is ready as soon as its Twilio credentials are set, like SMTP. The
 plugin is mounted when the setting is on **and** the credentials are present; with the
 setting on and no credentials there is nowhere to send a code, and the phone panel says so

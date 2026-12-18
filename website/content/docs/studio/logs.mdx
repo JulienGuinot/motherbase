@@ -31,8 +31,9 @@ Requests to `/api/admin/*` and `/api/health-check`, and scanner probes, are deli
 
 ## Log history
 
-How far back the Logs screen can look is the `logs.retention` group, edited from the Logs screen's own retention
-panel and nowhere else: lines are stored in `platform.request_logs` and pruned by the data-retention job.
+How far back the Logs screen can look is the `logs.retention` group, edited under Project Settings → Retention, which the
+Logs toolbar's **Retention** button opens: lines are stored in `platform.request_logs` and pruned by the data-retention
+job, whose schedule (`data.retention`) is on the same page.
 
 ## Shield report
 

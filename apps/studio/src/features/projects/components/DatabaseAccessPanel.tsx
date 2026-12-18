@@ -21,7 +21,7 @@ const EXPOSURE_NOTE: Record<DatabaseExposure, string> = {
 };
 
 /**
- * Project Settings > Database access: Supabase's Network Restrictions and SSL
+ * Project Settings > Network access: Supabase's Network Restrictions and SSL
  * Enforcement for direct Postgres connections. The project's own services
  * (API, cron, SSH tunnels through the host) are never restricted.
  */

@@ -112,7 +112,7 @@ export function renderPgHba(config: DatabaseAccessConfig): string {
   const ranges = [...config.dbAllowedCidrs, ...config.dbAllowedCidrsV6];
   const row = (type: string, address: string) => `${type.padEnd(8)}all  all  ${address.padEnd(43)} ${METHOD}`;
   return [
-    '# Managed by Motherbase (Project Settings > Database). Edits here are overwritten.',
+    '# Managed by Motherbase (Project Settings > Network access). Edits here are overwritten.',
     'local   all  all  trust',
     'local   replication  all  trust',
     row('host', '127.0.0.1/32'),

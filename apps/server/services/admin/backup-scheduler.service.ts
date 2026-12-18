@@ -135,7 +135,7 @@ export class BackupSchedulerService extends BaseContext {
           does:
             'Dumps the database on its cadence and uploads the dump to the configured destination, then prunes dumps past the retention window.',
           source: 'apps/server/services/admin/backup-scheduler.service.ts',
-          settingsHref: '/settings#backups',
+          settingsHref: '/database/backups',
         },
         runnable: true,
         configurable: false,

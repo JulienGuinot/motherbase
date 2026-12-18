@@ -91,7 +91,7 @@ export function MfaPanel({ initial, status, onSaved, toast, editable }: AuthPane
       </div>
       {v.otpChannel === 'sms' && state === 'warn' && (
         <p className="mt-1 text-[11px]" style={{ color: 'var(--amber)' }}>
-          SMS channel needs Twilio credentials: configure them in Authentication › Settings › Phone / SMS.
+          SMS channel needs Twilio credentials: configure them in Project Settings › SMS.
         </p>
       )}
 

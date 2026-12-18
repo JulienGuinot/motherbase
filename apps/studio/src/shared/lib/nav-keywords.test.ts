@@ -7,6 +7,6 @@ describe('command palette keywords', () => {
     expect(entries.some(entry => entry.label.toLowerCase().includes('smtp'))).toBe(false);
 
     const match = entries.find(entry => entry.keywords?.includes('smtp'));
-    expect(match?.path).toBe('/auth/settings');
+    expect(match?.path).toBe('/settings/email');
   });
 });

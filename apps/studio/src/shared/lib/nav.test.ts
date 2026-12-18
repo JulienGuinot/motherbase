@@ -12,9 +12,9 @@ describe('nav taxonomy', () => {
   // Products listed here render a contextual panel next to the icon rail; every
   // other product is single-page. Adding a panel is a deliberate nav change, so
   // this list is asserted exhaustively rather than by membership.
-  it('only Database, Auth, Integrations and Observability carry a static panel', () => {
+  it('only Database, Auth, Integrations, Observability and Settings carry a static panel', () => {
     const withPanel = PRODUCTS.filter(p => p.panel).map(p => p.key).sort();
-    expect(withPanel).toEqual(['auth', 'database', 'integrations', 'observability']);
+    expect(withPanel).toEqual(['auth', 'database', 'integrations', 'observability', 'settings']);
   });
 });
 

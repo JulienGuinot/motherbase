@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import SettingsForm from '@/shared/ui/SettingsForm';
-import { SubNavTabs } from '@/shared/ui/SubNav';
+import { SubNavPill, SubNavTabs } from '@/shared/ui/SubNav';
 
 export interface SettingsPanelItem {
   /** Registry group key (also the tab id), or an arbitrary id when `render` is set. */
@@ -13,9 +13,8 @@ export interface SettingsPanelItem {
 }
 
 /**
- * Left sub-nav + right panel for a set of settings groups. Shared by the
- * platform Settings page and the per-product settings surfaces (Auth, etc.) so
- * every settings area looks and behaves identically. Below `lg` the sub-nav is
+ * Left sub-nav + right panel for a set of settings groups: the organisation
+ * settings. Project Settings has a page per section instead (features/settings). Below `lg` the sub-nav is
  * a pinned bar that slides sideways, instead of a column stacked on the form.
  */
 export default function SettingsGroupsPanel({
@@ -48,19 +47,16 @@ export default function SettingsGroupsPanel({
         onChange={setTab}
         className="lg:hidden"
       />
-      <nav className="hidden space-y-1 lg:block">
+      <nav aria-label="Settings sections" className="hidden space-y-0.5 lg:block">
         {items.map(it => (
           <button
             key={it.key}
+            type="button"
             onClick={() => setTab(it.key)}
-            className="block w-full rounded-md text-left px-3 py-2 text-[13px]"
-            style={{
-              background: tab === it.key ? 'var(--accent-soft)' : 'transparent',
-              color: tab === it.key ? 'var(--text)' : 'var(--text-mute)',
-              cursor: 'pointer',
-            }}
+            aria-current={tab === it.key ? 'page' : undefined}
+            className="nav-item block w-full rounded-md text-left"
           >
-            {it.label}
+            <SubNavPill label={it.label} active={tab === it.key} />
           </button>
         ))}
       </nav>
