@@ -9,6 +9,31 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
+## [1.5.0] - 2026-12-23
+
+Update the Console and the projects together: on a project that runs an older
+API, the SQL editor answers 404 to operators below `admin`.
+
+- Security: a write from an origin the CORS settings do not allow no longer
+  acts with the user's session cookie, and the Console refuses cross-origin
+  writes and form bodies.
+- Security: the SQL editor of an operator without `secrets.manage` connects as
+  a role that is no superuser and cannot read `auth`, `platform` or `vault`.
+  Schema changes, migrations, RLS policies, pg cron and the index advisor now
+  take `secrets.manage`, so `developer` and `member` lose them.
+- Security: image transforms run two at a time behind a bounded queue, with a
+  render cache and a cap on AVIF size.
+- Security: large admin bodies are parsed after the admin check, the Traefik
+  deny rules ignore case, Traefik's Docker proxy is read only, and an edge
+  function cannot open a raw connection to a private address.
+- Security: `next` and other dependencies updated past their advisories.
+- REST: statements stop after 3 s for `anon` and 8 s for `authenticated`, and
+  `DELETE` works on a table without an `id` column.
+- Request logs are inserted with one fixed statement, which no longer floods
+  `pg_stat_statements`.
+- The default global rate limit is 5000 requests per window. A project that
+  saved its own value keeps it.
+
 ## [1.4.0] - 2026-12-18
 
 - Studio: Project Settings has a page per section, grouped (Project, Access,
