@@ -120,6 +120,7 @@ A call is rejected — as a catchable error naming the reason — when the URL i
 a scheme other than `http:`/`https:`, targets `localhost`, resolves to a private or reserved
 address, or answers with a redirect. Redirects are refused even for an allowlisted origin,
 because an open redirect on your own API would otherwise launder a request to any destination.
+Other ways to open a connection, such as `Deno.connect` or `node:net`, are refused private addresses too.
 
 An operator can exempt specific origins from the address check with
 `EDGE_ALLOWED_INTERNAL_ORIGINS` (exact `scheme://host:port` values, comma-separated) — which is

@@ -1,5 +1,4 @@
 import { createHmac } from 'node:crypto';
-import type { Readable } from 'stream';
 import sharp, { type FitEnum } from 'sharp';
 import { z } from 'zod';
 import { HttpException } from '../../exceptions/http-exception';
@@ -82,31 +81,62 @@ export function isTransformable(mime: string): boolean {
   return TRANSFORMABLE.has(mime.toLowerCase());
 }
 
+/** Pixels a source may decode to. A phone's 48 MP photo fits; a decompression bomb does not. */
+const MAX_SOURCE_PIXELS = 50_000_000;
+/** AVIF above this costs several seconds of CPU, where WebP costs one. */
+const MAX_AVIF_PIXELS = 1600 * 1600;
+/** 0 to 9. sharp's default of 4 takes five times the CPU of 2, for files a few percent smaller. */
+const AVIF_EFFORT = 2;
+const ENCODE_TIMEOUT_SECONDS = 20;
+
+// One thread per image: with libvips' own pool, a single render takes every
+// core of the container and the API stops answering.
+sharp.concurrency(1);
+
+export interface TransformedImage {
+  data: Buffer;
+  /** What was encoded: an AVIF too large to be worth its CPU comes out as WebP. */
+  mime: string;
+}
+
 /**
- * Pipe `source` through sharp. Streaming end to end: the source is never
- * buffered whole in this process, which matters at 25 MB times concurrency.
+ * The size of the result, both sides always set. Bounded even when the request
+ * names one side or none: `width=2500` of a tall image, or a mere `quality=80`,
+ * would otherwise encode as many pixels as the source has.
  */
-export function transformImage(source: Readable, options: TransformOptions, mime: string): Readable {
+export function outputSize(source: { width: number; height: number }, options: TransformOptions): { width: number; height: number } {
+  const { width, height } = options;
+  if (width && height && options.resize !== 'contain') return { width, height };
+  const wanted = width || height ? Math.min((width ?? Infinity) / source.width, (height ?? Infinity) / source.height) : 1;
+  const scale = Math.min(wanted, MAX_TRANSFORM_DIMENSION / Math.max(source.width, source.height));
+  return {
+    width: Math.max(1, Math.round(source.width * scale)),
+    height: Math.max(1, Math.round(source.height * scale)),
+  };
+}
+
+/** Resize and re-encode `source`. Throws what sharp throws when it is no image it can decode. */
+export async function transformImage(source: Buffer, options: TransformOptions, mime: string): Promise<TransformedImage> {
+  const image = sharp(source, { failOn: 'error', limitInputPixels: MAX_SOURCE_PIXELS });
+  const { autoOrient } = await image.metadata();
+  const size = outputSize(autoOrient, options);
   const quality = options.quality ?? 80;
-  let pipeline = sharp({ failOn: 'error' }).rotate();
-  if (options.width || options.height) {
-    pipeline = pipeline.resize({
-      width: options.width,
-      height: options.height,
-      fit: FIT[options.resize ?? 'cover'],
-    });
+  const pipeline = image
+    .rotate()
+    .resize({ ...size, fit: options.width && options.height ? FIT[options.resize ?? 'cover'] : 'fill' })
+    .timeout({ seconds: ENCODE_TIMEOUT_SECONDS });
+
+  // HEIC decodes here but only AVIF encodes, in the same container.
+  const wanted = /^image\/hei[cf]$/.test(mime) ? 'image/avif' : mime;
+  const encoded = wanted === 'image/avif' && size.width * size.height > MAX_AVIF_PIXELS ? 'image/webp' : wanted;
+  switch (encoded) {
+    case 'image/webp': pipeline.webp({ quality }); break;
+    case 'image/avif': pipeline.avif({ quality, effort: AVIF_EFFORT }); break;
+    case 'image/jpeg': pipeline.jpeg({ quality, mozjpeg: true }); break;
+    case 'image/png': pipeline.png({ quality }); break;
+    // Anything else (gif, tiff) keeps sharp's default encoder for it.
   }
-  switch (mime) {
-    case 'image/webp': pipeline = pipeline.webp({ quality }); break;
-    case 'image/avif': pipeline = pipeline.avif({ quality }); break;
-    case 'image/jpeg': pipeline = pipeline.jpeg({ quality, mozjpeg: true }); break;
-    case 'image/png': pipeline = pipeline.png({ quality }); break;
-    // Anything else (gif, tiff, heif) keeps sharp's default encoder for it.
-  }
-  // A decode error on the source surfaces on the output stream, where the
-  // response pipeline sees it, instead of as an unhandled error on the input.
-  source.on('error', error => pipeline.destroy(error));
-  return source.pipe(pipeline);
+  return { data: await pipeline.toBuffer(), mime: encoded };
 }
 
 interface RenderClaim {

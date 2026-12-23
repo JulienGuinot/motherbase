@@ -49,7 +49,7 @@ Prisma (owner role)          RlsPool (anon / authenticated / service_role)
 1. `BEGIN`
 2. `SET LOCAL ROLE <anon|authenticated|service_role>` — the role name is validated against an allowlist because `SET ROLE` cannot be parameterised
 3. `SELECT set_config('request.jwt.claims', $1, true)` — claims **are** bound as a parameter
-4. optionally `set_config('statement_timeout', …, true)`
+4. `set_config('statement_timeout', …, true)`: 3 s for `anon`, 8 s for `authenticated`, 30 s for `service_role`, unless the caller asked for less
 5. run the caller's work, then `COMMIT` (or `ROLLBACK` when `rollback: true`)
 
 Claims are built by `lib/rls-claims.ts`:
@@ -68,6 +68,14 @@ Claims are built by `lib/rls-claims.ts`:
 Your policies read them with `current_setting('request.jwt.claims', true)::json`. See [Row Level Security](/docs/platform/rls/).
 
 The `rollback: true` mode exists for the RLS simulator: it runs operator-supplied SQL and must not be able to leave a trace, and that guarantee must not depend on the static read-only analysis in front of it being complete.
+
+## A cookie does not vouch for the page that sent it
+
+The session cookie is `SameSite=None`, so that an app on its own domain can use it, and any page can therefore post a
+form here with it. `middlewares/cookie-origin.middleware.ts` drops the cookies of a write whose `Origin` (or `Referer`)
+is neither the API's own nor allowed with credentials by the project's CORS settings. The request goes on as a
+signed-out visitor, so a public edge function still receives the form a payment provider posts back. Requests carrying
+an `Authorization` or `apikey` header, and clients that send no origin at all, are unaffected.
 
 ## Identity is re-read for a session, and bounded for an access token
 

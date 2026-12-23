@@ -13,11 +13,17 @@ installInt8Parser();
 const ALLOWED_ROLES = RLS_ROLES;
 
 /**
- * Ceiling for any statement run as anon/authenticated/service_role. The anon key
- * is public, and the pool is small: without a ceiling a handful of regex, FTS or
- * unindexed-sort requests hold every connection and the data plane stops.
+ * Ceiling for any statement, by the role it runs as. The pool is small: without
+ * a ceiling a handful of regex, FTS or unindexed-sort requests hold every
+ * connection and the data plane stops. The anon key is public, so its share is
+ * the shortest; these two are Supabase's own. `service_role` is the project's
+ * own backend, whose batch jobs run longer.
  */
-export const DEFAULT_STATEMENT_TIMEOUT_MS = 30_000;
+export const STATEMENT_TIMEOUT_MS: Record<RlsRole, number> = {
+  anon: 3_000,
+  authenticated: 8_000,
+  service_role: 30_000,
+};
 /** How long a request waits for a free connection before failing instead of hanging. */
 const CONNECTION_TIMEOUT_MS = 10_000;
 
@@ -118,7 +124,7 @@ export class RlsPool {
       // `set_config('role', …, true)` is `SET LOCAL ROLE` (what PostgREST sends),
       // and the role is still allowlisted above. Three separate statements here
       // were three of the seven round trips of every REST read.
-      const timeoutMs = options.statementTimeoutMs ?? DEFAULT_STATEMENT_TIMEOUT_MS;
+      const timeoutMs = options.statementTimeoutMs ?? STATEMENT_TIMEOUT_MS[ctx.role];
       const gate = options.rlsGate ?? [];
       const context = await client.query(
         `SELECT set_config('role', $1, true), set_config('request.jwt.claims', $2, true), set_config('statement_timeout', $3, true)` +

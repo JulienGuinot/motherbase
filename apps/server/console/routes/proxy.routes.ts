@@ -3,8 +3,10 @@ import httpProxy from 'http-proxy';
 import rateLimit from 'express-rate-limit';
 import { SAFE_METHODS } from '../constants';
 import { errorMessage } from '../../lib/errors';
-import { requireProjectCapability, type Capability } from '../auth/capabilities';
+import { hasCapability, requireProjectCapability, type Capability } from '../auth/capabilities';
 import { sessionUser } from '../auth/session';
+import { isOwnOrigin } from '../lib/same-origin';
+import { isSystemTable } from '../../constants/system-tables';
 import { groupHasSecrets } from '../../config/settings';
 import { auditMutations, type AuditMutation } from '../middlewares/audit.middleware';
 import type { AuditStore } from '../services/audit.service';
@@ -172,29 +174,11 @@ export function stripBrowserCorsHeaders(req: Request) {
   stripBrowserCredentials(req);
 }
 
-function headerHosts(value: string | string[] | undefined): string[] {
-  const raw = Array.isArray(value) ? value.join(',') : value;
-  return String(raw ?? '')
-    .split(',')
-    .map(v => v.trim().toLowerCase())
-    .filter(Boolean);
-}
-
-export function isSameOriginProxyRequest(req: Request): boolean {
-  const origin = req.headers.origin;
-  if (!origin || Array.isArray(origin)) return false;
-  try {
-    const originHost = new URL(origin).host.toLowerCase();
-    return [...headerHosts(req.headers.host), ...headerHosts(req.headers['x-forwarded-host'])].includes(originHost);
-  } catch {
-    return false;
-  }
-}
-
 export function stripSameOriginCorsHeaders(req: Request) {
   // A top-level navigation sends no Origin, so the credentials go regardless.
   stripBrowserCredentials(req);
-  if (isSameOriginProxyRequest(req)) stripBrowserCorsHeaders(req);
+  const { origin } = req.headers;
+  if (origin && isOwnOrigin(req, origin)) stripBrowserCorsHeaders(req);
 }
 
 export function applyAdminProxyHeaders(req: Request, headers: Record<string, string>) {
@@ -250,6 +234,13 @@ export function decodedAdminPath(originalUrl: string): string | null {
   return decoded.includes('..') ? null : decoded;
 }
 
+/**
+ * The spelling the rules below match on. The upstream's Express ignores case
+ * and a trailing slash, so `/Edge-Secrets` and `/database/connection/` are the
+ * routes they look like, and must not read as unknown ones.
+ */
+const canonicalPath = (path: string): string => path.toLowerCase().replace(/(.)\/+$/, '$1');
+
 /** Capability required by a proxied project-admin request. Keep this mapping
  * centralized so adding a new privileged surface cannot silently inherit write access.
  *
@@ -261,8 +252,9 @@ export function decodedAdminPath(originalUrl: string): string | null {
  *   3. everything else under `/users` (ordinary profile edits)            -> content.write
  * Reordering these branches changes who can rotate a password. */
 export function adminProxyCapability(method: string, originalUrl: string): Capability {
-  const adminPath = decodedAdminPath(originalUrl);
-  if (adminPath === null) return 'secrets.manage';
+  const decodedPath = decodedAdminPath(originalUrl);
+  if (decodedPath === null) return 'secrets.manage';
+  const adminPath = canonicalPath(decodedPath);
   if (/^\/edge-secrets(?:\/|$)/.test(adminPath)
     || /^\/api-keys(?:\/|$)/.test(adminPath)
     || /^\/database\/connection$/.test(adminPath)
@@ -287,7 +279,14 @@ export function adminProxyCapability(method: string, originalUrl: string): Capab
     return 'secrets.manage';
   }
 
-  const settingsGroup = adminPath.match(/^\/settings\/([^/]+)$/)?.[1];
+  // Rows of the platform's own tables: sessions, API keys, settings, cron jobs.
+  // Reading one hands out a live session token, writing one mints a key.
+  // Table and settings group names are case sensitive, so these two read the
+  // path as it was sent.
+  const table = decodedPath.match(/^\/tables\/([^/]+)/i)?.[1];
+  if (table && isSystemTable(table)) return 'secrets.manage';
+
+  const settingsGroup = decodedPath.match(/^\/settings\/([^/]+)\/?$/i)?.[1];
   if (settingsGroup && settingsGroupHasSecrets(settingsGroup)) return 'secrets.manage';
 
   // A backup file is a full dump of the database, so even this GET is
@@ -324,13 +323,35 @@ export function adminProxyCapability(method: string, originalUrl: string): Capab
   // are backup-class operations, not content edits.
   if (/^\/db\/(?:dump|reset)$/.test(adminPath)) return 'runtime.manage';
 
-  // Realtime Authorization policies are RLS policies like any other.
-  if (/^\/(?:tables|schema|rls|sql|edge-functions|cron|queues|performance|migrations|db|storage|users|realtime\/policies|content|content-folders)(?:\/|$)/.test(adminPath)) {
+  // SQL the project runs as the database superuser: whole statements, or the
+  // expressions inside a policy or a default. It reads every secret in the
+  // database and runs programs in its container, so nothing below
+  // `secrets.manage` can hold it. `/rls/simulate` too: the role it assumes is
+  // one a query can leave. The index advisor too: planning a query evaluates
+  // its stable functions, `table_to_xml('auth.sessions', …)` among them, and
+  // reports what they returned in an error. `/sql` is not here, see
+  // `restrictedSqlPath`.
+  if (/^\/(?:schema|migrations|db|cron|rls|realtime\/policies|performance\/index-advisor)(?:\/|$)/.test(adminPath)) return 'secrets.manage';
+
+  if (/^\/(?:tables|sql|edge-functions|queues|performance|storage|users|content|content-folders)(?:\/|$)/.test(adminPath)) {
     return 'content.write';
   }
 
   // Fail closed for future mutation routes: developers never inherit an unknown write.
   return 'settings.write';
+}
+
+/**
+ * The SQL editor for an operator without `secrets.manage`: the same request,
+ * sent to the project's restricted twin of the route, which connects as a role
+ * that is no superuser. A different path rather than a header, so a project
+ * whose API is older than this answers 404 instead of running it unrestricted.
+ */
+export function restrictedSqlPath(originalUrl: string): string | null {
+  const path = canonicalPath(decodedAdminPath(originalUrl) ?? '');
+  if (path === '/sql') return '/api/admin/sql/restricted';
+  if (path === '/sql/readonly') return '/api/admin/sql/restricted/readonly';
+  return null;
 }
 
 const requireAdminProxyCapability: RequestHandler = (req, res, next) =>
@@ -357,7 +378,7 @@ const AUDITABLE_ADMIN_SURFACES = new Set([
 /** Proxy audit metadata is intentionally coarse: never persist URLs or bodies. */
 export function classifyAdminProxyMutation(req: Request): AuditMutation {
   const id = /^[a-z0-9][a-z0-9-]*$/.test(req.params.id ?? '') ? req.params.id : 'unknown';
-  const adminPath = req.originalUrl.match(ADMIN_PATH)?.[1] ?? '';
+  const adminPath = decodedAdminPath(req.originalUrl) ?? '';
   const firstSegment = adminPath.split('/')[1]?.toLowerCase();
   const surface = firstSegment && AUDITABLE_ADMIN_SURFACES.has(firstSegment) ? firstSegment : 'unknown';
   const capability = adminProxyCapability(req.method, req.originalUrl);
@@ -366,7 +387,7 @@ export function classifyAdminProxyMutation(req: Request): AuditMutation {
   // `project.admin.users.post`: "an operator signed in as someone else" is the
   // one entry a reviewer has to be able to find, and start and stop have to be
   // separable to bound the window. `targetUser` is an id, never a credential.
-  const impersonation = adminPath.match(/^\/users\/([^/]+)\/impersonate(\/stop)?$/);
+  const impersonation = adminPath.match(/^\/users\/([^/]+)\/impersonate(\/stop)?\/?$/i);
   if (impersonation) {
     const targetUser = /^[a-zA-Z0-9_-]{1,128}$/.test(impersonation[1]) ? impersonation[1] : 'unknown';
     return {
@@ -475,6 +496,10 @@ export function proxyRouter(deps: Deps): Router {
     auditMutations(deps.audit, classifyAdminProxyMutation, deps.logs),
     requireAdminProxyCapability,
     async (req: Request, res: Response) => {
+    // No client of the console sends one: only a plain HTML form does.
+    if (req.is('application/x-www-form-urlencoded')) {
+      return res.status(415).json({ success: false, message: 'Send JSON, not a form' });
+    }
     const id = req.params.id;
     try {
       const project = await deps.registry.get(id);
@@ -486,7 +511,10 @@ export function proxyRouter(deps: Deps): Router {
       // proxy and let the error handler below emit the 502.
       const { target, ready } = await resolveUpstream(deps.registry, id, deps.probe);
       if (!ready) logUnreachable(deps, id, target);
-      const { rewrittenPath } = resolveTarget(id, req.originalUrl, target);
+      const restricted = hasCapability(sessionUser(req)?.role ?? 'read_only', 'secrets.manage')
+        ? null
+        : restrictedSqlPath(req.originalUrl);
+      const rewrittenPath = restricted ?? resolveTarget(id, req.originalUrl, target).rewrittenPath;
       applyAdminProxyHeaders(req, headers);
       req.url = rewrittenPath;
       proxy.web(req, res, { target, headers, ignorePath: false }, error => {

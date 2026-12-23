@@ -41,7 +41,7 @@ export default function CronJobs() {
           subtitle="Schedule recurring tasks: Postgres-native (pg_cron) or application-level jobs."
           actions={
             tab === 'pg' && !extensionMissing ? (
-              <WriteButton onClick={cron.startCreate} className="btn btn-primary">
+              <WriteButton capability="secrets.manage" onClick={cron.startCreate} className="btn btn-primary">
                 <Plus size={12} /> New job
               </WriteButton>
             ) : undefined

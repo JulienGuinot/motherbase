@@ -1,6 +1,6 @@
 import BaseContext from '../../context/base-context';
 import { HttpException } from '../../exceptions/http-exception';
-import type { Prisma } from '@prisma/client';
+import type { SqlExecutor } from './sql.service';
 import { quoteIdent } from './schema-ddl';
 import {
   ACCESS_COMMANDS,
@@ -241,7 +241,6 @@ export function policiesForPreset(
   return definitions.map(policy => ({ ...policy, table }));
 }
 
-type SqlExecutor = Pick<Prisma.TransactionClient, '$executeRawUnsafe' | '$queryRawUnsafe'>;
 
 /**
  * The one non-public table Studio writes policies for: Realtime Authorization

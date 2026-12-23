@@ -67,7 +67,7 @@ process, so the old worker cannot honour a new number and is destroyed.
 ## What the worker process may do
 
 ```text
-deno run --allow-net --no-prompt --no-config --no-lock
+deno run --allow-net --deny-net=<private ranges> --no-prompt --no-config --no-lock
          --allow-env=EDGE_ALLOWED_INTERNAL_ORIGINS,EDGE_WORKER_DIR
          --allow-read=<workDir> --allow-write=<workDir>
          --v8-flags=--max-old-space-size=<memoryLimitMb>
@@ -204,11 +204,16 @@ leak host detail into a log the operator reads.
 
 ## The `fetch` guard
 
-Two barriers, because neither is sufficient alone:
+Three barriers, because none is sufficient alone:
 
 1. **Docker.** The sidecar sits on its own network with no route to Postgres or Redis.
 2. **`fetch_guard.ts`**, because barrier 1 does not exist at all in a bare-metal single-host
    deployment.
+3. **`--deny-net`** on the worker, which covers what never passes through `fetch`: `Deno.connect`,
+   `node:net`, WebSocket. It lists every private IPv4 range minus the addresses of the origins in
+   `EDGE_ALLOWED_INTERNAL_ORIGINS`, the mail callback and the outbound proxy, resolved when the
+   worker starts. Deno checks it against the address it connects to, so a name whose DNS answer
+   changes after the guard's check is refused too.
 
 The guard refuses a non-absolute URL, any scheme but `http:`/`https:`, `localhost`, and any
 hostname resolving to a private or reserved address — the same range table as
@@ -226,11 +231,11 @@ the self-call the Docker network was configured to allow. Matching is exact rath
 suffix, so `api.evil.com` cannot impersonate `api`.
 
 <Note>
-**Known residual risk**, named rather than papered over: the Node client pinned a resolved
-address by overriding the socket lookup, so the address it checked was the address it connected
-to. Deno's `fetch` exposes no such hook, so a window remains between the check and the connect
-in which DNS could change (a rebinding attack). Barrier 1 is what covers that window — do not
-remove the Docker network segregation on the assumption that the guard is sufficient by itself.
+**Known residual risk**, named rather than papered over: `--deny-net` accepts no IPv6 range, only
+single addresses. The loopback is denied, but a raw socket to a private IPv6 address (`fc00::/7`,
+`fe80::/10`) is stopped by barrier 1 alone. An exempt address is also reachable on every port, not
+only the API's. Do not remove the Docker network segregation on the assumption that the other two
+are sufficient by themselves.
 </Note>
 
 ## The `sendMail` bridge

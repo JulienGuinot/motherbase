@@ -34,7 +34,7 @@ The dev Traefik dashboard is deliberately insecure and published at `http://loca
 
 The Docker provider is configured with `exposedByDefault=false` and network `traefik_proxy`. Traefik does not mount the Docker socket directly in production. It queries `docker-proxy:2375` over the internal `traefik_internal` network.
 
-`deploy/traefik/docker-proxy.conf` forwards requests to the Unix socket and rewrites versioned Docker API paths to `/v1.45/`. The Compose comment identifies this as compatibility for Docker 29+, which dropped older API versions used by Traefik's embedded client.
+`deploy/traefik/docker-proxy.conf` forwards the few reads Traefik's Docker provider makes (`_ping`, `version`, `events`, the container list and one container's details), answers `403` to everything else, and rewrites versioned Docker API paths to `/v1.45/`. The Compose comment identifies this as compatibility for Docker 29+, which dropped older API versions used by Traefik's embedded client.
 
 ## Production host mapping
 
@@ -43,7 +43,7 @@ The production labels map:
 | Surface | Rule | Priority | Target |
 |---------|------|----------|--------|
 | Platform Console | `Host(CONSOLE_DOMAIN)` | `1000` | Console `5500` |
-| Project restricted paths | Project host plus `/api/admin`, `/console`, or `/admin` | `200` | API `5001` through the deny middleware |
+| Project restricted paths | Project host plus `/api/admin`, `/console`, `/admin`, or `/internal`, in any letter case | `200` | API `5001` through the deny middleware |
 | Project WebSocket | Project host plus `/ws` | `150` | API `5001` |
 | Project API and Studio | Project host | `100` | API `5001` |
 | Object storage | `STORAGE_DOMAIN` | default | MinIO `9000` |
@@ -90,7 +90,7 @@ Local mode has no certificate files, ACME storage, HTTPS entrypoint, or redirect
 
 Two middleware families exist in the Compose source:
 
-- Each project's deny router uses an `ipAllowList` with only `127.0.0.1/32`. In production it covers `/api/admin`, `/console`, and `/admin`; local dev covers `/api/admin` and `/console`.
+- Each project's deny router uses an `ipAllowList` with only `127.0.0.1/32`. In production it covers `/api/admin`, `/console`, `/admin`, and `/internal`; local dev covers all but `/admin`.
 - The optional Traefik dashboard uses HTTP basic authentication from `TRAEFIK_DASHBOARD_AUTH`.
 
 There is no headers, compression, retry, forward-auth, or rate-limit middleware declared in `deploy/traefik/`.

@@ -51,7 +51,7 @@ function AdviceView({ advice, onCreate, creating }: { advice: IndexAdvice; onCre
         <span className="mono">CREATE INDEX CONCURRENTLY</span> from the SQL editor.
       </p>
       <div className="flex justify-end">
-        <WriteButton className="btn btn-primary" onClick={onCreate} disabled={creating}>
+        <WriteButton capability="secrets.manage" className="btn btn-primary" onClick={onCreate} disabled={creating}>
           {creating ? 'Creating…' : advice.indexStatements.length === 1 ? 'Create index' : 'Create indexes'}
         </WriteButton>
       </div>

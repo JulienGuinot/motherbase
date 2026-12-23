@@ -66,8 +66,8 @@ export function motherbaseHint(code: string | undefined, message: string): strin
       + 'project database has not been migrated yet.';
   }
   if (code === '42501' && /permission denied/i.test(m)) {
-    return 'The SQL editor runs as the owner role; a permission error here usually means the object '
-      + 'belongs to another schema. Check the schema qualifier.';
+    return 'Your organization role decides what the SQL editor may touch: without the right to read the '
+      + "project's secrets, it reads and writes your app's rows, and not the schema or the platform's own tables.";
   }
   return undefined;
 }

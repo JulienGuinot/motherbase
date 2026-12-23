@@ -30,6 +30,8 @@ import bodyParser from 'body-parser';
 import { registerStorageProtocolRoutes } from './lib/storage-protocol-routes';
 import { userContentHeaders } from './helpers/storage-stream.helper';
 import { createCorsOptionsDelegate, parseCorsOrigins, validateProdCorsConfig } from './middlewares/cors.middleware';
+import { createCookieOriginGuard } from './middlewares/cookie-origin.middleware';
+import { adminGuard } from './middlewares/platform-admin.middleware';
 import { createBucketCorsLoader } from './middlewares/bucketCors.middleware';
 import { env } from './config/env';
 import { installProcessSafety } from './lib/process-safety';
@@ -221,10 +223,12 @@ app.use(helmet({
 // CORS: origin list is read from SettingsService on every request so it can be
 // changed from the console without a server restart. Falls back to CORS_ORIGINS
 // env var when the settings table is unreachable (e.g. during migrations).
+const loadCorsSettings = () =>
+  container.resolve('SettingsService').get<{ origins: string; credentials: boolean }>('server.cors');
 app.use(
   cors(
-    createCorsOptionsDelegate(() =>
-      container.resolve('SettingsService').get<{ origins: string; credentials: boolean }>('server.cors'),
+    createCorsOptionsDelegate(
+      loadCorsSettings,
       undefined,
       createBucketCorsLoader(container.resolve('BucketService')),
     )
@@ -261,6 +265,10 @@ registerProjectAuthRoutes(
   async () => (await (await container.resolve('AuthManager').current()).$context).secret,
 );
 
+// Everything below takes the session cookie from any request that carries it.
+// After the auth routes, whose handler does its own origin check.
+app.use(createCookieOriginGuard(loadCorsSettings));
+
 // TUS resumable uploads (and the S3 protocol) stream their own bodies, so they
 // are mounted before any parser below can buffer or consume them.
 registerStorageProtocolRoutes(app, {
@@ -283,7 +291,8 @@ app.use(express.raw());
 // The CLI's migration workflow sends a whole local migrations directory in one
 // body (`db diff`, `db reset`), which outgrows the 100kb default below on any
 // real project. Parsed here first, the general parser then skips these bodies.
-app.use('/api/admin/db', express.json({ limit: '25mb' }));
+// Guarded ahead of the routes' own check, so nobody anonymous gets 25 MB parsed.
+app.use('/api/admin/db', adminGuard, express.json({ limit: '25mb' }));
 // `verify` keeps the exact bytes around on the request. Webhook signatures are
 // HMACs over the raw body, and JSON.parse -> JSON.stringify is not byte-stable
 // (key order, whitespace, unicode escapes), so re-serialising the parsed object

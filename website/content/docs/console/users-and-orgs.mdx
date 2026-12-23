@@ -59,6 +59,10 @@ An unknown or malformed role coerces to `read_only` (`coerceRole`), never to som
 | `audit.read` | yes | yes | — | — | — |
 | `users.manage` | yes | — | — | — | — |
 
+`content.write` covers the app's data: rows, storage, users' profiles, edge functions, and the SQL editor under a role
+that reads and writes rows only. Changing the database schema takes `secrets.manage`, because the project runs that SQL
+as its superuser (see the [proxy capability map](/docs/console/proxy/#capability-mapping)).
+
 Only `owner` can manage users. `developer` and `member` grant exactly the same capabilities
 today; the two names exist for the operator's own bookkeeping, and nothing distinguishes them
 yet. Guards:

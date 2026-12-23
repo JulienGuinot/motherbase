@@ -44,7 +44,7 @@ export default function Migrations() {
               <button onClick={migrations.runDiff} disabled={migrations.diffing} className="btn">
                 <GitCompare size={12} /> {migrations.diffing ? 'Diffing…' : 'Diff from live'}
               </button>
-              <WriteButton onClick={migrations.startNew} className="btn btn-primary">
+              <WriteButton capability="secrets.manage" onClick={migrations.startNew} className="btn btn-primary">
                 <Plus size={12} /> New migration
               </WriteButton>
             </>

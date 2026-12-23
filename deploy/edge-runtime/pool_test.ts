@@ -194,3 +194,43 @@ Deno.test('hands workers the host proxy settings and nothing else of its environ
   });
   assertEquals(egressEnv(() => undefined), {});
 });
+
+Deno.test('a function cannot reach a private address by any network API', async () => {
+  const listener = Deno.listen({ hostname: '127.0.0.1', port: 0 });
+  const { port } = listener.addr as Deno.NetAddr;
+  (async () => {
+    for await (const conn of listener) conn.close();
+  })().catch(() => {});
+  const pool = new WorkerPool();
+  try {
+    const result = await pool.run(job(`
+      import net from 'node:net';
+      const attempt = async (open) => { try { await open(); return 'connected'; } catch { return 'refused'; } };
+      const viaNode = (host) => new Promise((ok, no) => net.connect(${port}, host, ok).on('error', no));
+      export default async () => [
+        await attempt(() => Deno.connect({ hostname: '127.0.0.1', port: ${port} })),
+        await attempt(() => Deno.connect({ hostname: 'localhost', port: ${port} })),
+        await attempt(() => Deno.connect({ hostname: '2130706433', port: ${port} })),
+        await attempt(() => viaNode('127.0.0.1')),
+      ];`));
+    assertEquals(result.error, null);
+    assertEquals(result.value, ['refused', 'refused', 'refused', 'refused']);
+  } finally {
+    await pool.shutdown();
+    listener.close();
+  }
+});
+
+Deno.test('the mail callback stays reachable when it is a private address', async () => {
+  const server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen: () => {} }, () => Response.json({ ok: true }));
+  const pool = new WorkerPool();
+  try {
+    const mail = { url: `http://127.0.0.1:${server.addr.port}/mail`, token: 'one-invocation' };
+    const result = await pool.run(job(`export default () => sendMail({ to: 'a@example.com' });`, { mail }));
+    assertEquals(result.error, null);
+    assertEquals(result.value, { ok: true });
+  } finally {
+    await pool.shutdown();
+    await server.shutdown();
+  }
+});

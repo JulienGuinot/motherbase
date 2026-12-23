@@ -54,6 +54,7 @@ const RESERVED_ROLES = new Set([
   'anon',
   'authenticated',
   'service_role',
+  'motherbase_sql',
   'authenticator',
   'dashboard_user',
   'pgbouncer',

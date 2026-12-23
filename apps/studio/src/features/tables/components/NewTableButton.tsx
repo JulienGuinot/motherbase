@@ -23,7 +23,7 @@ export function NewTableButton() {
 
   return (
     <>
-      <WriteButton className="btn btn-primary" onClick={() => setOpen(true)}>
+      <WriteButton capability="secrets.manage" className="btn btn-primary" onClick={() => setOpen(true)}>
         <Plus size={12} /> New table
       </WriteButton>
       {open && (

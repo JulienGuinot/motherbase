@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { RlsPool, DEFAULT_STATEMENT_TIMEOUT_MS } from '../lib/rls-pool';
+import { RlsPool } from '../lib/rls-pool';
 
 function poolWithFakeClient() {
   const queries: Array<[string, unknown[]?]> = [];
@@ -14,10 +14,14 @@ describe('RlsPool statement timeout', () => {
   const timeoutOf = (queries: Array<[string, unknown[]?]>) =>
     queries.find(([sql]) => sql.includes("'statement_timeout'"))?.[1]?.[2];
 
-  it('caps every transaction, so a public key cannot hold a connection indefinitely', async () => {
+  it.each([
+    ['anon', '3000'],
+    ['authenticated', '8000'],
+    ['service_role', '30000'],
+  ] as const)('caps every %s transaction, so no caller can hold a connection indefinitely', async (role, expected) => {
     const { pool, queries } = poolWithFakeClient();
-    await pool.withRlsTx(ctx, async () => undefined);
-    expect(timeoutOf(queries)).toBe(String(DEFAULT_STATEMENT_TIMEOUT_MS));
+    await pool.withRlsTx({ role, claims: '{}' }, async () => undefined);
+    expect(timeoutOf(queries)).toBe(expected);
   });
 
   it('lets a caller ask for a tighter ceiling', async () => {

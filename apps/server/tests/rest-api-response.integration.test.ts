@@ -451,3 +451,27 @@ describe('write paths and realtime', () => {
     await seed();
   });
 });
+
+describe('a table without an id column', () => {
+  beforeAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS resp_location`);
+    await prisma.$executeRawUnsafe(`CREATE TABLE resp_location (courier_id text PRIMARY KEY, city text)`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE resp_location ENABLE ROW LEVEL SECURITY`);
+    await prisma.$executeRawUnsafe(`GRANT SELECT, INSERT, UPDATE, DELETE ON resp_location TO authenticated`);
+    await prisma.$executeRawUnsafe(`CREATE POLICY open_all ON resp_location TO authenticated USING (true) WITH CHECK (true)`);
+    await prisma.$executeRawUnsafe(`INSERT INTO resp_location VALUES ('c1', 'Lyon'), ('c2', 'Nice')`);
+    invalidateCatalog();
+  });
+
+  afterAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS resp_location`);
+    invalidateCatalog();
+  });
+
+  it('deletes by its primary key, which the event then carries', async () => {
+    const rows = await svc.handleDelete('resp_location', { courier_id: 'eq.c1' }, USER, RETURN_ROWS);
+    expect(rows).toEqual([{ courier_id: 'c1', city: 'Lyon' }]);
+    expect(outbox).toEqual([{ model: 'resp_location', action: 'deleted', rows: [{ courier_id: 'c1' }] }]);
+    expect(await svc.handleGet('resp_location', {}, USER)).toEqual([{ courier_id: 'c2', city: 'Nice' }]);
+  });
+});

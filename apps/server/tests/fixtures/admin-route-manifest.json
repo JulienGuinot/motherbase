@@ -30,6 +30,18 @@
     "handler": "sqlReadonly"
   },
   {
+    "method": "POST",
+    "path": "/sql/restricted",
+    "guard": "adminOnly",
+    "handler": "sqlRestricted"
+  },
+  {
+    "method": "POST",
+    "path": "/sql/restricted/readonly",
+    "guard": "adminOnly",
+    "handler": "sqlRestrictedReadonly"
+  },
+  {
     "method": "GET",
     "path": "/schema/table-stats",
     "guard": "adminOnly",

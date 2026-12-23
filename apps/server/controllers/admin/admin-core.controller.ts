@@ -4,6 +4,7 @@ import IContextContainer from '../../context/icontext-container';
 import { adminOnly } from '../../middlewares/platform-admin.middleware';
 import * as apiResponse from '../../helpers/api-response.helper';
 import { env } from '../../config/env';
+import { withRestrictedSql } from '../../services/admin/restricted-sql';
 import { localApiUrl } from '../../lib/local-api-url';
 
 
@@ -78,6 +79,34 @@ export default class AdminCoreController {
   async sqlReadonly(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await this.di.SqlService.execute(req.body?.sql, { enabled: true, readonly: true });
+      return apiResponse.successResponseWithData(res, 'OK', result);
+    } catch (error: unknown) {
+      return next(error);
+    }
+  }
+
+  // The two routes above for an operator who may not read the project's
+  // secrets: the Console sends them here (`restrictedSqlPath`). Same editor,
+  // on a connection whose role is no superuser.
+  @POST()
+  @route('/sql/restricted')
+  @before(adminOnly)
+  async sqlRestricted(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await withRestrictedSql(database => this.di.SqlService.execute(req.body?.sql, undefined, database));
+      return apiResponse.successResponseWithData(res, 'OK', result);
+    } catch (error: unknown) {
+      return next(error);
+    }
+  }
+
+  @POST()
+  @route('/sql/restricted/readonly')
+  @before(adminOnly)
+  async sqlRestrictedReadonly(req: Request, res: Response, next: NextFunction) {
+    try {
+      const mode = { enabled: true, readonly: true };
+      const result = await withRestrictedSql(database => this.di.SqlService.execute(req.body?.sql, mode, database));
       return apiResponse.successResponseWithData(res, 'OK', result);
     } catch (error: unknown) {
       return next(error);

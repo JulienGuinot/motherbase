@@ -97,4 +97,30 @@ describe('requireSession', () => {
     expect(r.status).toHaveBeenCalledWith(401);
     expect(next).not.toHaveBeenCalled();
   });
+
+  describe('a write made with the session cookie', () => {
+    const auth: any = { api: { getSession: async () => ({ user: { id: 'u1', email: 'a@b.c', role: 'owner' } }) } };
+    const mw = requireSession(auth, async () => [], ['https://studio.example']);
+    const send = async (headers: Record<string, string>, method = 'POST') => {
+      const r = res(); const next = vi.fn();
+      await mw({ method, headers: { host: 'console.example', cookie: 's=1', ...headers } } as any, r, next);
+      return next.mock.calls.length ? 'accepted' : r.status.mock.calls[0][0];
+    };
+
+    it('is refused from any other site, sibling subdomains included', async () => {
+      expect(await send({ origin: 'https://evil.example' })).toBe(403);
+      expect(await send({ origin: 'https://app.console.example' })).toBe(403);
+      expect(await send({ origin: 'null' })).toBe(403);
+      expect(await send({ referer: 'https://evil.example/page' })).toBe(403);
+      expect(await send({ 'sec-fetch-site': 'same-site' })).toBe(403);
+    });
+
+    it('is accepted from the console itself, a trusted origin, and a client that is no browser', async () => {
+      expect(await send({ origin: 'https://console.example' })).toBe('accepted');
+      expect(await send({ origin: 'https://studio.example' })).toBe('accepted');
+      expect(await send({})).toBe('accepted');
+      expect(await send({ origin: 'https://evil.example', authorization: 'Bearer t' })).toBe('accepted');
+      expect(await send({ origin: 'https://evil.example' }, 'GET')).toBe('accepted');
+    });
+  });
 });

@@ -31,7 +31,7 @@ export function FunctionSidebar({
       <SidebarHeader
         title="SQL Functions"
         actions={
-          <WriteButton onClick={onNew} className="btn btn-primary" style={{ padding: '2px 8px', fontSize: 11 }}>
+          <WriteButton capability="secrets.manage" onClick={onNew} className="btn btn-primary" style={{ padding: '2px 8px', fontSize: 11 }}>
             <Plus size={11} /> New
           </WriteButton>
         }

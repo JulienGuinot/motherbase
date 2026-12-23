@@ -77,7 +77,7 @@ export default function Indexes() {
               options={[{ value: ALL_TABLES, label: 'All tables' }, ...tableNames.map(name => ({ value: name, label: name }))]}
             />
             <SchemaSelect />
-            <WriteButton className="btn btn-primary" onClick={() => setCreating(true)} disabled={!tablesQuery.data?.length}>
+            <WriteButton capability="secrets.manage" className="btn btn-primary" onClick={() => setCreating(true)} disabled={!tablesQuery.data?.length}>
               <Plus size={12} /> Create index
             </WriteButton>
           </>
@@ -124,7 +124,7 @@ export default function Indexes() {
                     <td className="text-right">
                       {/* A primary key's index belongs to its constraint: DROP INDEX refuses it. */}
                       {!index.primary && (
-                        <WriteButton className="btn btn-ghost" style={{ color: 'var(--danger)' }} title="Drop index" onClick={() => confirmDrop(index)}>
+                        <WriteButton capability="secrets.manage" className="btn btn-ghost" style={{ color: 'var(--danger)' }} title="Drop index" onClick={() => confirmDrop(index)}>
                           <Trash2 size={12} />
                         </WriteButton>
                       )}

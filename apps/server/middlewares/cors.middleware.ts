@@ -52,7 +52,7 @@ export function resolveCorsOrigin(requestOrigin: string | undefined, configuredO
   return allowed.includes(requestOrigin) ? requestOrigin : false;
 }
 
-function resolveCorsCredentials(credentials: unknown): boolean {
+export function resolveCorsCredentials(credentials: unknown): boolean {
   if (typeof credentials === 'boolean') return credentials;
   if (typeof credentials === 'string') return credentials.toLowerCase() === 'true';
   return true;

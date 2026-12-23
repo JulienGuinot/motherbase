@@ -134,6 +134,7 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
     cfg,
     logs,
     auth,
+    guard: requireSession(auth, (id: string) => users.projectsOf(id), authCfg.trustedOrigins),
     users,
     settings,
     metrics,
@@ -189,8 +190,7 @@ function previewConfig(cfg: ConsoleConfig) {
 }
 
 function mountApiRoutes(app: Express, services: ConsoleServices): void {
-  const { cfg, auth, users, registry, orchestrator, orgs, orgAi, logs, audit } = services;
-  const guard = requireSession(auth, (id: string) => users.projectsOf(id));
+  const { cfg, guard, users, registry, orchestrator, orgs, orgAi, logs, audit } = services;
   // Mounted before the session-guarded routers: GitHub has no console account,
   // and this router authenticates by signature instead.
   app.use('/api/preview', previewRouter({ orchestrator, registry, logs, config: previewConfig(cfg) }));

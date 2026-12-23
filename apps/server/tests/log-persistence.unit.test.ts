@@ -4,21 +4,21 @@ import { LogPersistenceService } from '../services/admin/log-persistence.service
 
 function harness(config: unknown, rows: any[] = []) {
   const logBuffer = new LogBuffer(10);
-  const createMany = vi.fn(async (_args: { data: Record<string, unknown>[] }) => ({ count: 0 }));
+  const insert = vi.fn(async (_sql: string, _batch: string) => 0);
   const findMany = vi.fn(async (_args: { where: { AND: unknown[] }; orderBy: unknown }) => rows);
-  const prisma = { requestLog: { createMany, findMany } };
+  const prisma = { $executeRawUnsafe: insert, requestLog: { findMany } };
   const SettingsService = { get: vi.fn(async () => config) };
   return {
     service: new LogPersistenceService({ prisma, logBuffer, SettingsService } as any),
     logBuffer,
-    createMany,
+    insert,
     findMany,
   };
 }
 
 describe('LogPersistenceService', () => {
   it('writes buffered lines with their structured detail', async () => {
-    const { service, logBuffer, createMany } = harness({ enabled: true, retentionDays: 7, maxRows: 0 });
+    const { service, logBuffer, insert } = harness({ enabled: true, retentionDays: 7, maxRows: 0 });
     await service.start();
 
     logBuffer.push({
@@ -36,8 +36,8 @@ describe('LogPersistenceService', () => {
     });
 
     expect(await service.flush()).toBe(1);
-    expect(createMany).toHaveBeenCalledTimes(1);
-    expect(createMany.mock.calls[0][0].data[0]).toMatchObject({
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(insert.mock.calls[0][1])[0]).toMatchObject({
       level: 'warn',
       source: 'http',
       ip: '203.0.113.7',
@@ -51,19 +51,19 @@ describe('LogPersistenceService', () => {
   });
 
   it('keeps nothing while storage is switched off', async () => {
-    const { service, logBuffer, createMany } = harness({ enabled: false, retentionDays: 7, maxRows: 0 });
+    const { service, logBuffer, insert } = harness({ enabled: false, retentionDays: 7, maxRows: 0 });
     await service.start();
 
     logBuffer.push({ level: 'info', source: 'http', message: 'GET / → 200 (1ms)' });
 
     expect(await service.flush()).toBe(0);
-    expect(createMany).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
     service.stop();
   });
 
   it('drops the batch rather than the process when the write fails', async () => {
-    const { service, logBuffer, createMany } = harness({ enabled: true, retentionDays: 7, maxRows: 0 });
-    createMany.mockRejectedValueOnce(new Error('connection refused'));
+    const { service, logBuffer, insert } = harness({ enabled: true, retentionDays: 7, maxRows: 0 });
+    insert.mockRejectedValueOnce(new Error('connection refused'));
     await service.start();
 
     logBuffer.push({ level: 'error', source: 'http', message: 'GET / → 500 (1ms)' });

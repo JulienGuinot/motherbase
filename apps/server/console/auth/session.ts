@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { AuthInstance } from './instance';
+import { isForgedWrite } from '../lib/same-origin';
 
 const USER_ROLES = ['owner', 'admin', 'developer', 'read_only', 'member'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
@@ -71,12 +72,17 @@ export function sessionUser(req: Request): SessionUser | undefined {
 // Verify the Better Auth session, then attach a fresh identity to req.user with
 // the live role (from the session's user) and the projects derived via the
 // injected `projectsOf` lookup (org memberships live in PlatformUsersService). Rejects
-// missing/invalid sessions with 401.
+// missing/invalid sessions with 401, and a write another site makes with the
+// operator's cookie with 403. Better Auth checks that on its own routes only.
 export function requireSession(
   auth: AuthInstance,
   projectsOf: (userId: string) => Promise<string[]>,
+  trustedOrigins: readonly string[] = [],
 ): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
+    if (isForgedWrite(req, trustedOrigins)) {
+      return res.status(403).json({ success: false, message: 'Cross-origin request refused' });
+    }
     try {
       const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
       if (!session?.user) return res.status(401).json({ success: false, message: 'Unauthorized' });

@@ -38,6 +38,12 @@ import {
   type RestTarget,
 } from './rest-model';
 
+/** The columns a `deleted` event carries: `id`, or the primary key of a table that has none. */
+function deletedIdentity(target: RestTarget): string[] {
+  const { columns, primaryKey } = target.table;
+  return columns.some(column => column.name === 'id') ? ['id'] : primaryKey;
+}
+
 /** Options a controller may pass down from the request headers. */
 export interface ReadOptions {
   prefer?: Preferences;
@@ -377,12 +383,16 @@ export class RestApiService extends BaseContext {
     const whereSql = parsed.filter ? filterToSql(parsed.filter, ctx).sql : '';
     const filterSql = whereSql ? ` WHERE ${whereSql}` : '';
     const params = ctx.params.values;
-    const candidates: Array<{ id: unknown; _restXmin: string }> = await this.withRls(
+    const identity = deletedIdentity(target);
+    // Realtime decides who may see a row by its `id`. A table without one has no
+    // audience to capture: subscribers hear of it only where RLS is not asked.
+    const idSql = identity.includes('id') ? '"id", ' : '';
+    const candidates: Array<{ id?: unknown; _restXmin: string }> = await this.withRls(
       target.model,
       user,
       (client) =>
         client
-          .query(`SELECT "id", xmin::text AS "_restXmin" FROM ${relationSql(target.model)}${filterSql}`, params)
+          .query(`SELECT ${idSql}xmin::text AS "_restXmin" FROM ${relationSql(target.model)}${filterSql}`, params)
           .then((r: any) => r.rows),
       [],
       options.tx,
@@ -394,7 +404,7 @@ export class RestApiService extends BaseContext {
     // proof can authorize the deletion event.
     const audience = await this.di.RealtimeBroadcastService.captureDeleteAudience(
       target.model,
-      candidates.map(row => row.id)
+      idSql ? candidates.map(row => row.id) : []
     );
     const xminParam = ctx.params.push(candidates.map(row => row._restXmin));
     const stableFilterSql = whereSql ? `(${whereSql}) AND ` : '';
@@ -405,7 +415,9 @@ export class RestApiService extends BaseContext {
       this.withRls(target.model, user, async (client) => {
         const { response, changes } = await captureWrite(client, relationSql(target.model),
           () => client.query(deleteSql, params));
-        const payloads = changes.filter(change => change.action === 'deleted').map(change => ({ id: change.row.id }));
+        const payloads = changes
+          .filter(change => change.action === 'deleted')
+          .map(change => Object.fromEntries(identity.map(column => [column, change.row[column]])));
         await this.di.RealtimeOutboxService.enqueue(
           client,
           target.model,

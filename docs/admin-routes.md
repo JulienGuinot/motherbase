@@ -67,6 +67,8 @@ Source: `apps/server/controllers/admin/admin-core.controller.ts`
 | `GET` | `/api/admin/session` | `session` | `adminOnly` |
 | `POST` | `/api/admin/sql` | `sql` | `adminOnly` |
 | `POST` | `/api/admin/sql/readonly` | `sqlReadonly` | `adminOnly` |
+| `POST` | `/api/admin/sql/restricted` | `sqlRestricted` | `adminOnly` |
+| `POST` | `/api/admin/sql/restricted/readonly` | `sqlRestrictedReadonly` | `adminOnly` |
 | `GET` | `/api/admin/tables` | `tables` | `adminOnly` |
 
 ## Database workflow: migration history, push, diff, dump, seed, reset, tests

@@ -5,7 +5,8 @@ import {
   hasCapability,
   type Capability,
 } from '../console/auth/capabilities';
-import { adminProxyCapability, classifyAdminProxyMutation } from '../console/routes/proxy.routes';
+import { adminProxyCapability, classifyAdminProxyMutation, restrictedSqlPath } from '../console/routes/proxy.routes';
+import { buildTableMetadata } from '../services/admin/admin.service';
 import manifest from './fixtures/admin-route-manifest.json';
 
 /**
@@ -155,5 +156,47 @@ describe('admin RBAC contract', () => {
     for (const role of ['admin', 'developer', 'member', 'read_only'] as const) {
       expect(hasCapability(role, 'users.manage' as Capability)).toBe(false);
     }
+  });
+
+  it('reads a path the way Express does: any case, any trailing slash', () => {
+    for (const path of ['/Edge-Secrets', '/database/connection/', '/DATABASE/Connection//', '/users/']) {
+      expect(adminProxyCapability('GET', `/api/projects/proj1/admin${path}`), path).toBe('secrets.manage');
+    }
+  });
+
+  it('keeps everything that runs SQL as the superuser away from developers', () => {
+    for (const [method, path] of [
+      ['POST', '/migrations'],
+      ['POST', '/db/diff'],
+      ['POST', '/schema/tables'],
+      ['POST', '/schema/functions'],
+      ['POST', '/cron/pg/jobs'],
+      ['POST', '/rls/policies'],
+      ['POST', '/rls/simulate'],
+      ['POST', '/realtime/policies'],
+      ['POST', '/performance/index-advisor'],
+    ]) {
+      const capability = adminProxyCapability(method, `/api/projects/proj1/admin${path}`);
+      expect(hasCapability('developer', capability), `${method} ${path}`).toBe(false);
+    }
+  });
+
+  it('keeps the rows of every platform table away from developers, however it is named', () => {
+    const rows = (table: string) => adminProxyCapability('GET', `/api/projects/proj1/admin/tables/${table}/rows`);
+    for (const table of buildTableMetadata()) {
+      expect(rows(table.model), table.model).toBe('secrets.manage');
+      expect(rows(`${table.schema}.${table.dbName}`), table.dbName).toBe('secrets.manage');
+    }
+    expect(rows('vault%2Esecrets')).toBe('secrets.manage');
+    expect(rows('account')).toBe('project.read');
+    expect(rows('reporting.orders')).toBe('project.read');
+  });
+
+  it('sends the SQL editor to its restricted twin, and nothing else', () => {
+    const twin = (path: string) => restrictedSqlPath(`/api/projects/proj1/admin${path}`);
+    expect(twin('/sql')).toBe('/api/admin/sql/restricted');
+    expect(twin('/SQL/')).toBe('/api/admin/sql/restricted');
+    expect(twin('/sql/readonly?x=1')).toBe('/api/admin/sql/restricted/readonly');
+    expect(twin('/tables')).toBeNull();
   });
 });

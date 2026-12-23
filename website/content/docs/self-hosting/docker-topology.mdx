@@ -73,7 +73,7 @@ the database is reachable only over an SSH tunnel. A project created before the
 overlay existed has no `DB_PORT` and Docker picks a free one — deliberately
 harmless; `docker compose -p <project> port db 5432` reveals it.
 
-The production deny router has priority `200` and restricts `/api/admin`, `/console`, and `/admin` to `127.0.0.1/32`. The `/ws` router has priority `150`; the general API router has priority `100`.
+The production deny router has priority `200` and restricts `/api/admin`, `/console`, `/admin`, and `/internal`, in any letter case, to `127.0.0.1/32`. The `/ws` router has priority `150`; the general API router has priority `100`.
 
 ### Root `docker-compose.yml`
 

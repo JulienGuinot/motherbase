@@ -88,7 +88,7 @@ const envSchema = z.object({
   TRUST_PROXY: z.string().optional().default(''),
 
   RATE_LIMIT_WINDOW_MIN: numeric(15),
-  RATE_LIMIT_GLOBAL_MAX: numeric(1000),
+  RATE_LIMIT_GLOBAL_MAX: numeric(5000),
   RATE_LIMIT_AUTH_MAX: numeric(20),
   RATE_LIMIT_REST_READ_MAX: numeric(300),
   RATE_LIMIT_REST_WRITE_MAX: numeric(120),

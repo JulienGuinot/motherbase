@@ -15,7 +15,7 @@ function ExtensionMissingNotice({ onEnable, enabling }: { onEnable: () => void; 
         <p className="text-[13px]" style={{ color: 'var(--text)' }}>
           pg_cron extension is not installed.
         </p>
-        <WriteButton onClick={onEnable} disabled={enabling} className="btn btn-primary">
+        <WriteButton capability="secrets.manage" onClick={onEnable} disabled={enabling} className="btn btn-primary">
           {enabling ? 'Enabling…' : 'Enable pg_cron'}
         </WriteButton>
         <p className="text-[12px]" style={{ color: 'var(--text-mute)' }}>
@@ -131,7 +131,7 @@ export function PgCronPanel({
               title="No cron jobs yet"
               description="Schedule recurring SQL commands using standard cron expressions."
               action={
-                <WriteButton onClick={onCreate} className="btn btn-primary">
+                <WriteButton capability="secrets.manage" onClick={onCreate} className="btn btn-primary">
                   <Plus size={12} /> New job
                 </WriteButton>
               }

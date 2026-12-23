@@ -273,6 +273,16 @@ export interface SqlResult {
   wrote?: true;
 }
 
+/** Runs one raw statement: the Prisma client, a transaction of it, or the restricted connection. */
+export interface SqlExecutor {
+  $queryRawUnsafe<T = any>(sql: string, ...values: unknown[]): Promise<T>;
+  $executeRawUnsafe(sql: string, ...values: unknown[]): Promise<number>;
+}
+
+export interface SqlDatabase extends SqlExecutor {
+  $transaction<T>(work: (tx: SqlExecutor) => Promise<T>, options?: { maxWait: number; timeout: number }): Promise<T>;
+}
+
 /** Executes ad-hoc SQL from the Studio console, gated by env feature flags. */
 export class SqlService extends BaseContext {
   /**
@@ -285,7 +295,7 @@ export class SqlService extends BaseContext {
     return { enabled: env.CONSOLE_SQL_ENABLED, readonly: editor?.allowWrites === false };
   }
 
-  async execute(sql: string, mode?: SqlMode): Promise<SqlResult> {
+  async execute(sql: string, mode?: SqlMode, database: SqlDatabase = this.di.prisma): Promise<SqlResult> {
     const trimmed = (sql ?? '').trim();
     if (!trimmed) throw new HttpException('Empty SQL', 400);
 
@@ -307,15 +317,15 @@ export class SqlService extends BaseContext {
     // guarantee: any mutation (incl. data-modifying CTEs) is rejected by the DB
     // even if it slips past the static guard above.
     const result = resolvedMode.readonly
-      ? await this.executeReadonly(statements)
-      : await this.executeReadWrite(statements, rollback);
+      ? await this.executeReadonly(database, statements)
+      : await this.executeReadWrite(database, statements, rollback);
     if (rollback && !resolvedMode.readonly) (result.warnings ??= []).push(BATCH_ROLLED_BACK);
     else if (control.length) (result.warnings ??= []).push(TRANSACTION_CONTROL_SKIPPED);
     return result;
   }
 
-  private async executeReadonly(statements: string[]): Promise<SqlResult> {
-    return this.di.prisma.$transaction(async (tx: any) => {
+  private async executeReadonly(database: SqlDatabase, statements: string[]): Promise<SqlResult> {
+    return database.$transaction(async tx => {
       await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
       let last: SqlResult = { kind: 'empty' };
       for (const stmt of statements) {
@@ -339,7 +349,7 @@ export class SqlService extends BaseContext {
    * The few statements Postgres refuses inside a transaction block run on their
    * own connection, and only as the sole statement of a batch.
    */
-  private async executeReadWrite(statements: string[], rollback: boolean): Promise<SqlResult> {
+  private async executeReadWrite(database: SqlDatabase, statements: string[], rollback: boolean): Promise<SqlResult> {
     const outside = statements.find(stmt => cannotRunInTransaction(stripComments(stmt)));
     if (outside) {
       if (statements.length > 1 || rollback) {
@@ -349,12 +359,12 @@ export class SqlService extends BaseContext {
           400
         );
       }
-      const result = await this.runWrites(this.di.prisma, statements);
+      const result = await this.runWrites(database, statements);
       for (const { table, routes } of result.newRoutes ?? []) this.logRoutes(table, routes);
       return result;
     }
     try {
-      const result = await this.di.prisma.$transaction(async (tx: any) => {
+      const result = await database.$transaction(async tx => {
         const ran = await this.runWrites(tx, statements);
         if (rollback) throw new RollbackBatch(ran);
         return ran;
@@ -374,7 +384,7 @@ export class SqlService extends BaseContext {
     }
   }
 
-  private async runWrites(executor: any, statements: string[]): Promise<SqlResult> {
+  private async runWrites(executor: SqlExecutor, statements: string[]): Promise<SqlResult> {
     let last: SqlResult = { kind: 'empty' };
     const allNewRoutes: { table: string; routes: ApiRoute[] }[] = [];
     const warnings: string[] = [];

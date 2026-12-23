@@ -1,12 +1,16 @@
+import { buffer } from 'node:stream/consumers';
+import { Readable } from 'node:stream';
 import { FileVisibility } from '@prisma/client';
 import { HTTP_ROUTES } from '@motherbase/contracts';
 import BaseContext from '../../context/base-context';
 import { HttpException } from '../../exceptions/http-exception';
 import { env } from '../../config/env';
+import { errorMessage } from '../../lib/errors';
 import type { StorageObjectStream } from '../../helpers/storage-stream.helper';
 import type { FileAccessScope } from './storage.service';
 import { MAX_DOWNLOAD_URL_TTL, normalizeObjectKey } from './storage.service';
 import { encodeObjectPath } from './storage.types';
+import { RenderCache } from './render-cache';
 import {
   isTransformable,
   outputFormat,
@@ -23,6 +27,17 @@ type RenderedImage = StorageObjectStream & { cacheControl: string };
 const RENDER_ROUTE = `${HTTP_ROUTES.storageV1}/render/image`;
 const CACHE_SECONDS = 3600;
 
+/** One for the process, like the CPU it protects. */
+const renders = new RenderCache({
+  concurrency: 2,
+  maxWaiting: 32,
+  maxBytes: 32 * 1024 * 1024,
+  ttlMs: CACHE_SECONDS * 1000,
+});
+
+/** An authorized object, and what names these exact bytes. */
+type RenderSource = StorageObjectStream & { version: string };
+
 /**
  * `/render/image/{public,authenticated,sign}`: an object, resized and
  * re-encoded on the way out.
@@ -30,7 +45,7 @@ const CACHE_SECONDS = 3600;
  * Authorization is never decided here. Each mode reads the object through the
  * same StorageService call its plain-download twin uses, so a transform can
  * only ever show a caller an object they could already download. This class
- * adds the project switch, the source size ceiling and the sharp pipeline.
+ * adds the project switch, the source size ceiling and the encoder's limits.
  */
 export class ImageRenderService extends BaseContext {
   private async config(): Promise<{ enabled: boolean; maxSourceBytes: number }> {
@@ -95,7 +110,7 @@ export class ImageRenderService extends BaseContext {
   }
 
   private async render(
-    open: () => Promise<StorageObjectStream>,
+    open: () => Promise<RenderSource>,
     options: TransformOptions,
     accept: string | undefined,
     cache: 'public' | 'private',
@@ -103,23 +118,29 @@ export class ImageRenderService extends BaseContext {
     const { enabled, maxSourceBytes } = await this.config();
     if (!enabled) throw new HttpException('Image transformations are disabled for this project', 403);
 
+    // Opened before the cache is asked, on every request: this is the
+    // authorization, and a cached result must not outlive it.
     const source = await open();
+    // Closed at once. The render may wait for its turn, longer than a storage
+    // connection stays open, and reads the object again when it comes.
+    source.body.destroy();
     const sourceMime = source.mime.toLowerCase();
-    if (!isTransformable(sourceMime)) {
-      source.body.destroy();
-      throw new HttpException(`Cannot transform an object of type ${source.mime}`, 400);
-    }
+    if (!isTransformable(sourceMime)) throw new HttpException(`Cannot transform an object of type ${source.mime}`, 400);
     if (source.contentLength > maxSourceBytes) {
-      source.body.destroy();
       throw new HttpException(`Source image is larger than ${maxSourceBytes} bytes`, 413);
     }
 
     const mime = outputFormat(options, sourceMime, accept);
+    const image = await renders.get(`${source.version}|${mime}|${transformQuery(options)}`, async () => {
+      const bytes = await buffer((await open()).body);
+      return transformImage(bytes, options, mime).catch(error => {
+        throw new HttpException(`This image could not be transformed: ${errorMessage(error)}`, 422);
+      });
+    });
     return {
-      body: transformImage(source.body, options, mime),
-      // The encoded size is not known until sharp is done, so no length.
-      contentLength: -1,
-      mime,
+      body: Readable.from([image.data]),
+      contentLength: image.data.length,
+      mime: image.mime,
       cacheControl: `${cache}, max-age=${CACHE_SECONDS}`,
       vary: options.format ? undefined : 'Accept',
     };

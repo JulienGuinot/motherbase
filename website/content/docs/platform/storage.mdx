@@ -94,6 +94,11 @@ Transform options are `width` and/or `height` (maximum 2500 pixels), `resize`
 Without an explicit format, the server may negotiate WebP from the request's `Accept`
 header. A transformed signed URL is always time-limited, including for a public object.
 
+Encoding costs CPU, so the server bounds it. Two images are encoded at a time; up to 32 more wait, and past that a
+render answers `503`. Results are kept in memory (32 MB, one hour). An AVIF larger than 1600 × 1600 pixels is served as
+WebP, no result exceeds 2500 pixels per side, and a source over 50 megapixels, or one that is not a valid image,
+answers `422`.
+
 List objects in a bucket:
 
 ```ts

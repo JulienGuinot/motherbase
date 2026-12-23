@@ -24,6 +24,19 @@ const FLUSH_BATCH = 500;
 const MAX_QUEUE = 10_000;
 
 /**
+ * One statement whatever the batch holds. `createMany` binds every value of
+ * every row, so each batch size was a new entry in pg_stat_statements, and the
+ * operator's own slow queries were pushed out of it.
+ */
+const COLUMNS =
+  'at, level, source, service, message, method, path, status, "durationMs", ip, "userAgent", "requestId", "userId"';
+const INSERT_SQL = `
+  INSERT INTO platform.request_logs (${COLUMNS})
+  SELECT ${COLUMNS} FROM json_to_recordset($1::json) AS entry(
+    at timestamp, level text, source text, service text, message text, method text, path text, status int,
+    "durationMs" int, ip text, "userAgent" text, "requestId" text, "userId" text)`;
+
+/**
  * Durable log history.
  *
  * The ring buffer in `lib/log-buffer.ts` holds a few hundred lines and dies
@@ -92,23 +105,7 @@ export class LogPersistenceService extends BaseContext {
     this.flushing = true;
     const batch = this.queue.splice(0, this.queue.length);
     try {
-      await this.di.prisma.requestLog.createMany({
-        data: batch.map(entry => ({
-          at: new Date(entry.at),
-          level: entry.level,
-          source: entry.source,
-          service: entry.service,
-          message: entry.message,
-          method: entry.method ?? null,
-          path: entry.path ?? null,
-          status: entry.status ?? null,
-          durationMs: entry.durationMs ?? null,
-          ip: entry.ip ?? null,
-          userAgent: entry.userAgent ?? null,
-          requestId: entry.requestId ?? null,
-          userId: entry.userId ?? null,
-        })),
-      });
+      await this.di.prisma.$executeRawUnsafe(INSERT_SQL, JSON.stringify(batch));
       this.lastError = null;
       return batch.length;
     } catch (error) {

@@ -217,7 +217,9 @@ services:
       - traefik.http.routers.${COMPOSE_PROJECT_NAME}-ws.priority=150
       - traefik.http.routers.${COMPOSE_PROJECT_NAME}-ws.service=${COMPOSE_PROJECT_NAME}-ws
       - traefik.http.services.${COMPOSE_PROJECT_NAME}-ws.loadbalancer.server.port=5001
-      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-deny.rule=(${API_HOST_RULE:-Host(`${PROJECT_DOMAIN}`)}) && (PathPrefix(`/api/admin`) || PathPrefix(`/console`) || PathPrefix(`/internal`))
+      # Case-insensitive, because Express is: PathPrefix(`/api/admin`) let
+      # /API/admin through to the same routes.
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-deny.rule=(${API_HOST_RULE:-Host(`${PROJECT_DOMAIN}`)}) && PathRegexp(`(?i)^/(api/admin|console|internal)`)
       - traefik.http.routers.${COMPOSE_PROJECT_NAME}-deny.entrypoints=web
       - traefik.http.routers.${COMPOSE_PROJECT_NAME}-deny.priority=200
       - traefik.http.routers.${COMPOSE_PROJECT_NAME}-deny.service=${COMPOSE_PROJECT_NAME}-api

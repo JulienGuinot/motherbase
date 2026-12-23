@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises';
+
 /**
  * Egress guard for operator code, and barrier 2 of the two the spec requires.
  *
@@ -10,12 +12,12 @@
  * and the tests are duplicated on both sides on purpose: a range added to one
  * and not the other fails a test.
  *
- * KNOWN RESIDUAL RISK: the Node client pins the resolved address by overriding
- * the socket lookup, so the address it checked is the address it connects to.
- * Deno's fetch exposes no such hook, so there is a window between the check and
- * the connect in which DNS could change (a rebinding attack). Barrier 1 is what
- * covers that window; do not remove the Docker network segregation on the
- * assumption that this file is sufficient by itself.
+ * Barrier 3 is the worker's own `--deny-net` (privateDenyList below). It holds
+ * for every way out of the process, not only `fetch`: `Deno.connect`, `node:net`
+ * and WebSocket never pass through this guard. Deno checks it against the
+ * address it is about to connect to, so a name whose DNS answer changes after
+ * this file's check is refused there. This guard stays for its clear messages,
+ * the redirect rule, and the IPv6 ranges `--deny-net` has no syntax for.
  */
 
 const BLOCKED_V4: [string, number][] = [
@@ -52,6 +54,30 @@ const BLOCKED_V6: [string, number][] = [
   ['fe80::', 10],
   ['ff00::', 8],
 ];
+
+function intToV4(value: number): string {
+  return [24, 16, 8, 0].map((shift) => (value >>> shift) & 0xff).join('.');
+}
+
+/** `network/prefix` minus the `keep` addresses, as the CIDR blocks that remain. */
+function subtract(network: number, prefix: number, keep: number[]): string[] {
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  if (!keep.some((ip) => (ip & mask) >>> 0 === network)) return [`${intToV4(network)}/${prefix}`];
+  if (prefix === 32) return [];
+  const half = 2 ** (31 - prefix);
+  return [...subtract(network, prefix + 1, keep), ...subtract(network + half, prefix + 1, keep)];
+}
+
+/**
+ * The value of a worker's `--deny-net`: every private or reserved IPv4 range,
+ * except the addresses in `exempt` (the project's own API). A deny rule wins
+ * over any allow rule in Deno, so the exemption has to be cut out of the ranges.
+ */
+export function privateDenyList(exempt: string[]): string[] {
+  const keep = exempt.map(v4ToInt).filter((ip): ip is number => ip !== null);
+  const v4 = BLOCKED_V4.flatMap(([network, prefix]) => subtract(v4ToInt(network)!, prefix, keep));
+  return exempt.includes('::1') ? v4 : [...v4, '[::]', '[::1]'];
+}
 
 export function v4ToInt(ip: string): number | null {
   const parts = ip.split('.');
@@ -160,19 +186,17 @@ export interface GuardedFetchOptions {
   transport?: typeof fetch;
 }
 
-async function defaultResolve(hostname: string): Promise<string[]> {
-  const results = await Promise.allSettled([
-    Deno.resolveDns(hostname, 'A'),
-    Deno.resolveDns(hostname, 'AAAA'),
-  ]);
-  const addresses = results.flatMap(r => (r.status === 'fulfilled' ? r.value : []));
-  if (addresses.length === 0) throw new Error('no addresses');
-  return addresses;
+/**
+ * The system resolver, not `Deno.resolveDns`: that one needs net access to the
+ * name server itself, which is a private address the worker is denied.
+ */
+export async function resolveAddresses(hostname: string): Promise<string[]> {
+  return (await lookup(hostname, { all: true })).map((entry) => entry.address);
 }
 
 /** A `fetch` with the real signature that refuses private and reserved targets. */
 export function createGuardedFetch(options: GuardedFetchOptions): typeof fetch {
-  const resolve = options.resolve ?? defaultResolve;
+  const resolve = options.resolve ?? resolveAddresses;
   const transport = options.transport ?? globalThis.fetch;
 
   return async function guardedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

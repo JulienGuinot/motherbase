@@ -63,7 +63,7 @@ export function CronJobModal({
         <button onClick={onClose} className="btn">
           Cancel
         </button>
-        <WriteButton onClick={onSave} className="btn btn-primary" disabled={!cronDraftIsComplete(draft) || saving}>
+        <WriteButton capability="secrets.manage" onClick={onSave} className="btn btn-primary" disabled={!cronDraftIsComplete(draft) || saving}>
           {saving ? 'Saving…' : draft.editing ? 'Save' : 'Create'}
         </WriteButton>
       </ModalFooter>

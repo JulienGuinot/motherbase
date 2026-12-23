@@ -62,7 +62,7 @@ export default function EnumTypes() {
         actions={
           <>
             <SchemaSelect />
-            <WriteButton className="btn btn-primary" onClick={() => setCreating(true)}>
+            <WriteButton capability="secrets.manage" className="btn btn-primary" onClick={() => setCreating(true)}>
               <Plus size={12} /> New type
             </WriteButton>
           </>
@@ -85,7 +85,7 @@ export default function EnumTypes() {
                 title={<span className="mono">{type.name}</span>}
                 description={type.usedBy.length ? `Used by ${type.usedBy.join(', ')}` : 'Not used by any column yet.'}
                 actions={
-                  <WriteButton className="btn btn-ghost" style={{ color: 'var(--danger)' }} title="Drop type" onClick={() => confirmDrop(type)}>
+                  <WriteButton capability="secrets.manage" className="btn btn-ghost" style={{ color: 'var(--danger)' }} title="Drop type" onClick={() => confirmDrop(type)}>
                     <Trash2 size={12} />
                   </WriteButton>
                 }
@@ -111,7 +111,7 @@ export default function EnumTypes() {
  */
 function EnumValues({ schema, type }: { schema: string; type: EnumType }) {
   const toast = useToast();
-  const { editable, pending: accessPending } = useProjectCapability('content.write');
+  const { editable, pending: accessPending } = useProjectCapability('secrets.manage');
   // The edit in flight, with the values it was made against: once the refetch
   // hands over a new list, the edit is the server's to show.
   const [pending, setPending] = useState<{ from: readonly string[]; next: string[] } | null>(null);

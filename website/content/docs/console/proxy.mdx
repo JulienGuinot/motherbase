@@ -55,6 +55,14 @@ For the non-admin paths, `stripSameOriginCorsHeaders` removes `Origin`/`Referer`
 
 JSON bodies already parsed by `express.json()` are re-serialized onto the proxied request with a corrected `Content-Length`.
 
+## Requests from another site
+
+The Console session is a cookie, and every project lives on a sibling subdomain, which a browser counts as the same
+site: `SameSite=Lax` does not keep a project's page from posting here with it. So `requireSession` answers `403` to any
+write made with the cookie whose `Origin` (or `Referer`) is neither the Console's own host nor one of its trusted
+origins. A client that sends neither header, or a bearer token, is not a browser and is let through. The admin proxy
+also refuses form-encoded bodies with a `415`.
+
 ## Capability mapping
 
 `adminProxyCapability(method, url)` decides what the caller needs. The mapping is centralized on purpose: a new privileged surface must not silently inherit write access.
@@ -63,6 +71,7 @@ JSON bodies already parsed by `express.json()` are re-serialized onto the proxie
 |---|---|
 | A path that fails to URL-decode | `secrets.manage` |
 | `/edge-secrets`, `/api-keys`, `/database/connection`, `/storage/connection`, `/storage/s3`, `/storage/buckets/:b/tokens`, `/integrations`, `/vault`, `/wrappers`, `/git`, `/import/supabase`, `/users` itself and `/users/:id/` `reset-password`, `email-verification`, `revoke-sessions`, `impersonate`, `impersonate/stop`, `sessions/:sessionId` — reads included | `secrets.manage` |
+| `/tables/:model` when the table is the platform's own (`Session`, `auth.session`, `cron.job`, …), reads included | `secrets.manage` |
 | `/settings/<group>` where the group contains secrets | `secrets.manage` |
 | `/backups/download` (even a `GET`: it is a full dump) | `runtime.manage` |
 | Any other safe method (`GET`/`HEAD`/`OPTIONS`) | `project.read` |
@@ -71,12 +80,21 @@ JSON bodies already parsed by `express.json()` are re-serialized onto the proxie
 | Writes to `/auth/signing-keys` | `secrets.manage` |
 | `/settings`, `/webhooks`, `/realtime/config`, `/backups/config`, `/network-restrictions`, `/ssl-enforcement`, `/log-drains`, `/users/:id/promote\|demote` | `settings.write` |
 | `/backups`, `/jobs` (forcing or rearming a job), `/db/dump`, `/db/reset` | `runtime.manage` |
-| `/tables`, `/schema`, `/rls`, `/sql`, `/edge-functions`, `/cron`, `/queues`, `/performance`, `/migrations`, `/db`, `/storage`, `/users`, `/realtime/policies`, `/content`, `/content-folders` | `content.write` |
+| Writes to `/schema`, `/migrations`, `/db`, `/cron`, `/rls`, `/realtime/policies`, `/performance/index-advisor` | `secrets.manage` |
+| `/tables`, `/sql` (see below), `/edge-functions`, `/queues`, `/performance`, `/storage`, `/users`, `/content`, `/content-folders` | `content.write` |
 | Anything else | `settings.write` (fail closed) |
 
 The branches are **ordered, first match wins**, and the table above is in that order.
 
-Three deliberate details:
+Paths are matched the way the project's Express routes them: in any letter case, with or without a trailing slash.
+
+Four deliberate details:
+
+- The project runs schema changes, migrations, policies and Postgres cron jobs as the database superuser, and each of
+  them carries SQL its author wrote. That SQL can read every secret in the database, so it takes the capability that
+  reads secrets. The SQL editor stays open to `content.write`, on another connection: without `secrets.manage`, the
+  Console sends `/sql` to `/sql/restricted`, which [runs as `motherbase_sql`](/docs/studio/sql/#who-can-run-what). A
+  project whose API is too old to have that route answers `404`.
 
 - `/users` appears in three branches, narrowest first: `/users` itself and its
   credential-adjacent actions (`reset-password`, `email-verification`, `revoke-sessions`,

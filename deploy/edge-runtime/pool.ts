@@ -1,4 +1,5 @@
 import type { EdgeJob, EdgeResult } from './protocol.ts';
+import { parseAllowedOrigins, privateDenyList, resolveAddresses } from './fetch_guard.ts';
 
 /**
  * One worker process per distinct function, keyed by the sha256 of its code.
@@ -36,6 +37,38 @@ export function egressEnv(get: (name: string) => string | undefined): Record<str
   return env;
 }
 
+/**
+ * The private hosts a worker may reach: the project's API, where `sendMail`
+ * posts back to, and the host's outbound proxy when it has one.
+ */
+function internalHosts(job: EdgeJob): string[] {
+  const urls = [
+    ...parseAllowedOrigins(Deno.env.get('EDGE_ALLOWED_INTERNAL_ORIGINS') ?? ''),
+    ...(job.mail ? [job.mail.url] : []),
+    ...Object.entries(egressEnv((name) => Deno.env.get(name)))
+      .filter(([name]) => /^https?_proxy$/i.test(name))
+      .map(([, value]) => value),
+  ];
+  return [...new Set(urls.filter((url) => URL.canParse(url)).map((url) => new URL(url).hostname.replace(/^\[|\]$/g, '')))];
+}
+
+/** How long a resolved internal host is reused, so a hot function costs no DNS query per call. */
+const HOST_TTL_MS = 5_000;
+const resolvedHosts = new Map<string, { addresses: string[]; expires: number }>();
+
+/** A host that does not resolve contributes nothing: it stays denied. */
+async function addressesOf(host: string): Promise<string[]> {
+  const cached = resolvedHosts.get(host);
+  if (cached && cached.expires > Date.now()) return cached.addresses;
+  const addresses = (await resolveAddresses(host).catch(() => [])).sort();
+  resolvedHosts.set(host, { addresses, expires: Date.now() + HOST_TTL_MS });
+  return addresses;
+}
+
+export async function denyNetFor(job: EdgeJob): Promise<string> {
+  return privateDenyList((await Promise.all(internalHosts(job).map(addressesOf))).flat()).join(',');
+}
+
 export interface PoolOptions {
   maxWorkers?: number;
   idleTtlMs?: number;
@@ -51,6 +84,8 @@ interface Worker {
   buffer: string;
   invocations: number;
   memoryLimitMb: number;
+  /** The `--deny-net` it was started with. */
+  denyNet: string;
   idleTimer: ReturnType<typeof setTimeout> | null;
   busy: boolean;
   workDir: string;
@@ -100,7 +135,7 @@ export class WorkerPool {
 
   async run(job: EdgeJob): Promise<EdgeResult> {
     const key = await hash(JSON.stringify({ code: job.code, source: job.source }));
-    const worker = await this.lease(key, job.limits.memoryLimitMb);
+    const worker = await this.lease(key, job.limits.memoryLimitMb, await denyNetFor(job));
     const start = Date.now();
 
     const watchdog = watchMemory(worker, job.limits.memoryLimitMb + BASE_RSS_MB);
@@ -141,11 +176,12 @@ export class WorkerPool {
     await Promise.all([...this.workers.keys()].map((key) => this.destroy(key)));
   }
 
-  private async lease(key: string, memoryLimitMb: number): Promise<Worker> {
+  private async lease(key: string, memoryLimitMb: number, denyNet: string): Promise<Worker> {
     const existing = this.workers.get(key);
-    // A limit change is a redeploy of the limits: the flag is baked into the
-    // process, so the old one cannot honour the new number.
-    if (existing && existing.memoryLimitMb === memoryLimitMb && !existing.busy) {
+    // Both flags are baked into the process, so a changed memory limit, or an
+    // API container that came back on another address, needs a new one.
+    const current = existing?.memoryLimitMb === memoryLimitMb && existing.denyNet === denyNet;
+    if (existing && current && !existing.busy) {
       if (existing.idleTimer !== null) clearTimeout(existing.idleTimer);
       existing.idleTimer = null;
       existing.busy = true;
@@ -160,7 +196,7 @@ export class WorkerPool {
     // A concurrent call of a function already running gets a process of its
     // own for that one call. Killing the busy worker to make room would fail
     // the call in flight: a burst of webhooks on one function must not.
-    if (existing?.busy) return this.spawn(key, memoryLimitMb, true);
+    if (existing?.busy) return this.spawn(key, memoryLimitMb, denyNet, true);
     if (existing) await this.destroy(key);
 
     // Least recently leased first (the re-insert above keeps Map order as
@@ -172,17 +208,18 @@ export class WorkerPool {
       if (!lru.busy) await this.destroy(lruKey);
     }
 
-    const worker = await this.spawn(key, memoryLimitMb, false);
+    const worker = await this.spawn(key, memoryLimitMb, denyNet, false);
     this.workers.set(key, worker);
     return worker;
   }
 
-  private async spawn(key: string, memoryLimitMb: number, ephemeral: boolean): Promise<Worker> {
+  private async spawn(key: string, memoryLimitMb: number, denyNet: string, ephemeral: boolean): Promise<Worker> {
     const workDir = await Deno.makeTempDir({ prefix: 'edge-worker-' });
     const command = new Deno.Command(Deno.execPath(), {
       args: [
         'run',
         '--allow-net',
+        `--deny-net=${denyNet}`,
         '--no-prompt',
         // Operator code must not resolve through, or write into, the sidecar's
         // own deno.json and deno.lock: one function's dependency graph would
@@ -222,6 +259,7 @@ export class WorkerPool {
       buffer: '',
       invocations: 0,
       memoryLimitMb,
+      denyNet,
       idleTimer: null,
       busy: true,
       workDir,

@@ -37,6 +37,17 @@ the `settings.write` capability, so a developer who can run SQL cannot grant the
 
 The setting replaces the former `CONSOLE_SQL_READONLY` environment variable, which is no longer read.
 
+## Who can run what
+
+| Console role | Connects as | Can |
+|---|---|---|
+| Holds `secrets.manage` (`owner`, `admin`) | the owner of the database | run anything |
+| Holds `content.write` only (`developer`, `member`) | `motherbase_sql` | read and write the rows of the app's tables, past RLS |
+
+`motherbase_sql` is a login role the API creates on first use. It inherits `service_role`, so it reaches nothing in
+`auth`, `platform` or `vault`, runs no program on the server, and creates no table, function or trigger. A statement
+stops after 30 seconds. It has a connection of its own because `SET ROLE` would not hold: `RESET ROLE` undoes it.
+
 ## What counts as a read
 
 `classifyStatement` strips block and line comments, then looks at the first keyword. `SELECT`, `WITH`, `EXPLAIN`, `SHOW`, `VALUES` and `TABLE` are reads; everything else is a write.
@@ -57,7 +68,7 @@ Batches are split on `;` and **every** statement is checked — one write in a b
 In read-only mode the batch also runs inside a Postgres `READ ONLY` transaction, so a write that slips past the
 static check is refused by the database itself. The AI assistant's queries always take that path
 (`/api/admin/sql/readonly`), whatever the setting says — see [AI assistant](/docs/platform/ai-assistant/). Either way
-the editor connects as the owner role: for a genuinely unprivileged path, give people a role without write grants.
+the write check is about writes only: what a person may read depends on [their role](#who-can-run-what).
 </Warning>
 
 ## A batch is one transaction

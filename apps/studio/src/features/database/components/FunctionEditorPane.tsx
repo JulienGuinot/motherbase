@@ -67,7 +67,7 @@ export function FunctionEditorPane({
               <Trash2 size={13} /> Drop
             </button>
           )}
-          <WriteButton onClick={onSave} className="btn btn-primary" disabled={saving}>
+          <WriteButton capability="secrets.manage" onClick={onSave} className="btn btn-primary" disabled={saving}>
             Save
           </WriteButton>
         </div>

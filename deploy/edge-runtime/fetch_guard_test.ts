@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
-import { createGuardedFetch, isPrivateIp, parseAllowedOrigins, v6ToBytes, v4ToInt } from './fetch_guard.ts';
+import { createGuardedFetch, isPrivateIp, parseAllowedOrigins, privateDenyList, v6ToBytes, v4ToInt } from './fetch_guard.ts';
 
 Deno.test('isPrivateIp blocks the ranges the Node helper blocks', () => {
   for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '0.0.0.0']) {
@@ -179,4 +179,26 @@ Deno.test('real server redirect to private address is refused (integration test)
   } finally {
     await server.shutdown();
   }
+});
+
+Deno.test('privateDenyList denies every private range but the exempt addresses', () => {
+  const all = privateDenyList([]);
+  assert(all.includes('10.0.0.0/8') && all.includes('172.16.0.0/12') && all.includes('[::1]'));
+
+  const list = privateDenyList(['172.18.0.5']);
+  assert(!list.includes('172.16.0.0/12'));
+  const covers = (ip: string) =>
+    list.some((entry) => {
+      const [network, prefix] = entry.split('/');
+      const base = v4ToInt(network);
+      if (base === null) return false;
+      const size = 2 ** (32 - Number(prefix));
+      const value = v4ToInt(ip)!;
+      return value >= base && value < base + size;
+    });
+  assertEquals(covers('172.18.0.5'), false);
+  for (const ip of ['172.18.0.4', '172.18.0.6', '172.16.0.0', '172.31.255.255', '10.1.2.3', '127.0.0.1']) {
+    assert(covers(ip), ip);
+  }
+  assertEquals(covers('8.8.8.8'), false);
 });

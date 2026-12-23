@@ -39,7 +39,7 @@ export function ColumnTypeSelect({ schema, value, onChange, ...selectProps }: Pr
         onChange={onChange}
         options={typeGroups}
         footer={close => (
-          <WriteButton
+          <WriteButton capability="secrets.manage"
             type="button"
             onClick={() => { close(); setCreating(true); }}
             className="nav-item flex w-full items-center gap-2 px-2 py-1.5 text-[13px]"

@@ -49,7 +49,7 @@ export function MigrationList({
               <button onClick={onDiff} disabled={diffing} className="btn">
                 <GitCompare size={12} /> Diff from live
               </button>
-              <WriteButton onClick={onNew} className="btn btn-primary">
+              <WriteButton capability="secrets.manage" onClick={onNew} className="btn btn-primary">
                 <Plus size={12} /> New migration
               </WriteButton>
             </div>

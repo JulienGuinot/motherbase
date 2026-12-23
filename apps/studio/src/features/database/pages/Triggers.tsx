@@ -56,7 +56,7 @@ export default function Triggers() {
           title="Postgres triggers"
           subtitle="Real PostgreSQL triggers that run a trigger function when rows change."
           actions={
-            <WriteButton
+            <WriteButton capability="secrets.manage"
               onClick={() => triggers.startCreate(tables[0]?.name ?? '')}
               className="btn btn-primary"
               disabled={tablesQuery.isLoading || !hasTriggerFunctions}

@@ -224,7 +224,7 @@ These are validated by `apps/server/config/env.ts`. Rows already defined in the 
 | `S3_PUBLIC_URL` | S3 driver | no | empty | derived from `STORAGE_DOMAIN` and public bucket |
 | `S3_PRESIGN_ENDPOINT` | S3 driver, signed URLs | no | empty (= `S3_ENDPOINT`) | set to `https://${STORAGE_DOMAIN}` |
 | `RATE_LIMIT_WINDOW_MIN` | API limiter | no | `15` | not forwarded |
-| `RATE_LIMIT_GLOBAL_MAX` | API limiter/settings fallback | no | `1000` | not forwarded |
+| `RATE_LIMIT_GLOBAL_MAX` | API limiter/settings fallback | no | `5000` | not forwarded |
 | `RATE_LIMIT_AUTH_MAX` | API limiter/settings fallback | no | `20` | not forwarded |
 | `RATE_LIMIT_REST_READ_MAX` | API limiter/settings fallback | no | `300` | not forwarded |
 | `RATE_LIMIT_REST_WRITE_MAX` | API limiter/settings fallback | no | `120` | not forwarded |

@@ -128,7 +128,7 @@ Postgres SQLSTATEs are mapped to a status **and** to a fixed public sentence. Th
 | `42P07` | 409 | A table, view or index with that name already exists. |
 | `42883` | 400 | That database function does not exist, or the argument types do not match. |
 | `53300` | 503 | The database has no free connections. Retry in a moment. |
-| `57014` | 504 | The query ran past the statement timeout and was cancelled. |
+| `57014` | 504 | The query ran past the statement timeout and was cancelled: 3 s for the anon key, 8 s for a signed-in user, 30 s for a secret key. |
 
 <Note>
 `42501` is what an RLS denial looks like from the outside: `403` with "Row level security or table privileges blocked this operation." If you get it unexpectedly, check your policies with the [RLS simulator](/docs/studio/database/).

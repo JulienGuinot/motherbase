@@ -77,7 +77,7 @@ export function projectHostingRouter(deps: Deps): Router {
     handle('update branch', req => branches.update(req.params.id, req.params.branch, req.body)));
   r.delete('/projects/:id/branches/:branch', guard('project.delete', 'project.branch.delete'),
     handle('delete branch', req => branches.remove(req.params.id, req.params.branch)));
-  // Merge and rebase apply migrations, which the admin proxy rates content.write.
+  // Merge and rebase only apply migrations, and writing one takes secrets.manage (adminProxyCapability).
   r.post('/projects/:id/branches/:branch/merge', guard('content.write', 'project.branch.merge'),
     handle('merge branch', req => branches.merge(req.params.id, req.params.branch)));
   r.post('/projects/:id/branches/:branch/rebase', guard('content.write', 'project.branch.rebase'),

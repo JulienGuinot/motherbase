@@ -5,6 +5,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
+import type { Server } from 'http';
+import type { AddressInfo } from 'net';
 import { PlatformUsersService, User } from '../console/services/users.service';
 import { createConsoleAuth, migrateConsoleAuth, type ConsoleAuthCfg } from '../console/auth/instance';
 import type { SessionUser } from '../console/auth/session';
@@ -44,6 +46,7 @@ function testGuard(store: PlatformUsersService) {
 let users: PlatformUsersService;
 let owner: User, admin: User, developer: User, readOnly: User, member: User;
 let orchestrator: any;
+let registry: any;
 let dir: string;
 
 async function buildApp() {
@@ -64,7 +67,7 @@ async function buildApp() {
     destroy: vi.fn().mockResolvedValue(undefined),
   };
   const known = ['alpha', 'beta', 'gamma'];
-  const registry = {
+  registry = {
     get: vi.fn(async (id: string) => (known.includes(id) ? { name: id } : null)),
     list: vi.fn().mockResolvedValue([{ name: 'alpha' }, { name: 'beta' }, { name: 'gamma' }]),
     // Unroutable target so a granted proxy request fails fast (ECONNREFUSED → 502)
@@ -159,6 +162,30 @@ describe('RBAC: developer and read-only', () => {
     expect((await request(app).get('/api/projects/alpha/admin/edge-secrets').set(auth(tokenFor(readOnly)))).status).toBe(403);
     expect((await request(app).get('/api/projects/alpha/admin/settings/email.smtp').set(auth(tokenFor(readOnly)))).status).toBe(403);
     expect((await request(app).post('/api/projects/alpha/admin/tables').set(auth(tokenFor(readOnly))).send({})).status).toBe(403);
+  });
+});
+
+describe('RBAC: the SQL editor', () => {
+  let api: Server;
+  const sql = (user: User) => request(app).post('/api/projects/alpha/admin/sql').set(auth(tokenFor(user)));
+
+  beforeEach(async () => {
+    const upstream = express();
+    upstream.use(express.json());
+    upstream.use((req, res) => res.json({ url: req.url, body: req.body }));
+    api = await new Promise<Server>(resolve => { const server = upstream.listen(0, '127.0.0.1', () => resolve(server)); });
+    registry.apiTarget.mockResolvedValue(`http://127.0.0.1:${(api.address() as AddressInfo).port}`);
+  });
+  afterEach(() => { api.close(); });
+
+  it('reaches the restricted route for a developer, the full one for an admin', async () => {
+    const body = { sql: 'SELECT 1' };
+    expect((await sql(developer).send(body)).body).toEqual({ url: '/api/admin/sql/restricted', body });
+    expect((await sql(admin).send(body)).body).toEqual({ url: '/api/admin/sql', body });
+  });
+
+  it('refuses the body a plain HTML form sends', async () => {
+    expect((await sql(admin).type('form').send({ sql: 'SELECT 1' })).status).toBe(415);
   });
 });
 

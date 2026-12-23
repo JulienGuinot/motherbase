@@ -617,6 +617,7 @@ export class StorageService extends BaseContext {
       body: object.body,
       contentLength: object.contentLength,
       mime: file.mime ?? object.contentType ?? 'application/octet-stream',
+      version: `${file.id}:${file.updatedAt.getTime()}:${object.contentLength}`,
     };
   }
 
@@ -955,6 +956,7 @@ export class StorageService extends BaseContext {
       body: object.body,
       contentLength: object.contentLength,
       mime: file.mime ?? object.contentType ?? 'application/octet-stream',
+      version: `${file.id}:${file.updatedAt.getTime()}:${object.contentLength}`,
     };
   }
 

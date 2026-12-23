@@ -154,7 +154,7 @@ export const securityRateLimit: GroupDef = {
   }),
   envFallback: () => ({
     windowMin: Number(process.env.RATE_LIMIT_WINDOW_MIN) || 15,
-    global: Number(process.env.RATE_LIMIT_GLOBAL_MAX) || 1000,
+    global: Number(process.env.RATE_LIMIT_GLOBAL_MAX) || 5000,
     auth: Number(process.env.RATE_LIMIT_AUTH_MAX) || 20,
     restRead: Number(process.env.RATE_LIMIT_REST_READ_MAX) || 300,
     restWrite: Number(process.env.RATE_LIMIT_REST_WRITE_MAX) || 120,
