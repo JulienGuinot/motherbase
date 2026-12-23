@@ -9,6 +9,22 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
+## [1.4.0] - 2026-12-18
+
+- Studio: Project Settings has a page per section, grouped (Project, Access,
+  Security, Messaging, Data, Server), with a search over every setting,
+  including those that live in a product. General holds the project's own
+  settings: services, resource quota, deployment and the danger zone.
+- Studio: every setting is edited in one place. SMTP and Twilio are under
+  Project Settings › Email and SMS; data, log and realtime retention share one
+  page; backup schedule, export and clone are in Database › Backups; token and
+  session policy is in Authentication › Sessions; console appearance and
+  profile are in Your account. Old `/settings#key` links redirect.
+- Studio: CORS shows the console override with the deployment's
+  `CORS_ORIGINS` read-only beside it.
+- Studio: settings forms share one save bar (Ctrl/Cmd+S), and leaving a page
+  with unsaved changes asks first.
+
 ## [1.3.0] - 2026-12-17
 
 - Setup asks whether a VPS runs one project or many (`--single-project`). For

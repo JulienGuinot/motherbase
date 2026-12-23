@@ -134,7 +134,7 @@ function SubscribeModal({ publication, connection, onClose }: {
       <ModalHeader eyebrow={publication.name} title="Connect a subscriber" description="Postgres streams the changes over a replication connection the subscriber opens. This database does not push them anywhere itself." />
       <ModalBody className="space-y-4 text-[12px]">
         <ol className="list-decimal space-y-1.5 pl-5" style={{ color: 'var(--text-dim)' }}>
-          <li>The subscriber needs a network path to Postgres. {port ? <>It is published on port <span className="mono">{port}</span> of this server.</> : <>Postgres is not published outside the project network yet: open a port under <Link href={projectPath('/settings#database-access')} className="underline" style={{ color: 'var(--accent)' }}>Settings › Database access</Link>.</>}</li>
+          <li>The subscriber needs a network path to Postgres. {port ? <>It is published on port <span className="mono">{port}</span> of this server.</> : <>Postgres is not published outside the project network yet: open a port under <Link href={projectPath('/settings/network-access')} className="underline" style={{ color: 'var(--accent)' }}>Project Settings › Network access</Link>.</>}</li>
           <li>It signs in as a role allowed to replicate. The password is on the <Link href={projectPath('/connect')} className="underline" style={{ color: 'var(--accent)' }}>Connect</Link> page.</li>
           <li>It names this publication. From then on Postgres keeps a replication slot for it and sends every committed change it covers.</li>
         </ol>

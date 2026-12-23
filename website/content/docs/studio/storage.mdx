@@ -40,7 +40,7 @@ PUT    /admin/storage/buckets/:bucket/cors
 DELETE /admin/storage/buckets/:bucket/cors
 ```
 
-A `BucketCors` row holds `allowedOrigins`, `allowedMethods`, `allowedHeaders` and `maxAgeSec` (default 3600). It is enforced by `middlewares/bucketCors.middleware.ts` on the public storage routes — independent of the project-wide `server.cors` group, which is edited in one place only: Project Settings → Security.
+A `BucketCors` row holds `allowedOrigins`, `allowedMethods`, `allowedHeaders` and `maxAgeSec` (default 3600). It is enforced by `middlewares/bucketCors.middleware.ts` on the public storage routes — independent of the project-wide `server.cors` group, which is edited in one place only: Project Settings → CORS.
 
 ## Scoped tokens
 

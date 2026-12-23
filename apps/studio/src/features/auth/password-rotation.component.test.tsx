@@ -10,13 +10,30 @@ vi.mock('next/navigation', () => ({
 import { PasswordChangeRequired } from '@/features/auth/pages/PasswordChangeRequired';
 import { AccountTab } from '@/features/platform/components/AccountTab';
 import { auth } from '@/shared/lib/auth';
+import { PreferencesCtx, type PreferencesContextValue } from '@/shared/lib/theme';
+
+// AccountTab holds the console appearance preferences. ThemeProvider reads
+// matchMedia, which a static render has no window for, so give it fixed values.
+const preferences = {
+  theme: 'dark',
+  resolvedTheme: 'dark',
+  density: 'comfortable',
+  animations: 'on',
+  setTheme: vi.fn(),
+  setDensity: vi.fn(),
+  setAnimations: vi.fn(),
+  resetPreferences: vi.fn(),
+  toggle: vi.fn(),
+} as unknown as PreferencesContextValue;
 
 function renderWithAppProviders(node: React.ReactNode): string {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return renderToStaticMarkup(
-    <QueryClientProvider client={queryClient}>{node}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <PreferencesCtx.Provider value={preferences}>{node}</PreferencesCtx.Provider>
+    </QueryClientProvider>
   );
 }
 

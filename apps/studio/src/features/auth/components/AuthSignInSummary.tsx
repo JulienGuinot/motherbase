@@ -7,17 +7,19 @@ import { useAuthStatus } from '@/features/auth/hooks/useAuthSettings';
 import { StatusDot } from '@/shared/ui/Badge';
 import { SummaryLine } from '@/features/auth/components/SummaryLine';
 import { StatusRow } from '@/features/auth/components/StatusRow';
+import { settingsPath } from '@/features/settings/lib/settings-index';
 
 const PLUGIN_LABEL: Record<string, string> = { passkey: 'Passkeys', twoFactor: 'Multi-factor', apiKey: 'API keys', sso: 'SSO' };
 
-// Where a half-configured item is actually fixed. Client IDs and secrets live in
-// Providers, but the delivery transports (SMTP, Twilio) are settings groups.
+// Where a half-configured item is actually fixed, as a project-relative path.
+// Client IDs and secrets live in Providers, but the delivery transports (SMTP,
+// Twilio) are Project Settings, since other products send through them too.
 export function fixTarget(item: { id: string; missing?: string[] }): { href: string; label: string } {
   const missing = item.missing ?? [];
-  if (missing.some(m => m.startsWith('email.smtp.'))) return { href: '/settings#email.smtp', label: 'Set up SMTP' };
+  if (missing.some(m => m.startsWith('email.smtp.'))) return { href: settingsPath('email.smtp'), label: 'Set up SMTP' };
   if (missing.some(m => m === 'accountSid' || m === 'authToken' || m === 'from|messagingServiceSid'))
-    return { href: '/settings#phone.sms', label: 'Set up SMS' };
-  return { href: '/providers', label: 'Fix in Providers' };
+    return { href: settingsPath('phone.sms'), label: 'Set up SMS' };
+  return { href: '/auth/providers', label: 'Fix in Providers' };
 }
 
 // Compact, collapsible summary of the live sign-in surface. Sits above the users
@@ -81,7 +83,7 @@ export function AuthSignInSummary() {
             <span style={{ fontWeight: 600 }}>{needsConfig.length} enabled {needsConfig.length === 1 ? 'provider needs' : 'providers need'} configuration</span>
             <span style={{ color: 'var(--text-mute)' }}>: {needsConfig.map(i => i.id).join(', ')}</span>
             {fixTargets.map(t => (
-              <Link key={t.href} href={`${base}${t.href}`} className="inline-flex items-center gap-1" style={{ color: 'var(--accent)' }}>
+              <Link key={t.href} href={`/p/${id}${t.href}`} className="inline-flex items-center gap-1" style={{ color: 'var(--accent)' }}>
                 {t.label} <ArrowRight size={12} />
               </Link>
             ))}

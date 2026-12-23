@@ -1,3 +1,3 @@
 'use client';
 
-export { default } from '@/features/platform/pages/Settings';
+export { default } from '@/features/settings/pages/SettingsIndex';

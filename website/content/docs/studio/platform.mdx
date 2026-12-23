@@ -75,27 +75,38 @@ password masked behind a reveal. See
 
 ## Project Settings
 
-`/p/:id/settings` holds what spans the whole project. A setting that belongs to one product is on that product's
-page and only there, so no setting is editable in two places:
+`/p/:id/settings` holds what spans the whole project, one page per section under `/p/:id/settings/<section>`. A setting
+that belongs to one product is on that product's page and only there, so no setting is editable in two places. The
+panel groups the sections:
 
-| Panel | Holds |
-|---|---|
-| General | Appearance, operator, project identity, and the danger zone |
-| API keys | Publishable and secret project keys, and `api.keys` (enforcement) |
-| JWT keys | The keys access tokens are signed with |
-| Database access | Network restrictions and SSL enforcement |
-| Log drains | External destinations for the log stream |
-| Backend control | Restart and rebuild, the project shell, DNS checks |
-| Backups / restore | `backup.schedule` and restores |
-| Security | `server.cors`, `security.rateLimit`, `security.rateLimitRules` |
-| Data · Retention | `data.retention` |
-| Push notifications | `push.fcm`, `push.apns` and a test push |
-| Custom domains | The API's own hostname |
+| Group | Section | Holds |
+|---|---|---|
+| Project | General | Project identity, services (realtime, edge functions, Studio), resource quota, deployment (read-only), the danger zone |
+| Project | Custom domains | The API's own hostname |
+| Access | API keys | Publishable and secret project keys, and `api.keys` (enforcement) |
+| Access | JWT keys | The keys access tokens are signed with |
+| Access | Network access | Network restrictions and SSL enforcement for Postgres |
+| Security | CORS | `server.cors`, with the deployment's `CORS_ORIGINS` shown read-only |
+| Security | Rate limits | `security.rateLimit`, `security.rateLimitRules` |
+| Messaging | Email | `email.smtp` and a test email |
+| Messaging | SMS | `phone.sms` and a test SMS |
+| Messaging | Push notifications | `push.fcm`, `push.apns` and a test push |
+| Data | Retention | `data.retention`, `logs.retention`, `realtime.retention` |
+| Data | Log drains | External destinations for the log stream |
+| Server | Diagnostics | Restart and rebuild, the project shell, DNS checks, console and container logs |
 
-Elsewhere: auth groups and their delivery transports (`email.*`, `phone.sms`) under Authentication; `database.sqlEditor`
-under Database → Settings; `storage.*` under Storage → Shared settings; `realtime.*` under Realtime; `logs.retention` on
-the Logs page; `api.rest` in the API explorer; `ai.assistant` in the assistant dock; `git.github` in the GitHub card, one component shown on both Migrations and Integrations.
-A panel can be opened directly with its key as the hash, e.g. `/p/:id/settings#security`.
+Below the sections, **In products** links to the settings pages that stay with their product: Database → Backups
+(`backup.schedule`, restore, export and clone), Authentication → Settings (`auth.signup`, `auth.apiKey`,
+`email.templates`), Database → Settings (`database.sqlEditor`), Storage → Settings (`storage.*`) and Realtime → Settings
+(`realtime.limits`). Elsewhere: `auth.tokens` and `auth.sessions` under Authentication → Sessions → Policy; `api.rest` in
+the API explorer; `ai.assistant` in the assistant dock; `git.github` in the GitHub card. Console appearance and the
+operator's profile are personal, under Organization settings → Your account.
+
+The search at the top of the panel (`/` focuses it) covers every setting, including those on a product's page. A page
+that holds several groups gives each its key as an anchor, e.g. `/p/:id/settings/retention#logs.retention`. Links from
+before the split, `/p/:id/settings#<key>` and `/p/:id/auth/settings#<key>`, are redirected to the page that holds that
+key now. Edits to settings forms collect in one save bar at the bottom of the screen (⌘/Ctrl+S saves); leaving the page
+with unsaved changes asks first.
 
 **Project Settings → API keys** manages the publishable and secret keys, and the
 enforcement toggle. A secret key is displayed exactly once, at creation; the panel

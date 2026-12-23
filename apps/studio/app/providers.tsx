@@ -11,6 +11,7 @@ import { SchemaProvider } from '@/shared/lib/schema-provider';
 import { ToastProvider } from '@/shared/lib/toast-provider';
 import { OrgProvider } from '@/shared/lib/org-provider';
 import { ConfirmHost } from '@/shared/ui/ConfirmDialog';
+import { SaveScope } from '@/shared/ui/SaveBar';
 import { ClientGate } from './client-gate';
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -29,7 +30,10 @@ export function Providers({ children }: { children: ReactNode }) {
                     the cache is dropped when the project changes. */}
                 <ProjectCacheScope>
                   <OrgProvider>
-                    <ErrorBoundary>{children}</ErrorBoundary>
+                    {/* Every settings editor reports to this one save bar. */}
+                    <SaveScope>
+                      <ErrorBoundary>{children}</ErrorBoundary>
+                    </SaveScope>
                     {/* Single host for every confirmDialog() call in the app. */}
                     <ConfirmHost />
                   </OrgProvider>

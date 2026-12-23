@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Clock, LogOut as LogOutIcon, Monitor } from 'lucide-react';
 import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
@@ -13,9 +14,42 @@ import { invalidateFor } from '@/shared/lib/invalidate';
 import { QueryState } from '@/shared/ui/QueryState';
 import { confirmDialog } from '@/shared/ui/ConfirmDialog';
 import { Pager } from '@/shared/ui/Pager';
+import { Tabs } from '@/shared/ui/Tabs';
+import SettingsForm from '@/shared/ui/SettingsForm';
 
-/** Every active session across every user. Session limits and expiry are configured in Settings; this is just the list. */
+const TABS = [
+  { id: 'list', label: 'Active sessions' },
+  { id: 'policy', label: 'Policy' },
+] as const;
+
+type TabId = (typeof TABS)[number]['id'];
+
+/**
+ * Every active session across every user, and the policy that governs them:
+ * how long tokens and sessions last, and when they are refreshed or revoked.
+ * `?tab=policy` opens the policy, which is where the settings links land.
+ */
 export default function Sessions() {
+  const requested = useSearchParams().get('tab');
+  const [tab, setTab] = useState<TabId>(() => TABS.find(t => t.id === requested)?.id ?? 'list');
+
+  return (
+    <PageShell>
+      <PageHeader title="Sessions" subtitle="Every signed-in session across every user, and how long they last." />
+      <Tabs items={TABS} value={tab} onChange={setTab} />
+      {tab === 'policy' ? (
+        <>
+          <SettingsForm group="auth.tokens" description="How long access tokens and sessions last. Existing sessions keep their expiry." />
+          <SettingsForm group="auth.sessions" description="Refresh, re-authentication and revocation. Session length is under Token expiry, above." />
+        </>
+      ) : (
+        <SessionList />
+      )}
+    </PageShell>
+  );
+}
+
+function SessionList() {
   const toast = useToast();
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
@@ -40,12 +74,7 @@ export default function Sessions() {
   });
 
   return (
-    <PageShell>
-      <PageHeader
-        title="Sessions"
-        subtitle="Every signed-in session across every user, newest first. Token and session lifetime limits are configured in Auth settings."
-      />
-
+    <>
       {/* A failed request must not read as "No active sessions": an empty list
           and an unanswered request are told apart here. */}
       <QueryState
@@ -120,6 +149,6 @@ export default function Sessions() {
           </div>
         )}
       </QueryState>
-    </PageShell>
+    </>
   );
 }

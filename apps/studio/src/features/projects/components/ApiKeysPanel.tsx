@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { KeyRound, Plus, ShieldAlert, Trash2 } from 'lucide-react';
+import { KeyRound, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/shared/ui/Badge';
 import CopyButton from '@/shared/ui/CopyButton';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -170,24 +170,20 @@ export default function ApiKeysPanel() {
         </div>
       </Section>
 
-      <Section
+      {/* The toggle is the whole `api.keys` settings group, so it reuses the
+          generic form rather than a bespoke mutation. */}
+      <SettingsForm
+        group="api.keys"
         title="Enforcement"
-        description="Whether the data plane refuses callers that present no valid key."
-      >
-        <div className="space-y-3">
-          <div className="flex items-start gap-2 text-[12px]" style={{ color: 'var(--text-dim)' }}>
-            <ShieldAlert size={14} style={{ color: 'var(--amber)', flexShrink: 0, marginTop: 2 }} />
-            <span>
-              Off by default so an upgrade never breaks a running app. While it is off, anyone who knows
-              the URL can reach the REST API as <span className="mono">anon</span>, and your policies are
-              the only gate. Turn it on once your clients send the key.
-            </span>
-          </div>
-          {/* The toggle is the whole `api.keys` settings group, so it reuses the
-              generic form rather than a bespoke mutation. */}
-          <SettingsForm group="api.keys" />
-        </div>
-      </Section>
+        description={
+          <>
+            Whether the data plane refuses callers that present no valid key. Off by default so an upgrade
+            never breaks a running app: while it is off, anyone who knows the URL can reach the REST API as{' '}
+            <span className="mono">anon</span>, and your policies are the only gate. Turn it on once your
+            clients send the key.
+          </>
+        }
+      />
     </div>
   );
 }

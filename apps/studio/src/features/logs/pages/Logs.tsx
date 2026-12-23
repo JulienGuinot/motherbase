@@ -2,6 +2,9 @@
 
 import { useMemo, useReducer, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
+import { settingsPath } from '@/features/settings/lib/settings-index';
+import { projectPath } from '@/shared/lib/project';
 import { Bookmark, Database, Plus, Trash2 } from 'lucide-react';
 import { PageShell } from '@/shared/ui/PageHeader';
 import { Popover } from '@/shared/ui/Popover';
@@ -19,7 +22,6 @@ import { DEFAULT_LOG_PAGE_SIZE, LOG_PAGE_SIZES, useLogs } from '@/features/logs/
 import { useLogFilters, useLogStream } from '@/features/logs/hooks/useLogStream';
 import { useSavedViews } from '@/features/logs/lib/logViews';
 import { baseLogColumns, useLogColumns } from '@/features/logs/lib/columns';
-import SettingsForm from '@/shared/ui/SettingsForm';
 import { LoadMore } from '@/shared/ui/LoadMore';
 import { LOG_RANGE_MS, type LogRangeKey } from '@/shared/lib/range';
 import { LOG_SOURCES, type LogFacet } from '@/features/logs/lib/log-stream';
@@ -134,7 +136,6 @@ export default function Logs() {
   const [range, setRange] = useState<LogRangeKey>('1h');
   const [pageSize, setPageSize] = usePersistentState('console.logPageSize', DEFAULT_LOG_PAGE_SIZE);
   const streamScroller = useRef<HTMLDivElement>(null);
-  const [showRetention, toggleRetention] = useReducer(current => !current, false);
 
   // Owned here, not inside useLogStream: the fetch needs them, because the
   // server has to filter before it applies its row limit. Filtering the fetched
@@ -215,7 +216,8 @@ export default function Logs() {
             {page && !page.persisted && (
               <div className="card p-3 text-[12px]" style={{ color: 'var(--amber)' }}>
                 Log storage is off, so only the in-memory buffer is available: history is capped by
-                CONSOLE_LOG_BUFFER_SIZE and lost on restart. Turn it on under <em>Retention</em> below.
+                CONSOLE_LOG_BUFFER_SIZE and lost on restart. Turn it on under{' '}
+                <Link href={projectPath(settingsPath('logs.retention'))} className="underline">Project Settings › Retention</Link>.
               </div>
             )}
 
@@ -256,22 +258,14 @@ export default function Logs() {
               onRefresh={() => qc.invalidateQueries({ queryKey: ['logs'] })}
             >
               <SavedViews stream={stream} />
-              <button onClick={toggleRetention} className="btn btn-ghost" title="History and retention">
+              {/* How long lines are kept is set with the project's other retention rules. */}
+              <Link href={projectPath(settingsPath('logs.retention'))} className="btn btn-ghost" title="History and retention, in Project Settings">
                 <Database size={12} /> Retention
-              </button>
+              </Link>
             </LogToolbar>
 
             <LogRequestFilters value={requestFilters} onChange={setRequestFilters} />
 
-            {showRetention && (
-              <div className="card space-y-3 p-4">
-                <p className="text-[12px]" style={{ color: 'var(--text-dim)' }}>
-                  How far back this screen can look. Lines are stored in
-                  <span className="mono"> platform.request_logs</span> and pruned by the data-retention job.
-                </p>
-                <SettingsForm group="logs.retention" onSaved={() => qc.invalidateQueries({ queryKey: ['logs'] })} />
-              </div>
-            )}
 
             <LogStream
               entries={stream.filtered}

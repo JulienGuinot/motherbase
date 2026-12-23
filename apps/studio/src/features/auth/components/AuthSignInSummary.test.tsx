@@ -20,15 +20,15 @@ vi.mock('@/features/auth/hooks/useAuthSettings', () => ({
 import { AuthSignInSummary, fixTarget } from './AuthSignInSummary';
 
 describe('AuthSignInSummary warning links', () => {
-  it('offers the SMTP settings group and Providers, one link each', () => {
+  it('sends SMTP gaps to Project Settings › Email and the rest to Providers, one link each', () => {
     render(<AuthSignInSummary />);
-    expect(screen.getByRole('link', { name: /Set up SMTP/ })).toHaveAttribute('href', '/p/demo/auth/settings#email.smtp');
+    expect(screen.getByRole('link', { name: /Set up SMTP/ })).toHaveAttribute('href', '/p/demo/settings/email');
     expect(screen.getByRole('link', { name: /Fix in Providers/ })).toHaveAttribute('href', '/p/demo/auth/providers');
   });
 });
 
 describe('fixTarget', () => {
-  it('sends SMS credential gaps to the phone settings group', () => {
-    expect(fixTarget({ id: 'phone', missing: ['accountSid', 'authToken'] }).href).toBe('/settings#phone.sms');
+  it('sends SMS credential gaps to Project Settings › SMS', () => {
+    expect(fixTarget({ id: 'phone', missing: ['accountSid', 'authToken'] }).href).toBe('/settings/sms');
   });
 });

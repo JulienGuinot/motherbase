@@ -93,7 +93,7 @@ A publication is a list: these tables (or every table), these kinds of change (`
 the database over a replication connection, names the publication, and from then on receives every change it covers
 as it commits. **New publication** takes the name, the changes and the tables in one step. Each publication's
 **Connect** button shows the subscriber side: whether Postgres is reachable from outside (and where to publish a
-port if not, under Project Settings → Database access), the role, and a ready
+port if not, under Project Settings → Network access), the role, and a ready
 `CREATE SUBSCRIPTION … PUBLICATION <name>` statement. A banner warns when `wal_level` is not `logical`, in which case publications are defined but stream
 nothing until Postgres restarts with it.
 
@@ -197,8 +197,8 @@ The `pg_cron` listing returns `extensionMissing`, and the screen offers to insta
   (`GET`/`PATCH /admin/realtime/config`, plus `PATCH /admin/realtime/config/respect-rls`).
 - **Policies**: the RLS policies on `realtime.messages` that authorize [private channels](/docs/platform/realtime/#private-channels)
   (`GET`/`POST /admin/realtime/policies`, `DELETE /admin/realtime/policies/:name`), with templates to start from.
-- **Settings**: `realtime.limits` (checked when a client subscribes, **Private channels only** included) and
-  `realtime.retention` (prunes delivered and failed outbox events; pending ones are never removed).
+- **Settings**: `realtime.limits` (checked when a client subscribes, **Private channels only** included). How long
+  outbox events are kept, `realtime.retention`, is under Project Settings → Retention with the other retention rules.
 
 See [Realtime](/docs/platform/realtime/).
 

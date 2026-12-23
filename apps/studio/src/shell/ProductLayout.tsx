@@ -7,7 +7,19 @@ import { PRODUCT_BY_KEY } from '@/shared/lib/nav';
 // Route layout for a product that has a static contextual panel (Database,
 // Authentication, …). Renders the panel beside the routed page. Products
 // without a panel route their page directly under Layout's Outlet.
-export default function ProductLayout({ productKey, children }: { productKey: string; children: ReactNode }) {
+export default function ProductLayout({
+  productKey,
+  panelTop,
+  panelReplaced = false,
+  children,
+}: {
+  productKey: string;
+  /** Rendered at the top of the panel, e.g. the settings search. */
+  panelTop?: ReactNode;
+  /** Hide the panel's entries while `panelTop` shows something in their place. */
+  panelReplaced?: boolean;
+  children: ReactNode;
+}) {
   const product = PRODUCT_BY_KEY[productKey];
 
   return (
@@ -22,7 +34,7 @@ export default function ProductLayout({ productKey, children }: { productKey: st
     // dead band under this column. So cancel it and pad the scroller instead,
     // and the pill floats over the content as it does on every other page.
     <div className="-mb-[calc(4rem+env(safe-area-inset-bottom))] flex flex-1 min-h-0 flex-col md:mb-0 md:flex-row">
-      {product?.panel && <NavPanel base={product.base} config={product.panel} />}
+      {product?.panel && <NavPanel base={product.base} config={product.panel} top={panelTop} replaceEntries={panelReplaced} />}
       <div className="flex min-w-0 flex-1 flex-col min-h-0 overflow-y-auto [scrollbar-gutter:stable] pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         {children}
       </div>
