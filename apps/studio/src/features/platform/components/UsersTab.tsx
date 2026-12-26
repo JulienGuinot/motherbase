@@ -2,9 +2,10 @@ import { getErrorMessage } from '@/shared/lib/errors';
 import type React from 'react';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Users as UsersIcon, UserPlus, Pencil, Trash2, Shield, ShieldCheck, LogOut } from 'lucide-react';
-import { isProjectScopedRole, platform, type PlatformRole, type PlatformUser } from '@/shared/lib/api';
+import { Users as UsersIcon, UserPlus, Mail, Pencil, Trash2, Shield, ShieldCheck, LogOut } from 'lucide-react';
+import { isProjectScopedRole, platform, type ConsoleInvitation, type PlatformRole, type PlatformUser } from '@/shared/lib/api';
 import { useToast } from '@/shared/lib/toast';
+import { InvitationModal } from '@/features/platform/components/InvitationModal';
 import { UserFormModal } from '@/features/platform/components/UserFormModal';
 import { usePlatformMe } from '@/features/platform/hooks/usePlatformAccess';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -42,6 +43,7 @@ export function UsersTab() {
   const meQ = usePlatformMe();
   const [editing, setEditing] = useState<PlatformUser | null>(null);
   const [creating, setCreating] = useState(false);
+  const [handOver, setHandOver] = useState<{ email: string; invitation: ConsoleInvitation } | null>(null);
 
   const usersQ = useQuery({ queryKey: ['platform-users'], queryFn: platform.users.list });
   const projectsQ = useQuery({ queryKey: ['platform-projects'], queryFn: () => platform.list() });
@@ -49,21 +51,32 @@ export function UsersTab() {
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['platform-users'] });
 
+  function reportInvitation(email: string, invitation: ConsoleInvitation) {
+    if (invitation.mailError) setHandOver({ email, invitation });
+    else toast.push({ kind: 'success', title: 'Link sent', message: email });
+  }
+
   const create = useMutation({
-    mutationFn: (body: { email: string; password: string; role: PlatformRole; projects?: string[] }) =>
+    mutationFn: (body: { email: string; role: PlatformRole; projects?: string[] }) =>
       platform.users.create(body),
-    onSuccess: () => {
+    onSuccess: ({ email, invitation }) => {
       invalidate();
       setCreating(false);
-      toast.push({ kind: 'success', title: 'User created' });
+      reportInvitation(email, invitation);
     },
-    onError: e => toast.push({ kind: 'error', title: 'Create failed', message: getErrorMessage(e) }),
+    onError: e => toast.push({ kind: 'error', title: 'Invitation failed', message: getErrorMessage(e) }),
+  });
+
+  const invite = useMutation({
+    mutationFn: (user: PlatformUser) => platform.users.invite(user.id),
+    onSuccess: (invitation, user) => reportInvitation(user.email, invitation),
+    onError: e => toast.push({ kind: 'error', title: 'No link was made', message: getErrorMessage(e) }),
   });
 
   const update = useMutation({
     mutationFn: (args: {
       id: string;
-      patch: { role?: PlatformRole; projects?: string[]; disabled?: boolean; password?: string };
+      patch: { role?: PlatformRole; projects?: string[]; disabled?: boolean };
     }) => platform.users.update(args.id, args.patch),
     onSuccess: () => {
       invalidate();
@@ -97,7 +110,7 @@ export function UsersTab() {
           <UsersIcon size={13} style={{ color: 'var(--text-mute)' }} /> Console users
         </span>
         <button onClick={() => setCreating(true)} className="btn btn-primary">
-          <UserPlus size={12} /> Add user
+          <UserPlus size={12} /> Invite user
         </button>
       </div>
       <p className="px-5 pt-2 text-[12px]" style={{ color: 'var(--text-mute)' }}>
@@ -158,6 +171,16 @@ export function UsersTab() {
                   </td>
                   <td onClick={e => e.stopPropagation()}>
                     <div className="flex justify-end gap-1">
+                      {!u.disabled && u.id !== meQ.data?.id && (
+                        <button
+                          onClick={() => invite.mutate(u)}
+                          className="btn btn-ghost"
+                          title="Send a link to choose a new password"
+                          disabled={invite.isPending}
+                        >
+                          <Mail size={12} />
+                        </button>
+                      )}
                       {u.id !== meQ.data?.id && (
                         <button
                           onClick={async () => {
@@ -207,13 +230,14 @@ export function UsersTab() {
           onSubmit={payload =>
             create.mutate({
               email: payload.email,
-              password: payload.password ?? '',
               role: payload.role,
               projects: isProjectScopedRole(payload.role) ? payload.projects : undefined,
             })
           }
         />
       )}
+
+      {handOver && <InvitationModal {...handOver} onClose={() => setHandOver(null)} />}
 
       {editing && (
         <UserFormModal
@@ -228,7 +252,6 @@ export function UsersTab() {
                 role: payload.role,
                 disabled: payload.disabled,
                 projects: isProjectScopedRole(payload.role) ? payload.projects : undefined,
-                password: payload.password || undefined,
               },
             })
           }

@@ -109,7 +109,8 @@ Source: `console/routes/users.routes.ts`. Managing users requires the `users.man
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/platform/users` | List operators |
-| `POST` | `/api/platform/users` | Create one |
+| `POST` | `/api/platform/users` | Create one. Without a password, invites them |
+| `POST` | `/api/platform/users/:id/invitation` | Send a new link to choose a password |
 | `PATCH` | `/api/platform/users/:id` | Update role, projects, disabled, password |
 | `DELETE` | `/api/platform/users/:id/sessions` | Revoke all sessions |
 | `DELETE` | `/api/platform/users/:id` | Delete |

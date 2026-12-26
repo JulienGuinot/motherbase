@@ -53,6 +53,8 @@ services:
       CONSOLE_PORT: 5500
       # Production uses exactly one trusted Traefik hop.
       TRUST_PROXY: ${TRUST_PROXY:-1}
+      # The address in the links it mails: invitations and password resets.
+      CONSOLE_BASE_URL: https://${CONSOLE_DOMAIN:?required}
       CONSOLE_JWT_SECRET: ${CONSOLE_JWT_SECRET:?required}
       CONSOLE_ADMIN_EMAIL: ${CONSOLE_ADMIN_EMAIL:?required}
       CONSOLE_ADMIN_PASSWORD_HASH_B64: ${CONSOLE_ADMIN_PASSWORD_HASH_B64:?required}

@@ -43,6 +43,9 @@ Version**: they no longer move on their own.
   `MAX_UPLOAD_MB`.
 - The `websocket` and `image-transform` function templates are gone: neither
   could run here. Storage resizes images on its own. A `streaming` one is new.
+- Invite Console users by email: they choose their own password from a link. The
+  sign-in page has a **Forgot your password?**. Without a mail server, the link
+  is shown to the owner to pass on.
 - The Console sends alerts by email as well as by webhook, set in **Org settings >
   Notifications**: a project that stopped answering, a failed backup or job, a
   server disk filling up, a project at its limits, and when each is over.

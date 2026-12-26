@@ -282,9 +282,11 @@ export const platform = {
   // Console users / RBAC (owner-only on the backend; the UI just calls them).
   users: {
     list: () => api.get('/platform/users').then(r => r.data.data as PlatformUser[]),
-    create: (body: { email: string; password: string; role: PlatformRole; projects?: string[] }) =>
-      api.post('/platform/users', body).then(r => r.data.data as PlatformUser),
-    update: (id: string, patch: { role?: PlatformRole; projects?: string[]; disabled?: boolean; password?: string }) =>
+    /** Without a password: the user is sent, or handed, a link to choose one. */
+    create: (body: { email: string; role: PlatformRole; projects?: string[] }) =>
+      api.post('/platform/users', body).then(r => r.data.data as PlatformUser & { invitation: ConsoleInvitation }),
+    invite: (id: string) => api.post(`/platform/users/${id}/invitation`).then(r => r.data.data as ConsoleInvitation),
+    update: (id: string, patch: { role?: PlatformRole; projects?: string[]; disabled?: boolean }) =>
       api.patch(`/platform/users/${id}`, patch).then(r => r.data.data as PlatformUser),
     revokeSessions: (id: string) => api.delete(`/platform/users/${id}/sessions`),
     remove: (id: string) => api.delete(`/platform/users/${id}`),
@@ -478,6 +480,13 @@ export interface PlatformHostMetrics {
   memFree: number;
   memUsed: number;
   memPercent: number;
+}
+
+export interface ConsoleInvitation {
+  link: string;
+  expiresAt: string;
+  /** Null when it was mailed; otherwise why not, and the link has to be handed over. */
+  mailError: string | null;
 }
 
 /** GET /platform/metrics. Host is null for scoped roles. */

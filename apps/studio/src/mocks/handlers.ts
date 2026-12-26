@@ -36,6 +36,11 @@ const missingUser = () => HttpResponse.json({ message: 'User not found' }, { sta
 // Mutable copy so the Backups config PUT round-trips within a mock session.
 let backupsConfig = { ...fx.backupsConfig };
 let platformSettings: Record<string, string> = { mode: 'dev', domainSuffix: 'localhost', adminEmail: 'admin@local' };
+const mockInvitation = () => ({
+  link: 'https://console.example.com/studio/set-password#mock-token',
+  expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+  mailError: consoleMail.configured ? null : 'no mail server is configured',
+});
 let consoleMail = { ...fx.consoleMail };
 let backupDestination = { ...fx.backupDestination };
 // Same, for the Git repository link.
@@ -409,8 +414,11 @@ export const handlers: HttpHandler[] = [
       createdAt: new Date().toISOString(),
     };
     platformUsers = [...platformUsers, user];
-    return ok(user);
+    return ok({ ...user, invitation: mockInvitation() });
   }),
+  http.post('/api/platform/users/:id/invitation', () => ok(mockInvitation())),
+  http.post('/api/platform/password/forgot', () => ok({ sent: true })),
+  http.post('/api/platform/password/reset', () => ok({ email: 'admin@example.com' })),
   http.patch('/api/platform/users/:id', async ({ params, request }) => {
     const patch = asRecord(await request.json().catch(() => ({})));
     platformUsers = platformUsers.map(user => {

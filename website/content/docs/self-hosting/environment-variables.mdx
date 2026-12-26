@@ -69,7 +69,7 @@ Generated values live in `deploy/console/.env`; Compose also supports the option
 | `PROJECT_SIZING` | Console | no | `shared` | `dedicated` sizes the first project to the server. |
 | `UPDATE_CHECK_URL` | Console | no | Motherbase's GitHub releases | Where the newest version is read from. `off` checks nothing. |
 | `TRUST_PROXY` | Console | no | Compose defaults to `1` in production | Express trusted proxy setting. |
-| `CONSOLE_BASE_URL` | Console auth | no | `<scheme>://localhost:<port>` | Better Auth public base URL outside standard Compose wiring. |
+| `CONSOLE_BASE_URL` | Console auth | no | `<scheme>://localhost:<port>` | Public address of the Console, in the links it mails. The production Compose sets it from `CONSOLE_DOMAIN`. |
 | `CONSOLE_TRUSTED_ORIGINS` | Console auth | no | empty | Extra comma-separated auth origins. |
 | `CONSOLE_RATE_LIMIT_WINDOW_MIN` | Console login limiter | no | `15` | Credential-attempt window in minutes. |
 | `CONSOLE_RATE_LIMIT_AUTH_MAX` | Console login limiter | no | `20` | Credential attempts per window. |
@@ -80,7 +80,7 @@ Generated values live in `deploy/console/.env`; Compose also supports the option
 | `MINIO_MC_IMAGE` | orchestrator | production: yes | local tag in dev | Passed to project Compose commands. |
 | `DOCKER_CLI_IMAGE` | Console Compose build | production: yes | `docker:27-cli` in dev | Orchestrator build argument. |
 
-The standard production Console Compose does not pass `CONSOLE_BASE_URL`, `CONSOLE_TRUSTED_ORIGINS`, Console rate-limit overrides, audit size, stack-report overrides, or `CONSOLE_BILLING_ENABLED`.
+The standard production Console Compose does not pass `CONSOLE_TRUSTED_ORIGINS`, Console rate-limit overrides, audit size, stack-report overrides, or `CONSOLE_BILLING_ENABLED`.
 
 
 ## Traefik

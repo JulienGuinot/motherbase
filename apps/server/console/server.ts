@@ -38,6 +38,8 @@ import { releaseTag } from './lib/release';
 import { ProjectReleaseService } from './services/project-release.service';
 import { CustomDomainService } from './services/custom-domain.service';
 import { ProjectAdminClient } from './services/project-admin.client';
+import { AccountLinksService } from './services/account-links.service';
+import { accountLinksRouter } from './routes/account-links.routes';
 import { platformLoginHandler } from './routes/login.routes';
 import { applyHttpHardening, createAuthLimiter } from './http-hardening';
 
@@ -85,6 +87,12 @@ function trustedAuthOrigins(cfg: ConsoleConfig): string[] {
     .filter(Boolean);
 }
 
+/** The address operators open, for the links the Console mails out. */
+function publicConsoleUrl(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg): string {
+  const url = process.env.CONSOLE_BASE_URL || (cfg.mode === 'dev' ? authCfg.baseURL : `${cfg.scheme}://console.${cfg.domainSuffix}`);
+  return url.replace(/\/+$/, '');
+}
+
 function orchestrationExec() {
   const secret = process.env.ORCHESTRATION_SECRET ??
     (process.env.NODE_ENV === 'test' ? 'test-orchestration-secret-at-least-32-characters' : '');
@@ -130,6 +138,7 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
   const orchestrator = overrides?.orchestrator ?? new Orchestrator(cfg, fsp as any, exec, undefined, logs);
   const admin = new ProjectAdminClient(registry);
   const mail = new ConsoleMailService(cfg.projectsDir, authCfg.secret);
+  const accountLinks = new AccountLinksService({ users, mail, publicUrl: publicConsoleUrl(cfg, authCfg), logs });
   const serverBackup = new ServerBackupService({
     projectsDir: cfg.projectsDir, consoleSecret: authCfg.secret, registry, orchestrator, logs,
   }).start();
@@ -159,6 +168,7 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
     orgAi: new OrgAiConfigService(orgs, orchestrator, authCfg.secret),
     serverBackup,
     mail,
+    accountLinks,
     audit: AuditStore.open(cfg.projectsDir, { maxEntries: Number(process.env.CONSOLE_AUDIT_MAX_ENTRIES) }),
     projectDefaults: new ProjectDefaultsStore(cfg, fsp as any),
     diagnostics: new DiagnosticsService(cfg),
@@ -171,7 +181,7 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
 
 type ConsoleServices = Awaited<ReturnType<typeof createConsoleServices>>;
 
-function mountAuthRoutes(app: Express, { auth, users, audit, logs }: ConsoleServices): void {
+function mountAuthRoutes(app: Express, { auth, users, accountLinks, audit, logs }: ConsoleServices): void {
   const authLimiter = createAuthLimiter();
   // The Better Auth handler owns /api/auth/* and MUST be mounted before
   // express.json(): it reads the raw request body itself.
@@ -188,6 +198,7 @@ function mountAuthRoutes(app: Express, { auth, users, audit, logs }: ConsoleServ
   );
   app.use(cookieParser());
   app.post('/api/platform/login', authLimiter, platformLoginHandler({ auth, users, audit, logs }));
+  app.use('/api/platform', accountLinksRouter({ accountLinks, users, limiter: authLimiter, audit, logs }));
 }
 
 function previewConfig(cfg: ConsoleConfig) {
@@ -203,7 +214,7 @@ function previewConfig(cfg: ConsoleConfig) {
 }
 
 function mountApiRoutes(app: Express, services: ConsoleServices): void {
-  const { cfg, guard, users, registry, orchestrator, orgs, orgAi, logs, audit } = services;
+  const { cfg, guard, users, accountLinks, registry, orchestrator, orgs, orgAi, logs, audit } = services;
   // Mounted before the session-guarded routers: GitHub has no console account,
   // and this router authenticates by signature instead.
   app.use('/api/preview', previewRouter({ orchestrator, registry, logs, config: previewConfig(cfg) }));
@@ -211,7 +222,7 @@ function mountApiRoutes(app: Express, services: ConsoleServices): void {
   const branches = new BranchService({ registry, orchestrator, admin: new ProjectAdminClient(registry), orgs, logs });
   const domains = new CustomDomainService(cfg, fsp as any, orchestrator);
   app.use('/api/platform', projectHostingRouter({ branches, domains, registry, requireSession: guard, logs, audit }));
-  app.use('/api/platform/users', usersRouter({ users, requireSession: guard, logs, audit }));
+  app.use('/api/platform/users', usersRouter({ users, accountLinks, requireSession: guard, logs, audit }));
   app.use('/api/platform/orgs', orgsRouter({ orgs, orgAi, users, requireSession: guard, logs, audit }));
   app.use('/api/platform', platformRouter({ ...services, branches, requireSession: guard }));
   app.use('/api', proxyRouter({ registry, requireSession: guard, logs, audit }));

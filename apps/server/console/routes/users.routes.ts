@@ -1,7 +1,9 @@
 import { Router, Request, Response, RequestHandler } from 'express';
 import { isUserRole, sessionUser } from '../auth/session';
 import { MIN_PASSWORD } from '../constants';
+import type { AccountLinksService } from '../services/account-links.service';
 import { PlatformUsersService, UserRole, toPublicUser } from '../services/users.service';
+import { sendServiceError } from '../helpers/http-error';
 import { sendInternalError, type ErrorLogSink } from '../helpers/internal-error.helper';
 import { errorMessage } from '../../lib/errors';
 import { requireCapability } from '../auth/capabilities';
@@ -12,6 +14,7 @@ import { fail, ok } from '../helpers/respond';
 
 interface Deps {
   users: PlatformUsersService;
+  accountLinks?: AccountLinksService;
   requireSession: RequestHandler;
   logs?: ErrorLogSink;
   audit?: AuditStore;
@@ -34,12 +37,17 @@ function classifyUserMutation(req: Request): AuditMutation {
       detail: {
         role: isUserRole(req.body?.role) ? req.body.role : 'invalid',
         projectCount: Array.isArray(req.body?.projects) ? req.body.projects.length : 0,
+        invited: !req.body?.password,
       },
     };
   }
   const sessions = req.path.match(/^\/([^/]+)\/sessions$/);
   if (req.method === 'DELETE' && sessions) {
     return { action: 'user.sessions.revoke', target: safeUserTarget(sessions[1]) };
+  }
+  const invitation = req.path.match(/^\/([^/]+)\/invitation$/);
+  if (req.method === 'POST' && invitation) {
+    return { action: 'user.invite', target: safeUserTarget(invitation[1]) };
   }
   const user = req.path.match(/^\/([^/]+)$/);
   if (user && req.method === 'PATCH') {
@@ -71,9 +79,11 @@ export function usersRouter(deps: Deps): Router {
   r.post('/', async (req: Request, res: Response) => {
     const { email, password, role, projects } = req.body ?? {};
     if (typeof email !== 'string' || !email.trim()) return fail(res, 400, 'email is required');
-    if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
+    const invited = password === undefined || password === '';
+    if (!invited && (typeof password !== 'string' || password.length < MIN_PASSWORD)) {
       return fail(res, 400, `password must be at least ${MIN_PASSWORD} characters`);
     }
+    if (invited && !deps.accountLinks) return fail(res, 501, 'invitations are not available');
     if (!isUserRole(role)) return fail(res, 400, 'invalid role');
     if (projects !== undefined && !Array.isArray(projects)) return fail(res, 400, 'projects must be an array');
     try {
@@ -82,12 +92,26 @@ export function usersRouter(deps: Deps): Router {
         password,
         role,
         projects,
-        passwordTemporary: true,
+        passwordTemporary: !invited,
       });
-      return res.status(201).json({ success: true, data: toPublicUser(user) });
+      const invitation = invited ? await deps.accountLinks!.invite(user) : null;
+      return res.status(201).json({ success: true, data: { ...toPublicUser(user), invitation } });
     } catch (error: unknown) {
       if (/already exists/i.test(errorMessage(error))) return fail(res, 409, 'email already exists');
       return sendInternalError(res, deps.logs, 'user creation failed', error);
+    }
+  });
+
+  // A new link: the first one expired, or an operator lost their password on a
+  // Console that sends no email.
+  r.post('/:id/invitation', async (req: Request, res: Response) => {
+    try {
+      if (!deps.accountLinks) return fail(res, 501, 'invitations are not available');
+      const user = await deps.users.findById(req.params.id);
+      if (!user) return fail(res, 404, 'user not found');
+      return ok(res, await deps.accountLinks.invite(user));
+    } catch (error: unknown) {
+      return sendServiceError(res, deps.logs, 'invitation failed', error);
     }
   });
 

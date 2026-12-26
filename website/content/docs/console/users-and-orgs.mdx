@@ -43,6 +43,19 @@ Available operations: `list`, `findByEmail`, `findById`, `create`, `provision`, 
 An unknown or malformed role coerces to `read_only` (`coerceRole`), never to something more privileged. Role and project list are reloaded live from Better Auth on every request — never trusted from the client.
 </Note>
 
+## Invitations and forgotten passwords
+
+An owner invites someone from **Team**, by email, role and projects. That person gets a link to choose their password, which works once and for 7 days. **Forgot your password?** on the sign-in page mails the same kind of link, for one hour.
+
+Both are mailed by the [Console's own mail server](/docs/console/monitoring/#email). Without one, the invitation link is shown to the owner to pass on, and a forgotten password needs an owner to make a new link from **Team**.
+
+- Only a hash of the link's token is stored, and the token travels in the URL fragment, so it is in no access log.
+- Changing a password by any route cancels the links sent before it. Using a link signs the account out everywhere.
+- The answer to a forgotten password does not say whether the account exists.
+- Two-factor authentication still applies after a new password.
+
+`POST /api/platform/users` with a `password` still creates a user with a temporary one, which has to be changed at the first sign-in.
+
 ## Capabilities
 
 `console/auth/capabilities.ts` defines nine capabilities and maps roles onto them:
@@ -99,6 +112,7 @@ Schema creation is idempotent and runs at every boot. `backfill()` moves an exis
 | Mount | Router |
 |---|---|
 | `/api/platform/users` | `console/routes/users.routes.ts` |
+| `/api/platform/password/forgot`, `/api/platform/password/reset` | `console/routes/account-links.routes.ts` |
 | `/api/platform/orgs` | `console/routes/orgs.routes.ts` |
 
 Mutations are recorded in the [audit log](/docs/console/audit-log/); `GET`, `HEAD` and `OPTIONS` are not.

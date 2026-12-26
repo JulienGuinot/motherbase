@@ -17,7 +17,6 @@ export function UserFormModal({
   onClose: () => void;
   onSubmit: (payload: {
     email: string;
-    password?: string;
     role: PlatformRole;
     projects: string[];
     disabled: boolean;
@@ -25,7 +24,6 @@ export function UserFormModal({
 }) {
   const isEdit = Boolean(user);
   const [email, setEmail] = useState(user?.email ?? '');
-  const [password, setPassword] = useState('');
   const [role, setRole] = useState<PlatformRole>(user?.role ?? 'developer');
   const [assigned, setAssigned] = useState<string[]>(user?.projects ?? []);
   const [disabled, setDisabled] = useState(user?.disabled ?? false);
@@ -34,12 +32,11 @@ export function UserFormModal({
     setAssigned(list => (list.includes(name) ? list.filter(p => p !== name) : [...list, name]));
 
   const emailValid = /.+@.+\..+/.test(email);
-  const pwValid = isEdit ? password === '' || password.length >= 8 : password.length >= 8;
-  const canSubmit = emailValid && pwValid && !saving;
+  const canSubmit = emailValid && !saving;
 
   return (
     <Modal onClose={onClose} width="560px">
-      <ModalHeader title={isEdit ? 'Edit console user' : 'Add console user'} />
+      <ModalHeader title={isEdit ? 'Edit console user' : 'Invite a console user'} />
       <ModalBody className="space-y-4">
         <Field label="Email">
           <input
@@ -50,20 +47,9 @@ export function UserFormModal({
             disabled={isEdit}
             autoFocus={!isEdit}
           />
-        </Field>
-
-        <Field label={<>{isEdit ? 'Reset password' : 'Password'}</>}>
-          <input
-            type="password"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            className="input mono"
-            placeholder={isEdit ? 'leave blank to keep current' : 'at least 8 characters'}
-            autoComplete="new-password"
-          />
-          {password.length > 0 && password.length < 8 && (
-            <p className="mt-1 text-[11px]" style={{ color: 'var(--danger)' }}>
-              Must be at least 8 characters
+          {!isEdit && (
+            <p className="mt-1 text-[11px]" style={{ color: 'var(--text-mute)' }}>
+              They get a link to choose their password. It works once, for 7 days.
             </p>
           )}
         </Field>
@@ -75,10 +61,10 @@ export function UserFormModal({
             ariaLabel="Role"
             style={{ width: '100%' }}
             options={[
-              { value: 'owner', label: 'Owner (full control' },
-              { value: 'admin', label: 'Admin) manage all projects' },
-              { value: 'developer', label: 'Developer (assigned projects' },
-              { value: 'read_only', label: 'Read-only) view assigned projects' },
+              { value: 'owner', label: 'Owner: full control' },
+              { value: 'admin', label: 'Admin: every project' },
+              { value: 'developer', label: 'Developer: assigned projects' },
+              { value: 'read_only', label: 'Read-only: views assigned projects' },
               ...(user?.role === 'member'
                 ? [{ value: 'member', label: 'Developer (legacy member)', disabled: true }]
                 : []),
@@ -128,11 +114,11 @@ export function UserFormModal({
           Cancel
         </button>
         <button
-          onClick={() => onSubmit({ email, password, role, projects: assigned, disabled })}
+          onClick={() => onSubmit({ email, role, projects: assigned, disabled })}
           className="btn btn-primary"
           disabled={!canSubmit}
         >
-          {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create user'}
+          {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Invite'}
         </button>
       </ModalFooter>
     </Modal>

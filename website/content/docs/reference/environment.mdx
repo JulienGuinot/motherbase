@@ -323,7 +323,7 @@ Only needed when running the multi-project Platform Console.
 | `CONSOLE_ADMIN_PASSWORD_HASH_B64` | empty | Base64 of the owner's bcrypt hash. Base64 because Compose mangles `$` through `${}` interpolation |
 | `CONSOLE_ADMIN_PASSWORD_HASH` | empty | Raw hash fallback for non-Compose setups |
 | `CONSOLE_ADMIN_PASSWORD_TEMPORARY` | `false` | Force a password change on first login |
-| `CONSOLE_BASE_URL` | `<scheme>://localhost:<port>` | Public base URL trusted for auth |
+| `CONSOLE_BASE_URL` | `<scheme>://localhost:<port>` | Public address of the Console: trusted for auth, and used in the links it mails |
 | `CONSOLE_TRUSTED_ORIGINS` | empty | Extra comma-separated origins to trust (proxies that rewrite `Host`) |
 | `CONSOLE_RATE_LIMIT_WINDOW_MIN` | `15` | Console auth rate-limit window |
 | `CONSOLE_RATE_LIMIT_AUTH_MAX` | `20` | Console auth attempts per window |

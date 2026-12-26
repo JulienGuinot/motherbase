@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'crypto';
 import type { AuthInstance } from '../auth/instance';
 import { hashPassword, verifyPassword as verifyHash } from '../auth/password';
 import { coerceRole, type UserRole } from '../auth/session';
@@ -38,9 +39,13 @@ export function toPublicUser(u: User): PublicUser {
 
 const CREDENTIAL = 'credential';
 
+/** Only a hash is stored: a copy of the database opens no account. */
+const passwordTokenKey = (token: string) => `console-password:${createHash('sha256').update(token).digest('hex')}`;
+
 interface CreateInput {
   email: string;
-  password: string;
+  /** Absent for an invited user, who chooses one from a link. */
+  password?: string;
   role: UserRole;
   projects?: string[];
   passwordTemporary?: boolean;
@@ -211,11 +216,10 @@ export class PlatformUsersService {
   async create(input: CreateInput): Promise<User> {
     const email = String(input.email ?? '').trim();
     if (!email) throw new Error('email is required');
-    if (!input.password) throw new Error('password is required');
     if (await this.findByEmail(email)) throw new Error('email already exists');
     return this.provision({
       email,
-      passwordHash: await hashPassword(input.password),
+      passwordHash: await hashPassword(input.password || randomBytes(32).toString('base64url')),
       role: input.role,
       projects: input.projects ?? [],
       mustChangePassword: input.passwordTemporary ?? false,
@@ -277,6 +281,9 @@ export class PlatformUsersService {
         UPDATE user SET mustChangePassword = ?, updatedAt = ? WHERE id = ?
       `).run(temporary ? 1 : 0, now, id);
       if (user.changes !== 1) throw new Error('Console user not found');
+
+      // A link sent before this change must not undo it.
+      database.prepare('DELETE FROM verification WHERE value = ?').run(id);
     })();
   }
 
@@ -303,6 +310,26 @@ export class PlatformUsersService {
 
   async setPassword(id: string, newPassword: string): Promise<User | undefined> {
     return this.update(id, { password: newPassword, passwordTemporary: false });
+  }
+
+  /** A single-use secret that lets its holder choose this user's password. */
+  async createPasswordToken(id: string, ttlMs: number): Promise<{ token: string; expiresAt: Date }> {
+    const ctx = await this.ctx();
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + ttlMs);
+    await ctx.internalAdapter.createVerificationValue({ identifier: passwordTokenKey(token), value: id, expiresAt });
+    return { token, expiresAt };
+  }
+
+  /** Set the password and sign the account out everywhere. Undefined for a token that is spent, expired or unknown. */
+  async redeemPasswordToken(token: string, password: string): Promise<User | undefined> {
+    const ctx = await this.ctx();
+    const consumed = await ctx.internalAdapter.consumeVerificationValue(passwordTokenKey(token));
+    const user = consumed ? await this.findById(consumed.value) : undefined;
+    if (!user || user.disabled) return undefined;
+    await this.setPassword(user.id, password);
+    await this.revokeSessions(user.id);
+    return this.findById(user.id);
   }
 
   async revokeSessions(id: string): Promise<boolean> {
