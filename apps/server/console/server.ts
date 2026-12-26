@@ -33,6 +33,8 @@ import { AuditStore } from './services/audit.service';
 import { findStudioDir, mountStudio, STUDIO_MOUNT } from '../lib/studio-next';
 import { projectHostingRouter } from './routes/project-hosting.routes';
 import { BranchService } from './services/branch.service';
+import { releaseTag } from './lib/release';
+import { ProjectReleaseService } from './services/project-release.service';
 import { CustomDomainService } from './services/custom-domain.service';
 import { ProjectAdminClient } from './services/project-admin.client';
 import { platformLoginHandler } from './routes/login.routes';
@@ -152,10 +154,9 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
     audit: AuditStore.open(cfg.projectsDir, { maxEntries: Number(process.env.CONSOLE_AUDIT_MAX_ENTRIES) }),
     projectDefaults: new ProjectDefaultsStore(cfg, fsp as any),
     diagnostics: new DiagnosticsService(cfg),
+    releases: new ProjectReleaseService({ projectsDir: cfg.projectsDir, server: cfg.images, registry, orchestrator, admin: new ProjectAdminClient(registry), logs }),
     updates: new UpdateService({
       updateCheckUrl: cfg.updateCheckUrl,
-      stackComposePath: process.env.CONSOLE_STACK_COMPOSE || 'deploy/console/docker-compose.yml',
-      stackServices: (process.env.CONSOLE_STACK_SERVICES || 'console orchestrator').split(/\s+/).filter(Boolean),
     }),
   };
 }
@@ -261,7 +262,11 @@ function schedulePreviewSweep({ cfg, orchestrator, registry, logs }: ConsoleServ
 export async function createConsoleApp(overrides?: ConsoleOverrides) {
   // Mutable copy of the env-derived config, shared by reference across every
   // service. Persisted overrides are merged in; runtime edits mutate it live.
-  const cfg: ConsoleConfig = { ...consoleConfig, ...loadSettingsSync(consoleConfig.projectsDir) };
+  const saved = loadSettingsSync(consoleConfig.projectsDir);
+  // A release tag saved as the default image is the release of the day it was
+  // saved. The server's current one wins; an operator's own image does not move.
+  if (saved.apiImage && releaseTag(saved.apiImage)) delete saved.apiImage;
+  const cfg: ConsoleConfig = { ...consoleConfig, ...saved };
   assertConsoleSecret(cfg);
   const services = await createConsoleServices(cfg, consoleAuthConfig(cfg), overrides);
 

@@ -81,13 +81,6 @@ function registerUpdateRoutes(r: Router, deps: PlatformDeps): void {
     if (!deps.updates) return ok(res, { ...UNCONFIGURED_VERSION, checkedAt: new Date().toISOString() });
     return ok(res, await deps.updates.check());
   }));
-
-  // Selective, guided self-update plan: read-only host commands, no destructive
-  // action (the console has no socket). Owner/admin only, like /dns and /logs.
-  r.get('/update/plan', requireRole('owner', 'admin'), guarded(deps, async (_req, res) => {
-    if (!deps.updates?.plan) return ok(res, { ...UNCONFIGURED_VERSION, services: [], commands: [], notes: [] });
-    return ok(res, await deps.updates.plan());
-  }));
 }
 
 function registerSettingsRoutes(r: Router, deps: PlatformDeps): void {

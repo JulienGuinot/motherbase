@@ -11,6 +11,19 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
 
 ## [Unreleased]
 
+After updating the server, update each project from its **Settings > General >
+Version**: they no longer move on their own.
+
+- Changed: updating the server leaves every project on its release. `setup.sh`
+  used to restart the API of each running project on the new one.
+- Updating a project backs up its database, switches the API, edge runtime and
+  PostgreSQL together, and goes back by itself if the API does not answer.
+  `motherbase projects rollback` undoes one that succeeded.
+- A Motherbase migration that fails no longer keeps every release, the previous
+  one included, from starting.
+- The Console says when a new release is out without being configured. It reads
+  Motherbase's GitHub releases; `UPDATE_CHECK_URL=off` turns that off.
+- Fixed: a project's own `API_IMAGE` was ignored: the server's always won.
 - Fixed: restoring a backup over the project it came from. It stopped at
   `schema "auth" already exists` and changed nothing. A restore now empties the
   database and loads the dump in one transaction, works with dumps already

@@ -88,7 +88,8 @@ Note that generated projects get `CONSOLE_SQL_ENABLED=true`: the SQL editor is o
 | `start` | `start` | |
 | `stop` | `stop` | |
 | `restart` | `restart` | |
-| `update` | `pull` then `up` | Per project — you choose when each one moves |
+| `update` | dump, `up` on the server's images, health check | Per project: you choose when each one moves. Goes back on its own if the API does not answer |
+| `rollback` | the same, to the previous images | See [Updates](/docs/getting-started/updates/#rollback) |
 | `rebuild` | `rebuild` | |
 | `destroy` | `down`, then `rm -rf` the project directory | **Removes the project's data** |
 | `logsFor` | `logs` | Not audited as a mutation |

@@ -3,9 +3,8 @@ import { RefreshCw, ArrowUpCircle, CheckCircle2, AlertTriangle, PackageSearch, T
 import { platform } from '@/shared/lib/api';
 import { CodeBlock } from '@/shared/ui/CodeBlock';
 
-// Console self-update: CHECK view. Shows the running version and whether a newer
-// one is published on the release channel (UPDATE_CHECK_URL). Read-only for now;
-// applying an update is a separate, gated action.
+// The version this server runs, and whether a newer one is published. Read-only:
+// the Console cannot replace itself, so updating is one command on the host.
 export function UpdatePanel() {
   const q = useQuery({
     queryKey: ['platform-version'],
@@ -14,13 +13,6 @@ export function UpdatePanel() {
   });
 
   const v = q.data;
-
-  const planQ = useQuery({
-    queryKey: ['platform-update-plan'],
-    queryFn: platform.updatePlan,
-    enabled: !!v?.updateAvailable,
-    staleTime: 60_000,
-  });
 
   const tone =
     !v ? 'muted'
@@ -68,7 +60,7 @@ export function UpdatePanel() {
                 {tone === 'update' ? `Update available, v${v!.latest}`
                   : tone === 'ok' ? 'Up to date'
                   : tone === 'warn' ? 'Could not check for updates'
-                  : 'Update checks not configured'}
+                  : 'Update checks are off'}
               </div>
               <div className="mt-0.5 text-[12px]" style={{ color: 'var(--text-mute)' }}>
                 Running <span className="mono">v{v?.current ?? '—'}</span>
@@ -82,10 +74,8 @@ export function UpdatePanel() {
 
       {v && !v.configured && (
         <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-mute)' }}>
-          Set <span className="mono">UPDATE_CHECK_URL</span> on the console to a URL that returns the newest published
-          version: a manifest <span className="mono">{'{ "version": "1.2.3" }'}</span>, a tag list
-          <span className="mono"> {'{ "tags": [...] }'}</span>, or your registry's tags endpoint. The console then
-          surfaces new releases here.
+          <span className="mono">UPDATE_CHECK_URL=off</span> is set on this Console. Remove it to be told about new
+          Motherbase releases here.
         </p>
       )}
 
@@ -95,23 +85,10 @@ export function UpdatePanel() {
             <Terminal size={13} /> Update on the host
           </div>
           <p className="leading-relaxed">
-            Run these on the host where the console stack lives. They pull and recreate only the
-            motherbase services, then apply migrations against the new image.
+            Run this in the Motherbase directory, on the server. It updates the Console only: each project stays on
+            its release until you update it from its own settings.
           </p>
-          {planQ.data?.commands?.length ? (
-            <CodeBlock
-              value={planQ.data.commands.join('\n')}
-              label="Shell"
-              language="bash"
-              size="sm"
-              maxHeight={240}
-            />
-          ) : (
-            <div className="shimmer h-16 w-full" />
-          )}
-          {planQ.data?.notes?.map((n, i) => (
-            <p key={i} className="text-[11px] leading-relaxed" style={{ color: 'var(--text-mute)' }}>{n}</p>
-          ))}
+          <CodeBlock value="./deploy/update.sh" label="Shell" language="bash" size="sm" />
         </div>
       )}
     </div>

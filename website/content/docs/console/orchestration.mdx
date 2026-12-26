@@ -20,7 +20,7 @@ Console  ──HTTP + bearer──▶  orchestration daemon  ──docker CLI─
 | Entrypoint | `orchestration/server.ts` | Boots the daemon |
 | Contracts | `orchestration/contracts.ts` | Shared types, slug and action validation |
 
-Environment: `ORCHESTRATION_URL` (default `http://orchestrator:5501`), `ORCHESTRATION_SECRET`, `ORCHESTRATION_PORT`, `COMPOSE_FILE`, `PROJECTS_DIR`, `TRAEFIK_NETWORK`, `API_IMAGE`.
+Environment: `ORCHESTRATION_URL` (default `http://orchestrator:5501`), `ORCHESTRATION_SECRET`, `ORCHESTRATION_PORT`, `COMPOSE_FILE`, `PROJECTS_DIR`, `TRAEFIK_NETWORK`.
 
 ## Authentication
 
@@ -64,11 +64,11 @@ The Traefik network name is validated once at construction against `^[a-zA-Z0-9]
 
 Actions are serialized per project inside the daemon, the same guarantee the Console's `Orchestrator` provides on its side. For the actions that start a stack (`up`, `restart`, `rebuild`) the runtime ensures the Traefik network exists **before** the action and the project network after it.
 
-`pull` passes `pullApi` only when `API_IMAGE` is digest-pinned (`@sha256:`), so a locally built `motherbase-api:<version>` tag is never pulled from a registry that does not have it.
+`pull` includes the API only when the project's own `API_IMAGE` is not a `motherbase-api:<tag>`: those are built or tagged by `setup.sh` and no registry has them.
 
 ## Process isolation
 
-`orchestration/server.ts` resolves the Docker binary explicitly (`/usr/local/bin/docker`, then `/usr/bin/docker`) and refuses to start if neither exists. Child processes are spawned with `extendEnv: false` and an allowlisted environment — `PATH`, `HOME`, `API_IMAGE`, `POSTGRES_IMAGE`, `MINIO_IMAGE`, `MINIO_MC_IMAGE` — so nothing else in the daemon's environment leaks into a compose invocation.
+`orchestration/server.ts` resolves the Docker binary explicitly (`/usr/local/bin/docker`, then `/usr/bin/docker`) and refuses to start if neither exists. Child processes are spawned with `extendEnv: false` and an allowlisted environment — `PATH`, `HOME`, `MINIO_IMAGE`, `MINIO_MC_IMAGE` — so nothing else in the daemon's environment leaks into a compose invocation. The API, edge runtime and PostgreSQL images are not among them: Compose would let them win over the project's `.env.prod`, which is where each project's release is pinned.
 
 ## Audit
 

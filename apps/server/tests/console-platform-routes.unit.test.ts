@@ -131,33 +131,6 @@ describe('platform routes', () => {
     expect(res.status).toBe(404);
     expect(orchestrator.destroy).not.toHaveBeenCalled();
   });
-
-  it('GET /update/plan returns the guided update plan', async () => {
-    const updates = {
-      check: vi.fn(),
-      currentVersion: vi.fn().mockReturnValue('1.0.0'),
-      plan: vi.fn().mockResolvedValue({
-        current: '1.0.0', latest: '1.2.0', updateAvailable: true, configured: true,
-        services: [{ name: 'console', from: '1.0.0', to: '1.2.0' }],
-        commands: ['docker compose -f deploy/console/docker-compose.yml pull console orchestrator'],
-        notes: ['note'],
-      }),
-    };
-    const app = appWith('prod', { create: vi.fn() }, { updates });
-    const res = await request(app).get('/api/platform/update/plan');
-    expect(res.status).toBe(200);
-    expect(res.body.data.updateAvailable).toBe(true);
-    expect(res.body.data.commands[0]).toContain('docker compose');
-    expect(updates.plan).toHaveBeenCalled();
-  });
-
-  it('GET /update/plan degrades gracefully when updates is absent', async () => {
-    const app = appWith('prod', { create: vi.fn() });
-    const res = await request(app).get('/api/platform/update/plan');
-    expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ updateAvailable: false, configured: false });
-    expect(res.body.data.commands).toEqual([]);
-  });
 });
 
 describe('project resource limits', () => {

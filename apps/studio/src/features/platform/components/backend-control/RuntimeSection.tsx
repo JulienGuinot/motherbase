@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Hammer, Play, RotateCw, Square, type LucideIcon } from 'lucide-react';
+import { Hammer, Play, RotateCw, Square, type LucideIcon } from 'lucide-react';
 import { platform, type ProjectRuntimeOptions } from '@/shared/lib/api';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { useToast } from '@/shared/lib/toast';
@@ -20,7 +20,6 @@ const ACTIONS: RuntimeAction[] = [
   { label: 'start', icon: Play, run: platform.start },
   { label: 'stop', icon: Square, run: platform.stop },
   { label: 'restart', icon: RotateCw, run: platform.restart },
-  { label: 'update', icon: Activity, run: platform.update },
   {
     label: 'rebuild',
     icon: Hammer,
@@ -58,7 +57,7 @@ function useProjectStatus(pid: string) {
   return projectsQ.data?.find(p => p.name === pid)?.status;
 }
 
-/** Status and the start / stop / restart / update / rebuild actions. */
+/** Status and the start / stop / restart / rebuild actions. */
 export function RuntimeControlSection({ pid }: { pid: string }) {
   const toast = useToast();
   const qc = useQueryClient();

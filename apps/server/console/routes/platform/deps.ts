@@ -6,6 +6,7 @@ import type { PlatformUsersService } from '../../services/users.service';
 import type { OrgStore } from '../../services/org-store';
 import type { AuditStore } from '../../services/audit.service';
 import type { ServerBackupService } from '../../services/server-backup.service';
+import type { ProjectReleaseService } from '../../services/project-release.service';
 import type { UpstreamProbe } from '../proxy.routes';
 
 export interface PlatformDeps {
@@ -21,7 +22,8 @@ export interface PlatformDeps {
   orgs?: OrgStore;
   orgAi?: OrgAiConfigService;
   serverBackup?: ServerBackupService;
-  updates?: { check: () => Promise<any>; currentVersion: () => string; plan?: () => Promise<any> };
+  updates?: { check: () => Promise<any>; currentVersion: () => string };
+  releases?: ProjectReleaseService;
   audit?: AuditStore;
   requireSession: RequestHandler;
   /** Overridable so tests can answer the readiness probe without a container. */

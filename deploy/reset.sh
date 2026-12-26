@@ -75,11 +75,12 @@ for stale_vol in $(docker volume ls --format '{{.Name}}' 2>/dev/null | grep -E '
   remove_volume_stack_data "$stale_vol" 2>/dev/null || docker volume rm -f "$stale_vol" 2>/dev/null || true
 done
 
-# 4. Built images. Every provisioned project runs motherbase-api:1.0.0, and the
-#    Console runs motherbase-console:1.0.0.
+# 4. Built images, every release's tag included (see tag_release in setup.sh).
 if [ "$keep_images" != "1" ]; then
   info "Removing built Docker images"
-  docker image rm -f motherbase-api:1.0.0 motherbase-console:1.0.0 2>/dev/null || true
+  docker images --format '{{.Repository}}:{{.Tag}}' \
+    | grep -E '^motherbase-(api|console|edge-runtime|postgres|orchestrator):' \
+    | xargs -r docker image rm -f 2>/dev/null || true
 fi
 
 # 5. The shared Traefik network (only removable once every attached container is gone).

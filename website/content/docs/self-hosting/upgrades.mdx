@@ -14,7 +14,7 @@ From a one-line installation, change to `~/motherbase`. From a backend checkout,
 git status --short
 ```
 
-Take a project database backup and copy any artifact that must survive host or volume loss. See [Backups and restore](/docs/self-hosting/backups-and-restore).
+Copy any artifact that must survive host or volume loss. See [Backups and restore](/docs/self-hosting/backups-and-restore).
 
 <Warning>
 Do not use `./setup.sh --reset`, `./deploy/reset.sh`, or `docker compose down -v` for an upgrade. Every one can delete project volumes.
@@ -51,10 +51,11 @@ On a VPS, the rerun:
 2. Resolves external MinIO, MinIO client, Traefik, Nginx proxy, and Docker CLI references to immutable repository digests and persists them.
 3. Recreates production Traefik with `--force-recreate --remove-orphans`.
 4. Pulls the prebuilt PostgreSQL, API, Console, edge runtime and orchestrator images for the commit, or rebuilds them (with `motherbase-deps`) when they are not published or `--build` is passed.
-5. Finds each currently running project API through Docker Compose labels, force-recreates only that API with `--no-deps`, and requires its health endpoint to return `200` within 120 seconds.
+5. Tags the API, edge runtime and PostgreSQL images of this release `<version>-<commit>` and hands them to the Console, which creates projects on them and updates existing ones to them.
 6. Recreates the Console and waits for it to answer internally.
+7. Deletes the images of releases no project runs or can go back to.
 
-Database, MinIO, backup, assistant, and Console project volumes are not removed by this path. Stopped projects are not selected by the running-API reconciliation loop.
+Before step 4, a project whose `.env.prod` still names the shared `motherbase-api:1.0.0` tag, which every build overwrites, is pinned to the images it runs, tagged `<version>-installed`. No project container is recreated, and no project volume is removed.
 
 ## Update a project
 
@@ -64,7 +65,9 @@ Use the project's runtime controls in the Platform Console, or:
 motherbase projects update <id>
 ```
 
-The current orchestrator implementation runs project `pull`, then `up -d --remove-orphans`. Pull always targets the remote `minio` and `minio-init` services. It also pulls `api` only when the configured API image is not a local `motherbase-api:<tag>` reference. The locally built database image is not pulled.
+`console/services/project-release.service.ts` dumps the database, writes the server's three images to the project's `.env.prod`, runs `up -d --remove-orphans`, and waits for the API. If that fails it writes the previous images back and runs `up` again. `/srv/projects/<name>/release.json` holds the state of the last update and the images to go back to.
+
+A project on an operator's own `API_IMAGE` gets `pull`, then `up`, and nothing else.
 
 Use rebuild when Compose must build from the checkout:
 
@@ -84,9 +87,10 @@ wait-for-db.js -> run-migrations.js -> dist/app.js
 
 The database wait uses the host and port from `DATABASE_URL` and defaults to a 120-second timeout with one-second retries. `apps/server/scripts/run-migrations.js` then runs Prisma `migrate deploy`.
 
-Before deploying, it checks for one known failed migration, `20260720030000_data_retention`. If that migration has neither finished nor been marked rolled back, the script runs Prisma `migrate resolve --rolled-back` for it and then retries normal deployment. No other failed migration is automatically resolved.
+Before deploying, it checks for one known failed migration, `20260720030000_data_retention`. If that migration has neither finished nor been marked rolled back, the script runs Prisma `migrate resolve --rolled-back` for it and then retries normal deployment. 
+A migration that fails is undone by PostgreSQL, which runs it in one transaction. The script then marks it rolled back, so the release the project came from can start again, and exits. A failed migration that was already recorded before this start is left for you to look at.
 
-A migration failure exits the container before the API starts. Diagnose it from the project API logs rather than repeatedly recreating the whole platform.
+A migration failure exits the container before the API starts. During a project update the Console then goes back to the previous release. Diagnose it from the project API logs rather than repeatedly recreating the whole platform.
 
 ## Application migrations
 
@@ -102,19 +106,15 @@ Use direct `npm run prisma:deploy` only for maintenance when you have verified w
 
 ## Release checks
 
-If `UPDATE_CHECK_URL` is present in `deploy/console/.env`, the Console accepts a payload containing `version`, `tags`, or Docker-Hub-style `results[].name`, filters for semantic versions, and displays the highest version. It does not run an upgrade.
-
-After changing that value, recreate the Console with the command documented in [Updates](/docs/getting-started/updates).
+The Console reads the newest version from Motherbase's GitHub releases, or from `UPDATE_CHECK_URL` when `deploy/console/.env` sets it (`off` checks nothing). It does not run an upgrade. The accepted payloads are listed in [Updates](/docs/getting-started/updates#know-when-a-release-is-out).
 
 ## Roll back a project runtime
 
-First inspect the project's logs:
-
 ```bash
-motherbase projects logs <id>
+motherbase projects rollback <id>
 ```
 
-Then either select a known-good `API_IMAGE` in the project's `.env.prod` and run update, or check out source matching the intended image and run rebuild. `apps/server/console/services/orchestrator.service.ts` treats `.env.prod` as authoritative for editable project configuration.
+It returns to the images recorded in `release.json`. For any other image, set `API_IMAGE`, `EDGE_RUNTIME_IMAGE` and `POSTGRES_IMAGE` in the project's `.env.prod` and restart the project: that file is authoritative.
 
 A runtime rollback does not reverse database migrations.
 

@@ -1,4 +1,5 @@
 import path from 'path';
+import { serverImages } from './lib/release';
 // Shared with config/env.ts so the two configs cannot drift. This module does
 // NOT import config/env.ts: that would validate the project env schema and exit
 // on a missing DATABASE_URL, which the Console has no reason to hold.
@@ -28,6 +29,13 @@ function envFlag(name: string): boolean {
 /** For switches that are on unless turned off: only an explicit "no" counts. */
 function envEnabled(name: string): boolean {
   return !/^(0|false|no)$/i.test(process.env[name]?.trim() ?? '');
+}
+
+const GITHUB_RELEASES = 'https://api.github.com/repos/JulienGuinot/motherbase/releases/latest';
+
+function updateChannel(value: string | undefined): string {
+  const channel = value?.trim() || GITHUB_RELEASES;
+  return /^(off|false|none)$/i.test(channel) ? '' : channel;
 }
 
 function resolveAdminPasswordHash(): string {
@@ -74,16 +82,17 @@ export const consoleConfig = {
   // Missing means false so existing installations are never locked unexpectedly.
   adminPasswordTemporary: envFlag('CONSOLE_ADMIN_PASSWORD_TEMPORARY'),
   projectsDir: process.env.PROJECTS_DIR ?? defaultProjectsDir,
-  apiImage: process.env.API_IMAGE ?? 'motherbase-api:1.0.0',
+  apiImage: serverImages(process.env).API_IMAGE,
+  // The release projects are created on and updated to. Written by setup.sh.
+  images: serverImages(process.env),
   composeFile: path.resolve(
     process.env.COMPOSE_FILE ?? path.join(__dirname, '..', 'deploy', defaultComposeFile),
   ),
   traefikNetwork: process.env.TRAEFIK_NETWORK ?? 'traefik_proxy',
   certResolver: process.env.CERT_RESOLVER ?? 'letsencrypt',
-  // Self-update release channel: a URL returning the newest published version
-  // (manifest `{ version }`, `{ tags: [...] }`, or a Docker Hub tags response).
-  // Empty = update checks disabled.
-  updateCheckUrl: process.env.UPDATE_CHECK_URL ?? '',
+  // Where the newest published version is read from: Motherbase's GitHub releases
+  // unless the operator names another channel. `off` checks nothing.
+  updateCheckUrl: updateChannel(process.env.UPDATE_CHECK_URL),
   // Optional console surfaces. Off by default: a self-hosted install has no
   // metered vendor billing, so a Billing tab in the default nav is a promise the
   // product does not make. Operators reselling projects to clients turn it back

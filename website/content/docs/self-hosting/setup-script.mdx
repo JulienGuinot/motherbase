@@ -180,13 +180,13 @@ In VPS mode, the script resolves a random host under `DOMAIN` and compares it wi
 
 Console health is checked from inside its container at `http://127.0.0.1:5500/console`: up to 60 attempts, two seconds apart, accept any status from `200` through `499`. Failure prints the last 80 Console log lines and aborts.
 
-During a VPS rerun, every currently running project API found under `/srv/projects/<name>/.env.prod` is force-recreated without its dependencies. Its `/api/health-check` must return `200` within 120 seconds; otherwise setup prints 80 API log lines and stops. The standalone API health and seed helpers in `setup.sh` target `/api/health-check` and `apps/server/dist/prisma/seed.js`, but the current local and VPS Console startup functions do not call them.
+A VPS rerun recreates no project container: see [Upgrades](/docs/self-hosting/upgrades/#upgrade-the-platform). The standalone API health and seed helpers in `setup.sh` target `/api/health-check` and `apps/server/dist/prisma/seed.js`, but the current local and VPS Console startup functions do not call them.
 
 ## Idempotency
 
 With an existing `.env`, the default path keeps it. Setup recovers local versus VPS mode from `BASE_HOST`, preserves `deploy/console/.env`, repairs missing Console secrets and hashes, updates image references, and recreates Traefik and the Console with `--force-recreate --remove-orphans`.
 
-Normal reruns do not use `down -v`. Production project database, storage, backup, and assistant volumes remain in place. Running project API containers are recreated as described above.
+Normal reruns do not use `down -v`. Production project database, storage, backup, and assistant volumes remain in place. Projects keep running on the release they were on.
 
 ## Reset behavior
 

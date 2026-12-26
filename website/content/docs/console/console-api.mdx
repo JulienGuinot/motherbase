@@ -28,7 +28,6 @@ Source: `apps/server/console/routes/platform.routes.ts`.
 | `GET` | `/api/platform/audit` | `audit.read` | Audit events |
 | `GET` | `/api/platform/logs` | role `owner`/`admin` | Console log buffer |
 | `GET` | `/api/platform/dns` | role `owner`/`admin` | Console + wildcard DNS diagnostics |
-| `GET` | `/api/platform/update/plan` | role `owner`/`admin` | Available update and its plan |
 | `GET` | `/api/platform/metrics` | session | Per-project resource usage |
 | `GET` | `/api/platform/disk` | session | Host filesystem and per-project volume sizes, with disk quotas; a caller below `admin` sees only their projects and no host figures |
 | `GET` | `/api/platform/settings` | role `owner` | Console settings |
@@ -48,7 +47,9 @@ Source: `apps/server/console/routes/platform.routes.ts`.
 | `POST` | `/api/platform/projects/:id/start` | `runtime.manage` | |
 | `POST` | `/api/platform/projects/:id/stop` | `runtime.manage` | |
 | `POST` | `/api/platform/projects/:id/restart` | `runtime.manage` | |
-| `POST` | `/api/platform/projects/:id/update` | `runtime.manage` | `pull` + `up` |
+| `GET` | `/api/platform/projects/:id/release` | `project.read` | Release it runs, the server's, and the state of the last update |
+| `POST` | `/api/platform/projects/:id/update` | `runtime.manage` | Starts the update and answers at once |
+| `POST` | `/api/platform/projects/:id/rollback` | `runtime.manage` | Same, back to the previous release |
 | `POST` | `/api/platform/projects/:id/rebuild` | `runtime.manage` | |
 | `GET` | `/api/platform/projects/:id/ready` | `project.read` | Whether the stack answers its health probe yet |
 | `GET` | `/api/platform/projects/:id/logs` | `project.read` | Compose logs |

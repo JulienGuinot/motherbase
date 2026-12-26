@@ -162,6 +162,18 @@ test('MCP branch tools call the linked project\'s Console routes', async () => {
   assert.deepStrictEqual(JSON.parse(calls[1].body), { name: 'dev', withData: true });
 });
 
+test('projects update follows the update to its end and fails when it was undone', async () => {
+  const running = { data: { status: 'running', current: { version: '1.5.0' } } };
+  const { fetch, calls } = mockFetch([running, { data: { status: 'failed', error: 'was undone', current: { version: '1.5.0' } } }]);
+  global.fetch = fetch;
+  const ctx = createContext({ url: 'http://console.test', token: 'tok', json: true }, {}, os.tmpdir());
+  await assert.rejects(registry.projects.subcommands.update.run(ctx, ['shop']), /shop: was undone/);
+  assert.deepStrictEqual(calls.map(c => `${c.method} ${c.url}`), [
+    'POST http://console.test/api/platform/projects/shop/update',
+    'GET http://console.test/api/platform/projects/shop/release',
+  ]);
+});
+
 test('projects runtime reads without flags and patches only what is named', async () => {
   const { fetch, calls } = mockFetch([{ data: {} }]);
   global.fetch = fetch;

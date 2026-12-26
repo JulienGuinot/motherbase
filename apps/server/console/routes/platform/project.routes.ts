@@ -12,7 +12,7 @@ import type { PlatformDeps } from './deps';
 import { guarded, requireKnownProject } from './handlers';
 import { GIB, hostLimitBounds, validateLimitsPatch } from './limits';
 
-const LIFECYCLE_ACTIONS = ['start', 'stop', 'restart', 'update', 'rebuild'] as const;
+const LIFECYCLE_ACTIONS = ['start', 'stop', 'restart', 'rebuild'] as const;
 
 const projectName = (p: any): string => p?.name ?? p?.id;
 
@@ -135,6 +135,19 @@ export function registerProjectRoutes(r: Router, deps: PlatformDeps): void {
       return ok(res, { name: req.params.id, action });
     }));
   }
+
+  r.get('/projects/:id/release', requireProjectCapability('project.read'), knownProject, guarded(deps, async (req, res) =>
+    ok(res, await deps.releases?.view(req.params.id)),
+  ));
+
+  // Both answer at once: the work goes on, and GET /release follows it.
+  r.post('/projects/:id/update', requireProjectCapability('runtime.manage'), knownProject, guarded(deps, async (req, res) =>
+    ok(res, await deps.releases?.update(req.params.id)),
+  ));
+
+  r.post('/projects/:id/rollback', requireProjectCapability('runtime.manage'), knownProject, guarded(deps, async (req, res) =>
+    ok(res, await deps.releases?.rollback(req.params.id)),
+  ));
 
   r.get('/projects/:id/dns', requireProjectCapability('project.read'), knownProject, guarded(deps, async (_req, res) =>
     ok(res, { checks: await deps.diagnostics?.projectDns(res.locals.project) ?? [] }),

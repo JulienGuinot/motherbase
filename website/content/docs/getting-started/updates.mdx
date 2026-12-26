@@ -9,8 +9,8 @@ checksum handling, is in [Upgrades](/docs/self-hosting/upgrades/).
 
 Motherbase has two update paths:
 
-1. **Platform update**: update the repository, rebuild shared images, and restart Traefik plus the Platform Console.
-2. **Project update**: recreate one project stack from its existing `.env.prod` and the configured images.
+1. **Platform update**: move the server (Traefik, the Console, Studio) to a new release. No project changes release.
+2. **Project update**: move one project to the release the server has, when you decide.
 
 Project Postgres and MinIO data live in Docker volumes. Normal updates preserve those volumes.
 
@@ -24,7 +24,7 @@ cd ~/motherbase
 
 For a source checkout, change to that checkout and check `git status --short` before updating.
 
-Then take the project backup that matches your risk level: use Project Studio database backups, copy offsite backup artifacts, or snapshot the VPS before a major upgrade.
+A project update backs up that project's database by itself. For the server, an [off-site backup destination](/docs/self-hosting/backups-and-restore) or a VPS snapshot is what survives a lost disk.
 
 <Warning>
 Do not use `./setup.sh --reset`, `deploy/reset.sh`, or `docker compose down -v` as an update step. Those commands are for fresh resets and can delete project data.
@@ -52,30 +52,33 @@ git pull
 ./setup.sh --yes           # add --prod on a VPS install
 ```
 
-When an existing install is detected, `setup.sh` keeps the current environment files and redeploys the stack. It pulls the prebuilt images for the commit (or rebuilds them when none are published), recreates every running project's API, then recreates Traefik and the Platform Console containers.
+When an existing install is detected, `setup.sh` keeps the current environment files and redeploys the stack. It pulls the prebuilt images for the commit (or rebuilds them when none are published), then recreates Traefik and the Platform Console containers.
 
-This does not create, delete, or reset project stacks.
+Projects keep running, untouched, on the release named in their `.env.prod`. Images of older releases stay on the server for as long as a project runs one or can go back to it.
 
 ## Update projects
 
-After the platform images are current, update each project that should move to the new runtime.
-
-From the Platform Console, open the project runtime controls and click **Update**.
-
-From the CLI:
+Open the project in Studio, **Settings > General > Version**, and click **Update**. Or:
 
 ```bash
 motherbase login --url https://console.example.com
 motherbase projects update todo
 ```
 
-`projects update` runs `docker compose pull` and then `docker compose up -d` for that project, using the project file under `/srv/projects/<name>/.env.prod`.
+The Console then:
 
-Use **Rebuild** or `motherbase projects rebuild <id>` when the project should rebuild from the local source/Compose build context instead of only pulling configured images.
+1. dumps the project's database, as `motherbase-before-update-<date>.sql` in **Database > Backups**;
+2. starts the API, the edge runtime and PostgreSQL on the server's release;
+3. waits up to five minutes for the API to answer, which includes its own migrations;
+4. if it does not answer, puts the previous release back and reports the failure. The new API's last log lines are in **Platform logs**.
 
-```bash
-motherbase projects rebuild todo
-```
+The project must be running. It is unreachable for the seconds its containers take to restart.
+The command follows the update and exits with an error when it was undone.
+
+Studio is part of the server, so it can be newer than a project. A page that needs something
+the project's older API does not have says so, or answers 404, until the project is updated.
+
+A project running your own `API_IMAGE` belongs to no release: **Update** pulls that image again and restarts the project.
 
 ## Database migrations
 
@@ -105,15 +108,18 @@ Legacy bucket tokens are rejected on purpose. There is no linear-scan compatibil
 so a client still holding one stops working until it is issued a new token.
 </Warning>
 
-## Configure update checks
+## Know when a release is out
 
-The Platform Console can show a read-only release status card when `UPDATE_CHECK_URL` is configured in `deploy/console/.env`.
+**Org settings > Server** shows the version the server runs and the newest one published on
+Motherbase's GitHub releases. The request carries nothing about your server. To read another
+channel, or none, set `UPDATE_CHECK_URL` in `deploy/console/.env`:
 
 ```env
 UPDATE_CHECK_URL=https://releases.example.com/motherbase.json
+# UPDATE_CHECK_URL=off
 ```
 
-The URL may return any of these JSON shapes:
+The URL may return a GitHub release (`tag_name`) or any of these shapes:
 
 ```json
 { "version": "1.2.3" }
@@ -127,7 +133,7 @@ The URL may return any of these JSON shapes:
 { "results": [{ "name": "1.2.3" }] }
 ```
 
-Only semver tags are considered. Tags such as `latest` are ignored, and the highest semver is shown as the newest version.
+Only semver tags are considered, and the highest one is shown as the newest version.
 
 Restart the Console after changing the env file:
 
@@ -135,24 +141,17 @@ Restart the Console after changing the env file:
 docker compose -f deploy/console/docker-compose.yml --env-file deploy/console/.env up -d --force-recreate
 ```
 
-<Note>
-The Console update card checks versions only. Applying a platform update is still `./deploy/update.sh` on the host.
-</Note>
-
 ## Rollback
 
-If a project update fails, inspect the project logs first:
+A project update that fails goes back on its own. To go back from one that succeeded, use
+**Go back to vX.Y.Z** in **Settings > General > Version**, or:
 
 ```bash
-motherbase projects logs todo
+motherbase projects rollback todo
 ```
 
-Then either rebuild the project from the local source or pin `API_IMAGE` to a known-good image and run the project update again.
-
-```bash
-motherbase projects rebuild todo
-motherbase projects update todo
-```
+It goes to the release the project ran before its last update, and dumps the database first,
+like an update. Its data stays as it is now.
 
 For platform rollback, check out the previous repository revision and redeploy without
 pulling it forward again:
@@ -163,7 +162,8 @@ git checkout <previous-sha>
 ```
 
 <Warning>
-A rollback changes code, not data. Platform migrations already applied by the newer API stay
-applied, and the older API starts against that schema. Take the backup *before* the upgrade
-(see [Before updating](#before-updating)): restoring it is the only way back to the old schema.
+Going back changes code, not data. Migrations of Motherbase's own schema that the newer API
+applied stay applied, and the older API starts against that schema. They are written to only
+add to it. If the older release still misbehaves, restore the dump taken before the update
+from **Database > Backups**: what was written since then is lost.
 </Warning>

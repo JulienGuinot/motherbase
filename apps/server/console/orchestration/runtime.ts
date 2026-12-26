@@ -3,6 +3,7 @@ import { promises as fs } from 'fs';
 import { composeArgs } from '../lib/compose';
 import { resolveContainerName } from '../lib/docker';
 import type { ExecFn } from '../lib/ports';
+import { releaseTag } from '../lib/release';
 import {
   assertProjectSlug,
   PROJECT_SLUG_RE,
@@ -21,7 +22,6 @@ export interface OrchestrationRuntimeConfig {
   composeFile: string;
   projectsDir: string;
   traefikNetwork: string;
-  apiImage?: string;
 }
 
 export interface OrchestrationRuntimeApi {
@@ -49,7 +49,7 @@ export class DockerOrchestrationRuntime implements OrchestrationRuntimeApi {
     return this.serialize(slug, async () => {
       await this.assertProjectOwned(slug);
       if (STARTS_STACK.has(action)) await this.ensureTraefikNetwork();
-      const pullApi = action === 'pull' && Boolean(this.config.apiImage?.includes('@sha256:'));
+      const pullApi = action === 'pull' && (await this.runsRegistryApi(slug));
       const result = await this.exec(
         'docker',
         composeArgs(this.context(slug), action, { pullApi }),
@@ -151,6 +151,13 @@ export class DockerOrchestrationRuntime implements OrchestrationRuntimeApi {
     const manifestPath = path.join(this.config.projectsDir, project, 'manifest.json');
     const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8')) as { name?: unknown };
     if (manifest.name !== project) throw new Error('project manifest ownership mismatch');
+  }
+
+  /** Whether the project's API image comes from a registry rather than from setup.sh. */
+  private async runsRegistryApi(project: string): Promise<boolean> {
+    const env = await fs.readFile(this.context(project).envFile, 'utf8');
+    const image = /^API_IMAGE=(.+)$/m.exec(env)?.[1].trim();
+    return image !== undefined && releaseTag(image) === null;
   }
 
   private context(project: string) {

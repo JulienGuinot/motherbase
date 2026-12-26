@@ -22,7 +22,7 @@ These are read directly by `setup.sh`.
 | `ADMIN_EMAIL` | `setup.sh` | no | `admin@example.com` | Initial Console owner email. |
 | `ADMIN_PASSWORD` | `setup.sh` | repair: conditional | generated | Initial owner password or credential used to repair a missing Console hash. |
 | `MOTHERBASE_IMAGE_TAG` | `setup.sh` | no | `1.0.0` | Derives the default first-party image tags inside setup. |
-| `API_IMAGE` | setup, Console, orchestrator, project Compose | no | `motherbase-api:<tag>` | Shared project API image. |
+| `API_IMAGE` | setup, Console, project Compose | no | `motherbase-api:<version>-<commit>` | API image new projects start on and existing ones are updated to. |
 | `CONSOLE_IMAGE` | setup and Console Compose | no | `motherbase-console:<tag>` | Platform Console image. |
 | `POSTGRES_IMAGE` | setup, orchestrator, project Compose | no | `motherbase-postgres:<tag>` | Per-project PostgreSQL image. |
 | `ORCHESTRATION_IMAGE` | setup and Console Compose | no | `motherbase-orchestrator:<tag>` | Internal lifecycle daemon image. |
@@ -67,15 +67,13 @@ Generated values live in `deploy/console/.env`; Compose also supports the option
 | `PROJECT_EDGE_RUNTIME_DEFAULT` | Console | no | `true` | Whether a new project runs the edge runtime when its creator does not say. |
 | `PROJECT_REALTIME_DEFAULT` | Console | no | `true` | The same for realtime. |
 | `PROJECT_SIZING` | Console | no | `shared` | `dedicated` sizes the first project to the server. |
-| `UPDATE_CHECK_URL` | Console | no | empty | Read-only release-channel endpoint. |
+| `UPDATE_CHECK_URL` | Console | no | Motherbase's GitHub releases | Where the newest version is read from. `off` checks nothing. |
 | `TRUST_PROXY` | Console | no | Compose defaults to `1` in production | Express trusted proxy setting. |
 | `CONSOLE_BASE_URL` | Console auth | no | `<scheme>://localhost:<port>` | Better Auth public base URL outside standard Compose wiring. |
 | `CONSOLE_TRUSTED_ORIGINS` | Console auth | no | empty | Extra comma-separated auth origins. |
 | `CONSOLE_RATE_LIMIT_WINDOW_MIN` | Console login limiter | no | `15` | Credential-attempt window in minutes. |
 | `CONSOLE_RATE_LIMIT_AUTH_MAX` | Console login limiter | no | `20` | Credential attempts per window. |
 | `CONSOLE_AUDIT_MAX_ENTRIES` | Console audit store | no | `10000` | Maximum audit entries, clamped to `[1, 1000000]`. |
-| `CONSOLE_STACK_COMPOSE` | Console update service | no | `deploy/console/docker-compose.yml` | Console stack path reported by update plans. |
-| `CONSOLE_STACK_SERVICES` | Console update service | no | `console orchestrator` | Space-separated services reported by update plans. |
 | `CONSOLE_BILLING_ENABLED` | Console feature flags | no | `false` | Enables the optional billing surface. |
 | `POSTGRES_IMAGE` | orchestrator | no | `motherbase-postgres:1.0.0` | Passed to project Compose commands. |
 | `MINIO_IMAGE` | orchestrator | production: yes | local tag in dev | Passed to project Compose commands. |

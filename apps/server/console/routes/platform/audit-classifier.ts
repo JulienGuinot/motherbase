@@ -25,7 +25,7 @@ export function classifyPlatformMutation(req: Request): AuditMutation {
   if (req.method === 'POST' && routePath === '/projects') {
     return { action: 'project.create', target: safeProjectTarget(req.body?.name) };
   }
-  const lifecycle = routePath.match(/^\/projects\/([^/]+)\/(start|stop|restart|update|rebuild)$/);
+  const lifecycle = routePath.match(/^\/projects\/([^/]+)\/(start|stop|restart|update|rollback|rebuild)$/);
   if (req.method === 'POST' && lifecycle) {
     return { action: `project.runtime.${lifecycle[2]}`, target: safeProjectTarget(lifecycle[1]) };
   }

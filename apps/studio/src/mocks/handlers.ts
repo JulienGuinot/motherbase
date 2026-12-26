@@ -303,22 +303,7 @@ export const handlers: HttpHandler[] = [
     })
   ),
   http.get('/api/platform/info', () => ok(fx.platformInfo)),
-  http.get('/api/platform/version', () => ok({ current: '1.0.0', latest: '1.1.0', updateAvailable: true, configured: true, checkedAt: new Date().toISOString(), channel: 'https://registry.example/tags' })),
-  http.get('/api/platform/update/plan', () =>
-    ok({
-      current: '1.0.0', latest: '1.1.0', updateAvailable: true, configured: true,
-      services: [
-        { name: 'console', from: '1.0.0', to: '1.1.0' },
-        { name: 'orchestrator', from: '1.0.0', to: '1.1.0' },
-      ],
-      commands: [
-        'docker compose -f deploy/console/docker-compose.yml pull console orchestrator',
-        'docker compose -f deploy/console/docker-compose.yml up -d console orchestrator',
-        'docker compose -f deploy/console/docker-compose.yml run --rm console npx prisma migrate deploy',
-      ],
-      notes: ['Run these on the host where the console stack lives.'],
-    }),
-  ),
+  http.get('/api/platform/version', () => ok({ current: '1.6.0', latest: '1.7.0', updateAvailable: true, configured: true, checkedAt: new Date().toISOString(), channel: 'https://registry.example/tags' })),
   http.get('/api/platform/dns', () => ok(fx.dns)),
   // Shape matches the console router: { logs: [...] }, not a bare array.
   http.get('/api/platform/logs', () => ok({ logs: fx.makeLogs(60) })),

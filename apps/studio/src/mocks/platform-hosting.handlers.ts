@@ -47,6 +47,30 @@ const main = (parent: string): MockBranch => ({
 const findBranch = (parent: string, ref: string) =>
   branches.find(b => b.parent === parent && (b.project === ref || b.name === ref));
 
+// ── Releases ─────────────────────────────────────────────────────────────────
+
+const v15 = { version: '1.5.0', image: 'motherbase-api:1.5.0-2f05d4c8a1be' };
+const v16 = { version: '1.6.0', image: 'motherbase-api:1.6.0-3f2a9c1b7d4e' };
+let release = {
+  current: v15, previous: null as typeof v15 | null, status: 'idle', step: null as string | null, error: null,
+  backup: null as string | null, at: null as string | null, startedAt: 0, next: v15,
+};
+
+/** An update takes a few seconds and walks through the real steps. */
+function releaseView() {
+  if (release.status === 'running') {
+    const elapsed = Date.now() - release.startedAt;
+    release.step = elapsed < 2000 ? 'backup' : elapsed < 4000 ? 'switch' : 'check';
+    if (elapsed > 6000) release = { ...release, status: 'done', step: null, previous: release.current, current: release.next, backup: 'motherbase-before-update-2026-07-05T10-00-00-000Z.sql', at: iso() };
+  }
+  return { ...release, target: v16, managed: true, updateAvailable: release.current !== v16 };
+}
+
+function startRelease(next: typeof v15) {
+  release = { ...release, status: 'running', startedAt: Date.now(), next };
+  return ok(releaseView());
+}
+
 // ── Domains ──────────────────────────────────────────────────────────────────
 
 const domains: Record<string, { customHostname: any; vanitySubdomain: any }> = {};
@@ -107,6 +131,9 @@ let drains: Array<Record<string, any>> = [
 const body = async (request: Request) => (await request.json().catch(() => ({}))) as Record<string, any>;
 
 export const platformHostingHandlers: HttpHandler[] = [
+  http.get('/api/platform/projects/:id/release', () => ok(releaseView())),
+  http.post('/api/platform/projects/:id/update', () => startRelease(v16)),
+  http.post('/api/platform/projects/:id/rollback', () => startRelease(release.previous ?? v15)),
   http.get('/api/platform/projects/:id/branches', ({ params }) => {
     const parent = familyOf(String(params.id));
     return ok([main(parent), ...branches.filter(b => b.parent === parent).map(settle)]);

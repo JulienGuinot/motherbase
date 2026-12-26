@@ -68,6 +68,4 @@ Each check returns `{ name, target, ok, message }`, where `message` is the resol
 
 ## Update checks
 
-`console/services/update.service.ts` polls `UPDATE_CHECK_URL` for the newest published version. It accepts three response shapes: a manifest `{ version }`, `{ tags: [...] }`, or a Docker Hub tags response. An empty `UPDATE_CHECK_URL` disables update checking entirely.
-
-The stack it updates is `CONSOLE_STACK_COMPOSE` (default `deploy/console/docker-compose.yml`) with services `CONSOLE_STACK_SERVICES` (default `console orchestrator`).
+`console/services/update.service.ts` reads the newest published version from Motherbase's GitHub releases, or from `UPDATE_CHECK_URL`. It accepts a GitHub release (`tag_name`), a manifest `{ version }`, `{ tags: [...] }`, or a Docker Hub tags response, and `off` disables it. Applying a release is `./deploy/update.sh` on the host.

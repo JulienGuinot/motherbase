@@ -4,7 +4,7 @@ import express from 'express';
 import { asValue, createContainer } from 'awilix';
 import { controller, scopePerRequest } from 'awilix-express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createClient } from '../../../packages/client/src';
+import { createClient } from '@motherbase/client';
 import container from '../container';
 import EdgeInvokeController from '../controllers/edge-invoke.controller';
 import { runInSandbox, type EdgeRequestInit, type EdgeResponseSink, type SandboxResult } from '../services/admin/edge-sandbox';

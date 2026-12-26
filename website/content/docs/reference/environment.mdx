@@ -315,7 +315,7 @@ Only needed when running the multi-project Platform Console.
 | `PROJECTS_DIR` | dev: `.dev-projects`, prod: `/srv/projects` | Directory where project stacks are stored |
 | `COMPOSE_FILE` | mode-specific deploy file | Optional project Compose file override |
 | `TRAEFIK_NETWORK` | `traefik_proxy` | Docker network used by Traefik |
-| `UPDATE_CHECK_URL` | empty | Optional release-channel URL used by the Console update status card |
+| `UPDATE_CHECK_URL` | Motherbase's GitHub releases | Where the Console reads the newest version from. `off` checks nothing |
 | `APP_VERSION` | the `package.json` version | The version the Console reports as running and compares against `UPDATE_CHECK_URL` |
 | `CONSOLE_PORT` | `5500` | Console HTTP port |
 | `CONSOLE_JWT_SECRET` | dev fallback only | Signs Console operator sessions. **Required in prod mode, minimum 32 characters** — the Console refuses to boot otherwise |
@@ -334,10 +334,8 @@ Only needed when running the multi-project Platform Console.
 | `PROJECT_EDGE_RUNTIME_DEFAULT` | `true` | Whether new projects run the edge runtime |
 | `PROJECT_REALTIME_DEFAULT` | `true` | Whether new projects run realtime |
 | `PROJECT_SIZING` | `shared` | `dedicated` sizes the first project to the server |
-| `CONSOLE_STACK_COMPOSE` | `deploy/console/docker-compose.yml` | Stack the self-update targets |
-| `CONSOLE_STACK_SERVICES` | `console orchestrator` | Services in that stack |
 | `PLATFORM_DOMAIN_SUFFIX` | dev: `localhost` | Base domain new project hostnames are derived from |
-| `API_IMAGE` | `motherbase-api:1.0.0` | Image used for new project stacks |
+| `API_IMAGE` | `motherbase-api:<version>-<commit>` | API image new projects start on and existing ones are updated to. `EDGE_RUNTIME_IMAGE` and `POSTGRES_IMAGE` go with it |
 | `CERT_RESOLVER` | `letsencrypt` | Traefik certificate resolver for new projects |
 | `ORCHESTRATION_URL` | `http://orchestrator:5501` | Orchestration daemon address |
 | `ORCHESTRATION_SECRET` | — | Shared bearer secret, minimum 32 characters |
@@ -349,7 +347,7 @@ Only needed when running the multi-project Platform Console.
 | `PREVIEW_TTL_HOURS` | `72` | Hours a preview stack lives before it is reaped |
 | `DB_PORT` | allocated | Host port for a project's Postgres, assigned by the Console from `54320-54419` and written into the project's `.env.prod`. Not something you set by hand |
 
-`UPDATE_CHECK_URL` may return `{ "version": "1.2.3" }`, `{ "tags": [...] }`, or a Docker Hub-style `{ "results": [{ "name": "1.2.3" }] }` payload. The Console only checks and displays availability; updates still use the supported setup path. See [Updates](/docs/getting-started/updates).
+`UPDATE_CHECK_URL` may return a GitHub release, `{ "version": "1.2.3" }`, `{ "tags": [...] }`, or a Docker Hub-style `{ "results": [{ "name": "1.2.3" }] }` payload. The Console only checks and displays availability; updates still use the supported setup path. See [Updates](/docs/getting-started/updates).
 
 `setup.sh` and the Console deployment files also use install-time values such as `DOMAIN`, `CONSOLE_DOMAIN`, `ACME_EMAIL`, and Traefik DNS challenge credentials.
 

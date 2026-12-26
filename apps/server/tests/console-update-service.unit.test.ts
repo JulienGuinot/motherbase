@@ -35,6 +35,7 @@ describe('semver helpers', () => {
   });
 
   it('extractVersions understands the accepted shapes', () => {
+    expect(extractVersions({ tag_name: 'v1.6.0', name: 'Motherbase 1.6.0' })).toEqual(['v1.6.0']);
     expect(extractVersions({ version: '1.2.3' })).toEqual(['1.2.3']);
     expect(extractVersions({ tags: ['1.0.0', '1.1.0'] })).toEqual(['1.0.0', '1.1.0']);
     expect(extractVersions({ results: [{ name: '1.0.0' }, { name: '2.0.0' }] })).toEqual(['1.0.0', '2.0.0']);
@@ -104,7 +105,14 @@ describe('UpdateService.check', () => {
     const status = await svc.check();
 
     expect(status.updateAvailable).toBe(true);
-    expect(request).toHaveBeenCalledWith('https://releases.example.com/manifest.json', { timeoutMs: 1234 });
+    expect(request).toHaveBeenCalledWith('https://releases.example.com/manifest.json', expect.objectContaining({
+      timeoutMs: 1234,
+      headers: expect.objectContaining({ 'User-Agent': expect.any(String) }),
+    }));
+
+    // Every open page asks; the channel is asked once.
+    await svc.check();
+    expect(request).toHaveBeenCalledOnce();
   });
 
   it('rejects a private release channel without using global fetch', async () => {
@@ -119,56 +127,5 @@ describe('UpdateService.check', () => {
     expect(status.error).toMatch(/unreachable/i);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
-  });
-});
-
-describe('UpdateService.plan', () => {
-  it('builds a selective plan with guided commands when an update is available', async () => {
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ version: '1.3.0' }), { status: 200 }));
-    const svc = new UpdateService({ updateCheckUrl: 'https://m/x', version: '1.0.0', fetchImpl: fetchImpl as any });
-    const plan = await svc.plan();
-
-    expect(plan).toMatchObject({ current: '1.0.0', latest: '1.3.0', updateAvailable: true, configured: true });
-    expect(plan.services).toEqual([
-      { name: 'console', from: '1.0.0', to: '1.3.0' },
-      { name: 'orchestrator', from: '1.0.0', to: '1.3.0' },
-    ]);
-    // Pull + recreate + migrate, scoped to the two motherbase services.
-    expect(plan.commands.join('\n')).toContain('docker compose -f deploy/console/docker-compose.yml pull console orchestrator');
-    expect(plan.commands.join('\n')).toContain('up -d console orchestrator');
-    expect(plan.commands.join('\n')).toContain('prisma migrate deploy');
-    // No secrets ever appear in guidance.
-    expect(plan.commands.join('\n')).not.toMatch(/password|secret|postgres:\/\//i);
-  });
-
-  it('returns an empty plan when already up to date', async () => {
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ version: '2.0.0' }), { status: 200 }));
-    const svc = new UpdateService({ updateCheckUrl: 'https://m/x', version: '2.0.0', fetchImpl: fetchImpl as any });
-    const plan = await svc.plan();
-    expect(plan.updateAvailable).toBe(false);
-    expect(plan.services).toEqual([]);
-    expect(plan.commands).toEqual([]);
-  });
-
-  it('returns an empty plan (no error) when the channel is not configured', async () => {
-    const svc = new UpdateService({ updateCheckUrl: '', version: '1.0.0' });
-    const plan = await svc.plan();
-    expect(plan).toMatchObject({ configured: false, updateAvailable: false });
-    expect(plan.services).toEqual([]);
-    expect(plan.commands).toEqual([]);
-  });
-
-  it('honors custom stack compose path and service names', async () => {
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ version: '1.1.0' }), { status: 200 }));
-    const svc = new UpdateService({
-      updateCheckUrl: 'https://m/x',
-      version: '1.0.0',
-      fetchImpl: fetchImpl as any,
-      stackComposePath: '/opt/mb/console.yml',
-      stackServices: ['console'],
-    });
-    const plan = await svc.plan();
-    expect(plan.services).toEqual([{ name: 'console', from: '1.0.0', to: '1.1.0' }]);
-    expect(plan.commands.join('\n')).toContain('docker compose -f /opt/mb/console.yml pull console');
   });
 });

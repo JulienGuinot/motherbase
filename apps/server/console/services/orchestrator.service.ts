@@ -28,6 +28,7 @@ import {
 } from '../lib/manifest';
 import { LogBuffer } from '../../lib/log-buffer';
 import type { ConsoleFs, ExecFn } from '../lib/ports';
+import { imagesBeside, projectImages, releaseTag, serverImages, type ProjectImages } from '../lib/release';
 
 
 const SHELL_SERVICES = new Set(['api', 'db', 'minio', 'minio-init']);
@@ -72,7 +73,7 @@ export class Orchestrator {
   private readonly projectQueues = new Map<string, Promise<void>>();
 
   constructor(
-    private cfg: { composeFile: string; projectsDir: string; scheme?: 'http' | 'https'; domainSuffix?: string; traefikNetwork?: string; certResolver?: string; apiImage?: string; newProjects?: Pick<RuntimeOptions, 'edgeRuntime' | 'realtime'> },
+    private cfg: { composeFile: string; projectsDir: string; scheme?: 'http' | 'https'; domainSuffix?: string; traefikNetwork?: string; certResolver?: string; apiImage?: string; images?: ProjectImages; newProjects?: Pick<RuntimeOptions, 'edgeRuntime' | 'realtime'> },
     private fsx: Fsx,
     private exec: ExecFn,
     private gen?: SecretGen,
@@ -146,7 +147,7 @@ export class Orchestrator {
     const shouldLog = action !== 'logs';
     if (shouldLog) this.logs?.push({ level: 'info', source: 'console', message: `${action} project ${name}` });
     try {
-      const pullApi = action === 'pull' && !!this.cfg.apiImage && !/^motherbase-api:[\w.-]+$/.test(this.cfg.apiImage);
+      const pullApi = action === 'pull' && releaseTag((await this.readImages(name)).API_IMAGE) === null;
       const result = await this.exec('docker', composeArgs(this.ctx(name), action, { pullApi }), { cwd: path.dirname(this.cfg.composeFile) });
       const detail = [result.stdout, result.stderr].filter(Boolean).join('\n').trim();
       if (shouldLog) this.logs?.push({ level: 'info', source: 'console', message: `${action} project ${name} completed${detail ? `\n${detail}` : ''}` });
@@ -195,9 +196,10 @@ export class Orchestrator {
       apiImage: this.cfg.apiImage,
       runtimeDefaults: this.cfg.newProjects,
     });
+    const images = imagesBeside(m.apiImage, this.cfg.images ?? serverImages({}));
     const dir = this.dir(m.name);
     await this.fsx.mkdir(dir, { recursive: true });
-    await this.fsx.writeFile(this.envFile(m.name), rewriteEnv(renderEnvProd(m), inherited), { mode: 0o600 });
+    await this.fsx.writeFile(this.envFile(m.name), rewriteEnv(renderEnvProd(m), { ...images, ...inherited }), { mode: 0o600 });
     await this.fsx.chmod(this.envFile(m.name), 0o600);
     await this.fsx.writeFile(
       path.join(dir, 'manifest.json'),
@@ -243,9 +245,30 @@ export class Orchestrator {
     return this.run(name, 'restart');
   }
 
+  /** Refresh a project running images pulled from a registry. Motherbase's own releases go through ProjectReleaseService. */
   async update(name: string) {
     await this.run(name, 'pull');
     return this.run(name, 'up');
+  }
+
+  /** The images the project runs, as `.env.prod` pins them. */
+  async readImages(name: string): Promise<ProjectImages> {
+    const env = this.fsx.readFile ? await this.fsx.readFile(this.envFile(name), 'utf8').catch(() => '') : '';
+    return projectImages(parseEnv(env));
+  }
+
+  /** Move the project to other images and recreate what changed. */
+  async switchImages(name: string, images: ProjectImages): Promise<void> {
+    this.assertProjectName(name);
+    await this.serialize(name, async () => {
+      if (!this.fsx.readFile) throw new Error('project configuration storage is unavailable');
+      const env = await this.fsx.readFile(this.envFile(name), 'utf8');
+      await this.fsx.writeFile(this.envFile(name), rewriteEnv(env, { ...images }), { mode: 0o600 });
+      await this.fsx.chmod(this.envFile(name), 0o600);
+      const manifest = JSON.parse(await this.fsx.readFile(this.manifestFile(name), 'utf8'));
+      await this.fsx.writeFile(this.manifestFile(name), JSON.stringify({ ...manifest, apiImage: images.API_IMAGE }, null, 2));
+      await this.runDockerAction(name, 'up');
+    });
   }
 
   /** Current resource limits for a project, read from its `.env.prod`. Missing vars

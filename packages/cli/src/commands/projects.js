@@ -6,7 +6,7 @@ const { output, alias, requireArg } = require('./_util');
 const { CliError } = require('../context');
 const { outputFormat } = require('../format');
 
-const LIFECYCLE = ['start', 'stop', 'restart', 'update', 'rebuild'];
+const LIFECYCLE = ['start', 'stop', 'restart', 'rebuild'];
 
 function parseSwitch(flags, name) {
   const value = flags[name];
@@ -36,7 +36,40 @@ function lifecycleCmd(action) {
   };
 }
 
+const RELEASE_POLL_MS = 2000;
+const versionOf = release => release.version || release.image;
+
+// Update and rollback answer at once and go on in the Console. Follow them, so
+// the command's exit code is the result a script needs.
+async function followRelease(ctx, id, action) {
+  let view = await api.consoleRequest(ctx, 'POST', `/projects/${id}/${action}`);
+  while (view.status === 'running') {
+    await new Promise(resolve => { setTimeout(resolve, RELEASE_POLL_MS); });
+    view = await api.consoleRequest(ctx, 'GET', `/projects/${id}/release`);
+  }
+  if (view.status === 'failed') throw new CliError(`${id}: ${view.error}`);
+  return view;
+}
+
 const subcommands = {
+  update: {
+    summary: "Move a project to this server's release, after backing it up",
+    usage: 'motherbase projects update <id>',
+    async run(ctx, args) {
+      const id = requireArg(args[0], 'id');
+      const data = await followRelease(ctx, id, 'update');
+      output(ctx, data, (d, ui) => ui.success(`${id} runs ${versionOf(d.current)}${d.backup ? ` (database saved as ${d.backup})` : ''}`));
+    },
+  },
+  rollback: {
+    summary: 'Put a project back on the release it ran before its last update',
+    usage: 'motherbase projects rollback <id>',
+    async run(ctx, args) {
+      const id = requireArg(args[0], 'id');
+      const data = await followRelease(ctx, id, 'rollback');
+      output(ctx, data, (d, ui) => ui.success(`${id} runs ${versionOf(d.current)} again`));
+    },
+  },
   list: {
     summary: 'List all projects on the console',
     usage: 'motherbase projects list',
@@ -155,6 +188,6 @@ subcommands['api-keys'] = alias(keys.subcommands.list, 'motherbase projects api-
 
 module.exports = {
   summary: 'Manage projects on the Platform Console',
-  usage: 'motherbase projects <list|create|start|stop|restart|update|rebuild|delete|logs|info|limits|runtime|api-keys> ...',
+  usage: 'motherbase projects <list|create|start|stop|restart|update|rollback|rebuild|delete|logs|info|limits|runtime|api-keys> ...',
   subcommands,
 };

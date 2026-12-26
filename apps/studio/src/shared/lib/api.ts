@@ -238,7 +238,6 @@ export const platform = {
           error?: string;
         }
     ),
-  updatePlan: () => api.get('/platform/update/plan').then(r => r.data.data as UpdatePlan),
   getProjectDefaults: () =>
     api.get('/platform/project-defaults').then(r => r.data.data as ProjectDefaultsResponse),
   putProjectDefaults: (defaults: Record<string, Record<string, unknown>>) =>
@@ -255,7 +254,10 @@ export const platform = {
   start: (id: string) => api.post(`/platform/projects/${id}/start`),
   stop: (id: string) => api.post(`/platform/projects/${id}/stop`),
   restart: (id: string) => api.post(`/platform/projects/${id}/restart`),
-  update: (id: string) => api.post(`/platform/projects/${id}/update`),
+  projectRelease: (id: string) => api.get(`/platform/projects/${id}/release`).then(r => r.data.data as ProjectRelease),
+  // Both start the work and answer with where it is; poll projectRelease for the rest.
+  update: (id: string) => api.post(`/platform/projects/${id}/update`).then(r => r.data.data as ProjectRelease),
+  rollback: (id: string) => api.post(`/platform/projects/${id}/rollback`).then(r => r.data.data as ProjectRelease),
   rebuild: (id: string) => api.post(`/platform/projects/${id}/rebuild`),
   projectDns: (id: string) => api.get(`/platform/projects/${id}/dns`).then(r => r.data.data as DnsResult),
   /** Whether the console can reach this project's API yet. See ProjectGate. */
@@ -327,14 +329,18 @@ export const platform = {
       .then(r => r.data.data as SupabaseImportSummary),
 };
 
-export interface UpdatePlan {
-  current: string;
-  latest: string | null;
+/** Mirrors ProjectReleaseView in apps/server/console/services/project-release.service.ts. */
+export interface ProjectRelease {
+  current: { version: string | null; image: string };
+  target: { version: string | null; image: string };
+  managed: boolean;
   updateAvailable: boolean;
-  configured: boolean;
-  services: { name: string; from: string; to: string }[];
-  commands: string[];
-  notes: string[];
+  previous: { version: string | null; image: string } | null;
+  status: 'idle' | 'running' | 'done' | 'failed';
+  step: 'backup' | 'switch' | 'check' | 'rollback' | null;
+  error: string | null;
+  backup: string | null;
+  at: string | null;
 }
 
 export interface DefaultableGroup {

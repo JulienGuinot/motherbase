@@ -202,7 +202,7 @@ Use the Platform Console and its authenticated project proxy for normal administ
 
 In VPS mode, `deploy/stop.sh` stops every project with Compose `down`, while `deploy/start.sh` starts Traefik and the Console only. Therefore `deploy/restart.sh` does not bring those project stacks back by itself.
 
-Confirm with the explicit project `ps` command above, then start each project from the Platform Console. For a normal code upgrade, use `./setup.sh --yes --prod`, whose reconciliation loop recreates APIs that were running when setup began.
+Confirm with the explicit project `ps` command above, then start each project from the Platform Console. For a normal code upgrade, use `./deploy/update.sh`, which leaves the project stacks running.
 
 ## Related
 

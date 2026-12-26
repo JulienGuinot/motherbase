@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { UpdatePanel } from './UpdatePanel';
 import { platform } from '@/shared/lib/api';
 
-vi.mock('@/shared/lib/api', () => ({ platform: { version: vi.fn(), updatePlan: vi.fn() } }));
+vi.mock('@/shared/lib/api', () => ({ platform: { version: vi.fn() } }));
 
 // CodeBlock renders its body through `next/dynamic({ ssr: false })`, which never
 // resolves under jsdom: the panel would only ever show the loading shimmer here.
@@ -22,24 +22,17 @@ function renderPanel() {
   );
 }
 
-describe('UpdatePanel guided commands', () => {
-  it('renders the pull/recreate/migrate commands when an update is available', async () => {
-    (platform.version as any).mockResolvedValue({ current: '1.0.0', latest: '1.1.0', updateAvailable: true, configured: true, checkedAt: '' });
-    (platform.updatePlan as any).mockResolvedValue({
-      current: '1.0.0', latest: '1.1.0', updateAvailable: true, configured: true,
-      services: [{ name: 'console', from: '1.0.0', to: '1.1.0' }],
-      commands: ['docker compose -f deploy/console/docker-compose.yml pull console orchestrator'],
-      notes: ['Run these on the host.'],
-    });
+describe('UpdatePanel', () => {
+  it('gives the one command that updates the server when a release is out', async () => {
+    vi.mocked(platform.version).mockResolvedValue({ current: '1.0.0', latest: '1.1.0', updateAvailable: true, configured: true, checkedAt: '' });
     renderPanel();
-    expect(await screen.findByText(/docker compose .* pull console orchestrator/)).toBeInTheDocument();
+    expect(await screen.findByText('./deploy/update.sh')).toBeInTheDocument();
   });
 
-  it('does not fetch a plan when up to date', async () => {
-    (platform.version as any).mockResolvedValue({ current: '1.1.0', latest: '1.1.0', updateAvailable: false, configured: true, checkedAt: '' });
-    (platform.updatePlan as any).mockResolvedValue({ updateAvailable: false, configured: true, services: [], commands: [], notes: [], current: '1.1.0', latest: '1.1.0' });
+  it('gives no command when up to date', async () => {
+    vi.mocked(platform.version).mockResolvedValue({ current: '1.1.0', latest: '1.1.0', updateAvailable: false, configured: true, checkedAt: '' });
     renderPanel();
     expect(await screen.findByText(/up to date/i)).toBeInTheDocument();
-    expect(platform.updatePlan).not.toHaveBeenCalled();
+    expect(screen.queryByText('./deploy/update.sh')).toBeNull();
   });
 });

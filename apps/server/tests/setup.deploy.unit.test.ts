@@ -44,21 +44,81 @@ describe('superseded image cleanup', () => {
   });
 });
 
-describe('VPS project API deployment', () => {
-  it('recreates and health-checks running project APIs after rebuilding images', () => {
-    expect(setupScript).toContain('reconcile_running_vps_projects()');
-    expect(setupScript).toContain('--filter "label=com.docker.compose.project=$project"');
-    expect(setupScript).toContain('--filter "label=com.docker.compose.service=api"');
-    expect(setupScript).toContain('up -d --force-recreate --no-deps edge-runtime api');
-    expect(setupScript).toContain('Project $project API not healthy after 120s');
+describe('project releases', () => {
+  const functions = ['release_of_image', 'tag_release', 'set_project_env', 'pin_vps_projects', 'tag_project_release', 'prune_unused_releases'];
 
-    const startVpsIndex = setupScript.indexOf('start_vps()');
-    const buildIndex = setupScript.indexOf('  build_images', startVpsIndex);
-    const reconcileIndex = setupScript.indexOf('  reconcile_running_vps_projects', buildIndex);
+  /** Runs `command` against fake images and the given project env files; returns docker calls and the files after. */
+  function run(command: string, projects: Record<string, string>, { images = [] as string[], releases = {} as Record<string, string> } = {}) {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-release-'));
+    const root = path.join(work, 'projects');
+    for (const [name, env] of Object.entries(projects)) {
+      fs.mkdirSync(path.join(root, name), { recursive: true });
+      fs.writeFileSync(path.join(root, name, '.env.prod'), env);
+      if (releases[name]) fs.writeFileSync(path.join(root, name, 'release.json'), releases[name]);
+    }
+    const log = path.join(work, 'docker.log');
+    fs.writeFileSync(path.join(work, 'docker'), [
+      '#!/usr/bin/env bash',
+      `echo "$*" >> "${log}"`,
+      '[ "$1" = run ] && echo 1.5.0',
+      `[ "$1" = images ] && printf '%s\\n' ${images.join(' ')}`,
+      'exit 0',
+    ].join('\n'), { mode: 0o755 });
+    const body = functions.map(name => setupScript.match(new RegExp(`^${name}\\(\\) \\{[\\s\\S]*?^\\}`, 'm'))![0]).join('\n').replaceAll('/srv/projects', root);
+    const script = [
+      'set -euo pipefail',
+      'step(){ :; }; ok(){ :; }; warn(){ :; }; die(){ echo "$1" >&2; exit 1; }',
+      'SUDO= MODE=vps API_IMAGE=motherbase-api:1.0.0 EDGE_RUNTIME_IMAGE=motherbase-edge-runtime:1.0.0 POSTGRES_IMAGE=motherbase-postgres:1.0.0',
+      'PROJECT_API_IMAGE=motherbase-api:1.6.0-new PROJECT_EDGE_RUNTIME_IMAGE=motherbase-edge-runtime:1.6.0-new PROJECT_POSTGRES_IMAGE=motherbase-postgres:1.6.0-new',
+      body,
+      command,
+    ].join('\n');
+    const result = spawnSync('bash', ['-c', script], { cwd: work, encoding: 'utf8', env: { ...process.env, PATH: `${work}${path.delimiter}${process.env.PATH}` } });
+    expect(result.status, result.stderr).toBe(0);
+    const after = Object.fromEntries(Object.keys(projects).map(name => [name, fs.readFileSync(path.join(root, name, '.env.prod'), 'utf8')]));
+    const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [];
+    fs.rmSync(work, { recursive: true, force: true });
+    return { calls, after };
+  }
 
-    expect(startVpsIndex).toBeGreaterThan(-1);
-    expect(buildIndex).toBeGreaterThan(startVpsIndex);
-    expect(reconcileIndex).toBeGreaterThan(buildIndex);
+  // Updating the platform used to recreate the API of every running project,
+  // while the README promised that a client's project stays where it is.
+  it('pins projects to the images they run before the build replaces them, and recreates none', () => {
+    const { calls, after } = run('pin_vps_projects', {
+      old: 'JWT_SECRET=a\nAPI_IMAGE=motherbase-api:1.0.0\n',
+      older: 'JWT_SECRET=b\n',
+      pinned: 'API_IMAGE=motherbase-api:1.4.0-abc\n',
+      custom: 'API_IMAGE=ghcr.io/acme/api:2\n',
+    });
+    for (const name of ['old', 'older']) {
+      expect(after[name].match(/^\w+_IMAGE=.*/gm)).toEqual([
+        'API_IMAGE=motherbase-api:1.5.0-installed',
+        'EDGE_RUNTIME_IMAGE=motherbase-edge-runtime:1.5.0-installed',
+        'POSTGRES_IMAGE=motherbase-postgres:1.5.0-installed',
+      ]);
+      expect(after[name]).toContain('JWT_SECRET=');
+    }
+    expect(after.pinned).toBe('API_IMAGE=motherbase-api:1.4.0-abc\n');
+    expect(after.custom).toBe('API_IMAGE=ghcr.io/acme/api:2\n');
+    expect(calls).toContain('tag motherbase-api:1.0.0 motherbase-api:1.5.0-installed');
+    expect(calls.some(call => call.startsWith('compose'))).toBe(false);
+
+    const start = setupScript.indexOf('start_vps() {');
+    const order = ['pin_vps_projects', 'build_images', 'tag_project_release', 'ensure_console_env'].map(name => setupScript.indexOf(`  ${name}\n`, start));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('gives the new release its own tag', () => {
+    const { calls } = run('echo 0123456789abcdef > VERSION; tag_project_release', {});
+    expect(calls).toContain('tag motherbase-postgres:1.0.0 motherbase-postgres:1.5.0-0123456789ab');
+  });
+
+  it('deletes only the releases no project runs or can go back to', () => {
+    const { calls } = run('prune_unused_releases', { shop: 'API_IMAGE=motherbase-api:1.5.0-run\n' }, {
+      images: ['1.0.0', '1.3.0-gone', '1.4.0-back', '1.5.0-run', '1.6.0-new'].map(tag => `motherbase-api:${tag}`),
+      releases: { shop: '{"previous":{"API_IMAGE":"motherbase-api:1.4.0-back"}}' },
+    });
+    expect(calls.filter(call => call.startsWith('rmi'))).toEqual(['rmi motherbase-api:1.3.0-gone']);
   });
 });
 

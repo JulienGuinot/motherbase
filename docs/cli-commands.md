@@ -18,7 +18,9 @@
 | `orgs` | `motherbase orgs <list\|create> ...` | Manage organizations on the Platform Console |
 | `orgs list` | `motherbase orgs list` | List the organizations you belong to |
 | `orgs create` | `motherbase orgs create <name>` | Create an organization |
-| `projects` | `motherbase projects <list\|create\|start\|stop\|restart\|update\|rebuild\|delete\|logs\|info\|limits\|runtime\|api-keys> ...` | Manage projects on the Platform Console |
+| `projects` | `motherbase projects <list\|create\|start\|stop\|restart\|update\|rollback\|rebuild\|delete\|logs\|info\|limits\|runtime\|api-keys> ...` | Manage projects on the Platform Console |
+| `projects update` | `motherbase projects update <id>` | Move a project to this server's release, after backing it up |
+| `projects rollback` | `motherbase projects rollback <id>` | Put a project back on the release it ran before its last update |
 | `projects list` | `motherbase projects list` | List all projects on the console |
 | `projects create` | `motherbase projects create <name> [--domain <domain>] [--edge-functions on\|off] [--realtime on\|off]` | Create a new project |
 | `projects delete` | `motherbase projects delete <id> --confirm <name>` | Delete a project (requires --confirm <name>) |
@@ -29,7 +31,6 @@
 | `projects start` | `motherbase projects start <id>` | start a project |
 | `projects stop` | `motherbase projects stop <id>` | stop a project |
 | `projects restart` | `motherbase projects restart <id>` | restart a project |
-| `projects update` | `motherbase projects update <id>` | update a project |
 | `projects rebuild` | `motherbase projects rebuild <id>` | rebuild a project |
 | `projects api-keys` | `motherbase projects api-keys [--project-ref <id>]` | List project API keys |
 | `branches` | `motherbase branches <create\|list\|get\|update\|delete\|pause\|unpause\|reset\|merge\|rebase\|switch> ...` | Manage preview branches of the linked project |

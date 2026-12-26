@@ -29,13 +29,7 @@ Checklist manuelle minimale apres setup :
 
 ## Update checks
 
-Ajoute `UPDATE_CHECK_URL` dans `deploy/console/.env` pour afficher le statut de release dans la Console :
-
-```env
-UPDATE_CHECK_URL=https://releases.example.com/motherbase.json
-```
-
-La Console accepte `{ "version": "1.2.3" }`, `{ "tags": [...] }`, ou `{ "results": [{ "name": "1.2.3" }] }`. Ce panneau est informatif : la mise a jour s'applique toujours depuis la racine avec `git pull` puis `./setup.sh --yes --prod`.
+La Console lit la derniere version publiee sur les releases GitHub de Motherbase. `UPDATE_CHECK_URL` dans `deploy/console/.env` designe un autre canal, ou `off` pour ne rien verifier. Ce panneau est informatif : la mise a jour du serveur s'applique avec `./deploy/update.sh`, puis chaque projet se met a jour depuis ses propres reglages.
 
 ## Frontière Docker
 

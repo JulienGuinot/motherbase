@@ -127,9 +127,12 @@ API_IMAGE="${API_IMAGE:-motherbase-api:${MOTHERBASE_IMAGE_TAG}}"
 CONSOLE_IMAGE="${CONSOLE_IMAGE:-motherbase-console:${MOTHERBASE_IMAGE_TAG}}"
 POSTGRES_IMAGE="${POSTGRES_IMAGE:-motherbase-postgres:${MOTHERBASE_IMAGE_TAG}}"
 ORCHESTRATION_IMAGE="${ORCHESTRATION_IMAGE:-motherbase-orchestrator:${MOTHERBASE_IMAGE_TAG}}"
-# Fixed, not tagged or overridable: it must be the name the compose files
-# default to, because nothing passes EDGE_RUNTIME_IMAGE through to the Console.
-EDGE_RUNTIME_IMAGE="motherbase-edge-runtime:1.0.0"
+EDGE_RUNTIME_IMAGE="${EDGE_RUNTIME_IMAGE:-motherbase-edge-runtime:${MOTHERBASE_IMAGE_TAG}}"
+# What the Console gives projects. The names above are overwritten by every
+# build; on a VPS tag_project_release replaces these with this release's own tag.
+PROJECT_API_IMAGE="$API_IMAGE"
+PROJECT_EDGE_RUNTIME_IMAGE="$EDGE_RUNTIME_IMAGE"
+PROJECT_POSTGRES_IMAGE="$POSTGRES_IMAGE"
 # Where CI publishes the images (.github/workflows/ci.yml, "Publish images").
 MOTHERBASE_REGISTRY="${MOTHERBASE_REGISTRY:-ghcr.io/julienguinot}"
 MINIO_IMAGE="${MINIO_IMAGE:-alpine/minio:RELEASE.2025-10-15T17-29-55Z}"
@@ -336,24 +339,6 @@ console_compose() {
     file="deploy/console/docker-compose.dev.yml"
   fi
   compose -f "$file" --env-file deploy/console/.env "$@"
-}
-
-project_compose() {
-  local project="$1" env_file="$2" compose_command
-  shift 2
-  if docker compose version >/dev/null 2>&1; then
-    compose_command=(docker compose)
-  else
-    compose_command=(docker-compose)
-  fi
-
-  # Project env files contain secrets and are root-readable only in production.
-  $SUDO env \
-    API_IMAGE="$API_IMAGE" \
-    POSTGRES_IMAGE="$POSTGRES_IMAGE" \
-    MINIO_IMAGE="$MINIO_IMAGE" \
-    MINIO_MC_IMAGE="$MINIO_MC_IMAGE" \
-    "${compose_command[@]}" -f deploy/docker-compose.prod.yml --env-file "$env_file" -p "$project" "$@"
 }
 
 port_listener() {
@@ -795,10 +780,11 @@ CONSOLE_ADMIN_EMAIL=${ADMIN_EMAIL}
 CONSOLE_ADMIN_PASSWORD_HASH_B64=${pw_hash}
 CONSOLE_ADMIN_PASSWORD_TEMPORARY=$([ "$ADMIN_PASSWORD_GENERATED" = "1" ] && printf true || printf false)
 ORCHESTRATION_SECRET=${orchestration_secret}
-API_IMAGE=${API_IMAGE}
+API_IMAGE=${PROJECT_API_IMAGE}
+EDGE_RUNTIME_IMAGE=${PROJECT_EDGE_RUNTIME_IMAGE}
+POSTGRES_IMAGE=${PROJECT_POSTGRES_IMAGE}
 CONSOLE_IMAGE=${CONSOLE_IMAGE}
 ORCHESTRATION_IMAGE=${ORCHESTRATION_IMAGE}
-POSTGRES_IMAGE=${POSTGRES_IMAGE}
 MINIO_IMAGE=${MINIO_IMAGE}
 MINIO_MC_IMAGE=${MINIO_MC_IMAGE}
 DOCKER_CLI_IMAGE=${DOCKER_CLI_IMAGE}
@@ -873,10 +859,11 @@ ensure_console_env() {
     ok "Repaired internal orchestration secret"
   fi
 
-  set_env_file "$envf" API_IMAGE "$API_IMAGE"
+  set_env_file "$envf" API_IMAGE "$PROJECT_API_IMAGE"
+  set_env_file "$envf" EDGE_RUNTIME_IMAGE "$PROJECT_EDGE_RUNTIME_IMAGE"
+  set_env_file "$envf" POSTGRES_IMAGE "$PROJECT_POSTGRES_IMAGE"
   set_env_file "$envf" CONSOLE_IMAGE "$CONSOLE_IMAGE"
   set_env_file "$envf" ORCHESTRATION_IMAGE "$ORCHESTRATION_IMAGE"
-  set_env_file "$envf" POSTGRES_IMAGE "$POSTGRES_IMAGE"
   set_env_file "$envf" MINIO_IMAGE "$MINIO_IMAGE"
   set_env_file "$envf" MINIO_MC_IMAGE "$MINIO_MC_IMAGE"
   set_env_file "$envf" DOCKER_CLI_IMAGE "$DOCKER_CLI_IMAGE"
@@ -1017,61 +1004,78 @@ wait_console_healthy() {
   return 1
 }
 
-reconcile_running_vps_projects() {
-  step "Updating running project APIs"
-  local env_file project running healthy updated=0
+# ── Project releases ─────────────────────────────────────────────────────────
+# A project runs the release named in its .env.prod until someone updates it
+# from the Console or with `motherbase projects update`. That takes one tag per
+# release: the local `motherbase-api:1.0.0` names whatever was built last.
 
-  # Compose interpolates these image references before selecting the API service.
-  export API_IMAGE POSTGRES_IMAGE MINIO_IMAGE MINIO_MC_IMAGE
+# `<version>-<suffix>` of the API image that is there now.
+release_of_image() {
+  local version
+  version="$(docker run --rm --entrypoint node "$API_IMAGE" -p "require('/app/apps/server/package.json').version" 2>/dev/null)" || return 1
+  printf '%s-%s' "$version" "$1"
+}
 
+tag_release() {
+  docker tag "$API_IMAGE" "motherbase-api:$1" \
+    && docker tag "$EDGE_RUNTIME_IMAGE" "motherbase-edge-runtime:$1" \
+    && docker tag "$POSTGRES_IMAGE" "motherbase-postgres:$1"
+}
+
+set_project_env() {
+  local file="$1" key="$2" value="$3"
+  $SUDO sed -i "/^${key}=/d" "$file"
+  printf '%s=%s\n' "$key" "$value" | $SUDO tee -a "$file" >/dev/null
+}
+
+# Runs before the build overwrites the local tags: a project that still names
+# them would move to the new release the next time its containers are recreated.
+pin_vps_projects() {
+  local env_file image release=""
   for env_file in /srv/projects/*/.env.prod; do
     [ -f "$env_file" ] || continue
-    project="$(basename "$(dirname "$env_file")")"
-    if [[ ! "$project" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-      warn "Skipping invalid project directory: $project"
-      continue
+    image="$($SUDO sed -n 's/^API_IMAGE=//p' "$env_file" | tail -n 1)"
+    [ -z "$image" ] || [ "$image" = "$API_IMAGE" ] || continue
+    if [ -z "$release" ]; then
+      step "Pinning projects to the release they run"
+      docker image inspect "$API_IMAGE" >/dev/null 2>&1 || { ok "No earlier image to pin them to"; return 0; }
+      # Not fatal: an install too old to have all three images moves its projects
+      # with the platform, as it always did.
+      release="$(release_of_image installed)" && tag_release "$release" \
+        || { warn "Could not tag the images your projects run: they will move to this release when they next restart"; return 0; }
     fi
-
-    running="$(docker ps \
-      --filter "label=com.docker.compose.project=$project" \
-      --filter "label=com.docker.compose.service=api" \
-      --format '{{.Names}}')"
-    [ -n "$running" ] || continue
-
-    # Projects created before the Deno sidecar have no EDGE_RUNTIME_TOKEN, and
-    # the compose file refuses to interpolate without one. The Console
-    # backfills it on its own compose calls; this path bypasses the Console.
-    if ! $SUDO grep -q '^EDGE_RUNTIME_TOKEN=.' "$env_file"; then
-      $SUDO sed -i '/^EDGE_RUNTIME_TOKEN=/d' "$env_file"
-      printf 'EDGE_RUNTIME_TOKEN=%s\n' "$(gen_hex)" | $SUDO tee -a "$env_file" >/dev/null
-    fi
-
-    # edge-runtime too: projects created before the sidecar have none running.
-    project_compose "$project" "$env_file" up -d --force-recreate --no-deps edge-runtime api \
-      || return 1
-
-    healthy=0
-    for i in $(seq 1 60); do
-      if project_compose "$project" "$env_file" exec -T api node -e \
-        "require('http').get('http://127.0.0.1:5001/api/health-check',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))" \
-        >/dev/null 2>&1; then
-        healthy=1
-        break
-      fi
-      sleep 2
-    done
-
-    if [ "$healthy" != "1" ]; then
-      warn "Project $project API not healthy after 120s. Recent logs:"
-      project_compose "$project" "$env_file" logs --tail=80 api || true
-      return 1
-    fi
-
-    updated=$((updated + 1))
-    ok "Project $project API updated"
+    set_project_env "$env_file" API_IMAGE "motherbase-api:$release"
+    set_project_env "$env_file" EDGE_RUNTIME_IMAGE "motherbase-edge-runtime:$release"
+    set_project_env "$env_file" POSTGRES_IMAGE "motherbase-postgres:$release"
+    ok "$(basename "$(dirname "$env_file")") stays on $release"
   done
+}
 
-  [ "$updated" -gt 0 ] || ok "No running project APIs to update"
+# Gives the release just built its own tag and hands it to the Console.
+tag_project_release() {
+  local commit release
+  if [ -e .git ]; then commit="$(git rev-parse HEAD 2>/dev/null || true)"; else commit="$(tr -d '[:space:]' < VERSION 2>/dev/null || true)"; fi
+  [ -n "$commit" ] || commit=local
+  release="$(release_of_image "${commit:0:12}")" && tag_release "$release" \
+    || die "Could not tag this release's images"
+  PROJECT_API_IMAGE="motherbase-api:$release"
+  PROJECT_EDGE_RUNTIME_IMAGE="motherbase-edge-runtime:$release"
+  PROJECT_POSTGRES_IMAGE="motherbase-postgres:$release"
+  ok "Projects can be updated to $release"
+}
+
+# Untags every release no project runs or can go back to (release.json). rmi
+# without -f leaves an image alone while a container still uses it.
+prune_unused_releases() {
+  [ "$MODE" = "vps" ] || return 0
+  local image
+  docker images --format '{{.Repository}}:{{.Tag}}' \
+    | grep -E '^motherbase-(api|edge-runtime|postgres):[0-9]+\.[0-9]+\.[0-9]+-' \
+    | while read -r image; do
+        case "$image" in "$PROJECT_API_IMAGE"|"$PROJECT_EDGE_RUNTIME_IMAGE"|"$PROJECT_POSTGRES_IMAGE") continue ;; esac
+        $SUDO grep -rqsF --include=.env.prod --include=release.json -- "$image" /srv/projects && continue
+        docker rmi "$image" >/dev/null 2>&1 || true
+      done || true
 }
 
 # ── Image builds ─────────────────────────────────────────────────────────────
@@ -1117,6 +1121,7 @@ prune_superseeded_images() {
   docker images --format '{{.Repository}}:{{.Tag}}' \
     | grep "^$MOTHERBASE_REGISTRY/motherbase-[a-z-]*:sha-" \
     | xargs -r docker rmi >/dev/null 2>&1 || true
+  prune_unused_releases
   docker image prune -f >/dev/null || { warn "Prune failed, old images still use the disk"; return 0; }
   docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
   ok "Superseeded images deleted"
@@ -1294,9 +1299,9 @@ start_vps() {
   compose -f deploy/traefik/docker-compose.yml --env-file deploy/traefik/.env up -d --force-recreate --remove-orphans
   ok "Traefik up (ports 80/443)"
 
+  pin_vps_projects
   build_images
-  reconcile_running_vps_projects \
-    || die "A running project API failed to update"
+  tag_project_release
   ensure_console_env
   normalize_console_pw_hash
   ensure_console_domain_suffix
