@@ -71,6 +71,8 @@ Version**: they no longer move on their own.
   `.env.prod`, and the Compose file did not pass it to the API.
 - Fixed: changing an organization's AI key or a custom domain started projects
   that were stopped.
+- Removed: the Billing page of Studio and `CONSOLE_BILLING_ENABLED`. It was off
+  by default and billed nothing.
 
 ## [1.5.0] - 2026-12-23
 

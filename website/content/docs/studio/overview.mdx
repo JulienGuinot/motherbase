@@ -26,7 +26,7 @@ products:
 
 | Product | Served by | You get |
 |---|---|---|
-| Platform Console | `apps/server/console/server.ts`, at `/studio` | Org, projects, team, usage, billing, platform settings |
+| Platform Console | `apps/server/console/server.ts`, at `/studio` | Org, projects, team, usage, platform settings |
 | Project Studio | The same server, at `/studio/p/:id/*` | The project surfaces — tables, SQL, auth, storage, logs… |
 
 In production the Console is the only server that mounts Studio (`mountStudio` in
@@ -58,11 +58,11 @@ Route files live in `apps/studio/app/`; the shell components they compose live i
 | `src/shell/Layout.tsx` | Chrome for platform-level screens |
 | `src/shell/OrgLayout.tsx` | Org-scoped shell (org switcher) — `app/(org)/` |
 | `src/shell/ProductLayout.tsx` | Two-tier product panels (`database`, `auth`, `observability`) |
-| `src/shell/RequireAuth.tsx` | `RequireAuth`, `RequirePasswordChange`, `RequirePlatformCapability`, `RequirePlatformFeature` |
+| `src/shell/RequireAuth.tsx` | `RequireAuth`, `RequirePasswordChange`, `RequirePlatformCapability` |
 | `src/shell/ProjectGate.tsx` | Resolves `/p/:id` and blocks the project shell until the project is known |
 | `app/not-found.tsx` / `src/shell/NotFound.tsx` | 404 |
 
-Guards map onto the Console's model: `RequirePlatformCapability capability="users.manage"` gates **Team**, `RequirePlatformFeature feature="billing"` gates **Billing** (off unless `CONSOLE_BILLING_ENABLED=true`). See [capabilities](/docs/console/users-and-orgs/).
+Guards map onto the Console's model: `RequirePlatformCapability capability="users.manage"` gates **Team**. See [capabilities](/docs/console/users-and-orgs/).
 
 ## Platform routes
 
@@ -75,7 +75,6 @@ Guards map onto the Console's model: `RequirePlatformCapability capability="user
 | `/team` | Team (needs `users.manage`) |
 | `/usage` | Usage |
 | `/logs` | Platform logs |
-| `/billing` | Billing (feature-gated) |
 | `/settings` | Org settings |
 | `/git/callback` | GitHub OAuth return page |
 | `/system` | → `/settings` |
@@ -197,4 +196,4 @@ Every project screen calls `/api/admin/*`. Under the Console, those calls go to 
 
 ## Platform screens
 
-The org, projects, team, usage and billing screens served at the Console root are documented in [Platform & project screens](/docs/studio/platform/).
+The org, projects, team and usage screens served at the Console root are documented in [Platform & project screens](/docs/studio/platform/).

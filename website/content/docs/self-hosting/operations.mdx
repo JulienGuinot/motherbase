@@ -19,7 +19,6 @@ For installation and normal platform redeployment, use `./setup.sh`. Use these h
 | `deploy/logs.sh` | optional service, then Compose log options | Follows Console logs in VPS mode or API logs locally unless a service is supplied. |
 | `deploy/reset.sh` | `--yes`/`-y`, `--keep-images`, `-h`/`--help` | Destructively removes project, Console, Traefik, and legacy stack state, then removes generated environment files. It does not restart. |
 | `deploy/docker-cleanup.sh` | none | Sourced function library for removing Compose containers and volumes by Docker labels or volume attachment. |
-| `deploy/new-project.sh` | none | Prints a deprecation error and exits with status 1. Projects must be created from the Console. |
 | `deploy/build-images.sh` | none | Builds dependency, API, Console, orchestrator, and PostgreSQL images in sequence. |
 | `deploy/dev-up.sh` | none | Starts dev Traefik, then runs the Console on the host with `CONSOLE_MODE=dev npm run console:dev`. |
 

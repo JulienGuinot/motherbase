@@ -43,7 +43,6 @@ Source: `apps/server/console/**`. Bootstrap: `apps/server/console/server.ts` (`c
 | `traefikNetwork` | `TRAEFIK_NETWORK` | `traefik_proxy` |
 | `certResolver` | `CERT_RESOLVER` | `letsencrypt` |
 | `updateCheckUrl` | `UPDATE_CHECK_URL` | Motherbase's GitHub releases (`off` = no check) |
-| `features.billing` | `CONSOLE_BILLING_ENABLED` | `false` |
 
 Persisted overrides are merged at boot from `<projectsDir>/console-settings.json`, synchronously, so every service is constructed against the final values. Runtime edits go through `console/services/settings.service.ts` and mutate the shared config object live.
 

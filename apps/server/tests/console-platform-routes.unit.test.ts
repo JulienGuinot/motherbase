@@ -83,13 +83,11 @@ describe('platform routes', () => {
     }));
   });
 
-  it('GET /info reports mode, domainSuffix and optional surfaces', async () => {
+  it('GET /info reports mode, domainSuffix and the new-project defaults', async () => {
     const app = appWith('dev', { create: vi.fn() });
     const res = await request(app).get('/api/platform/info');
     expect(res.status).toBe(200);
-    // Billing defaults off. The studio reads this to decide whether the surface
-    // exists at all, so a config that omits it must read as off, not undefined.
-    expect(res.body.data).toEqual({ mode: 'dev', domainSuffix: 'localhost', newProjects: { minio: true }, features: { billing: false } });
+    expect(res.body.data).toEqual({ mode: 'dev', domainSuffix: 'localhost', newProjects: { minio: true } });
   });
 
   it('GET /dns returns console DNS diagnostics', async () => {

@@ -228,7 +228,7 @@ export const platform = {
   info: () =>
     api
       .get('/platform/info')
-      .then(r => r.data.data as { mode: string; domainSuffix: string; newProjects?: { minio: boolean }; features?: { billing?: boolean } }),
+      .then(r => r.data.data as { mode: string; domainSuffix: string; newProjects?: { minio: boolean } }),
   version: () =>
     api.get('/platform/version').then(
       r =>

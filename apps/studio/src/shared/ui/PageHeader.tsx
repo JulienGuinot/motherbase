@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 
 // Title block for a page or a panel. Three sizes cover every heading in the app:
 //   lg  hero pages (Projects, Object store)
-//   md  console pages (Team, Usage, Billing, project Overview)
+//   md  console pages (Team, Usage, project Overview)
 //   sm  panel and sidebar headings (Tables, Functions, Observability)
 type Size = 'sm' | 'md' | 'lg';
 

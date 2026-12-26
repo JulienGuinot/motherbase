@@ -95,13 +95,6 @@ export const consoleConfig = {
   // Where the newest published version is read from: Motherbase's GitHub releases
   // unless the operator names another channel. `off` checks nothing.
   updateCheckUrl: updateChannel(process.env.UPDATE_CHECK_URL),
-  // Optional console surfaces. Off by default: a self-hosted install has no
-  // metered vendor billing, so a Billing tab in the default nav is a promise the
-  // product does not make. Operators reselling projects to clients turn it back
-  // on with CONSOLE_BILLING_ENABLED=true.
-  features: {
-    billing: envFlag('CONSOLE_BILLING_ENABLED'),
-  },
   // Off, the Console serves its API alone and is driven by the CLI. Next.js is
   // then never loaded, about a third of this process's memory.
   studioEnabled: envEnabled('CONSOLE_STUDIO_ENABLED'),

@@ -25,7 +25,7 @@ export const dns = {
   ],
 };
 
-export const platformInfo = { mode: 'dev', domainSuffix: 'localhost', features: { billing: false } };
+export const platformInfo = { mode: 'dev', domainSuffix: 'localhost' };
 
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;

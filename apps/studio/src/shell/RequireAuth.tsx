@@ -6,7 +6,6 @@ import { auth } from '@/shared/lib/auth';
 import { hasPlatformCapability, usePlatformMe } from '@/features/platform/hooks/usePlatformAccess';
 import type { PlatformCapability } from '@/shared/lib/api';
 import { RouteLoading } from '@/shared/ui/RouteLoading';
-import { usePlatformFeatureState, type PlatformFeatures } from '@/features/platform/hooks/usePlatformFeatures';
 
 /**
  * Send the browser elsewhere and render nothing meanwhile. Replaces
@@ -44,21 +43,4 @@ export function RequirePlatformCapability({
   if (meQuery.isPending) return <RouteLoading />;
   if (!hasPlatformCapability(meQuery.data, capability)) return <Redirect to="/" />;
   return <>{children}</>;
-}
-
-/**
- * Route guard for an optional console surface. Hiding the nav entry is not
- * enough on its own: the URL stays typeable, and the page would then call
- * endpoints this console does not serve.
- */
-export function RequirePlatformFeature({
-  feature,
-  children,
-}: {
-  feature: keyof PlatformFeatures;
-  children: ReactNode;
-}) {
-  const { features, pending } = usePlatformFeatureState();
-  if (pending) return <RouteLoading />;
-  return features[feature] ? <>{children}</> : <Redirect to="/" />;
 }

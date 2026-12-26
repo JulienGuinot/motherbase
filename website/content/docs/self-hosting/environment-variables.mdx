@@ -76,13 +76,12 @@ Generated values live in `deploy/console/.env`; Compose also supports the option
 | `CONSOLE_RATE_LIMIT_WINDOW_MIN` | Console login limiter | no | `15` | Credential-attempt window in minutes. |
 | `CONSOLE_RATE_LIMIT_AUTH_MAX` | Console login limiter | no | `20` | Credential attempts per window. |
 | `CONSOLE_AUDIT_MAX_ENTRIES` | Console audit store | no | `10000` | Maximum audit entries, clamped to `[1, 1000000]`. |
-| `CONSOLE_BILLING_ENABLED` | Console feature flags | no | `false` | Enables the optional billing surface. |
 | `POSTGRES_IMAGE` | orchestrator | no | `motherbase-postgres:1.0.0` | Passed to project Compose commands. |
 | `MINIO_IMAGE` | orchestrator | production: yes | local tag in dev | Passed to project Compose commands. |
 | `MINIO_MC_IMAGE` | orchestrator | production: yes | local tag in dev | Passed to project Compose commands. |
 | `DOCKER_CLI_IMAGE` | Console Compose build | production: yes | `docker:27-cli` in dev | Orchestrator build argument. |
 
-The standard production Console Compose does not pass `CONSOLE_TRUSTED_ORIGINS`, Console rate-limit overrides, audit size, stack-report overrides, or `CONSOLE_BILLING_ENABLED`.
+The standard production Console Compose does not pass `CONSOLE_TRUSTED_ORIGINS`, Console rate-limit overrides, audit size, or stack-report overrides.
 
 
 ## Traefik
