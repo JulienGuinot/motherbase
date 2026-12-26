@@ -86,6 +86,10 @@ Version**: they no longer move on their own.
   next `db push` or Git deploy of the same files ran them a second time.
 - Removed: vanity subdomains, a second name under the platform domain. Change
   the project's domain, or add a custom one. One that is active keeps working.
+- Removed: the `file_fdw` wrapper, which read files of the database container
+  that nothing could put there. A server made with it can still be dropped.
+- Studio: enumerated types, roles, column privileges and publications are under
+  **Database > Advanced**.
 
 ## [1.5.0] - 2026-12-23
 

@@ -110,21 +110,21 @@ A secret encrypted under a key this server no longer derives (after a root key r
 
 ## Wrappers
 
-`/p/:id/integrations/wrappers`, `apps/server/services/admin/wrapper.service.ts`. Foreign data wrappers, on the ones
-Postgres itself ships: `postgres_fdw` (another Postgres, reached as local tables) and `file_fdw` (a CSV or text file
-on the database server). Supabase's Rust wrappers (Stripe, Firebase, S3…) are not in this image. The management model
-is Supabase's: enable a wrapper, create a server with its options and credentials, then bring tables in with
+`/p/:id/integrations/wrappers`, `apps/server/services/admin/wrapper.service.ts`. Foreign data wrappers, on the one
+Postgres itself ships for this: `postgres_fdw`, another Postgres reached as local tables. Supabase's Rust wrappers
+(Stripe, Firebase, S3…) are not in this image. The management model is Supabase's: enable the wrapper, create a
+server with its options and credentials, then bring tables in with
 `IMPORT FOREIGN SCHEMA`, or, for a file, a foreign table with its columns.
 
 | Action | Endpoint |
 |---|---|
 | Wrappers, servers and foreign tables | `GET /admin/wrappers` |
-| Enable a wrapper | `POST /admin/wrappers/:wrapper/enable` (`postgres_fdw` or `file_fdw`) |
+| Enable a wrapper | `POST /admin/wrappers/:wrapper/enable` (`postgres_fdw`) |
 | Create a server | `POST /admin/wrappers/servers` |
 | Set credentials | `PUT /admin/wrappers/servers/:name/credentials` with `{ user, password }` |
 | Import a foreign schema | `POST /admin/wrappers/servers/:name/import` |
 | Drop a server | `DELETE /admin/wrappers/servers/:name` |
-| Create a file table | `POST /admin/wrappers/tables` with `{ name, columns, options }` |
+| Create one foreign table | `POST /admin/wrappers/tables` with `{ name, columns, options }` |
 | Drop a foreign table | `DELETE /admin/wrappers/tables/:schema/:name` |
 
 A server's password is stored as the Vault secret `fdw_<server>`, and also in the user mapping, because

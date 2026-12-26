@@ -203,10 +203,10 @@
 | `vault update` | `motherbase vault update <id> [--name <n>] [--secret <value>] [--description <text>]` | Rename a secret, change its value or its description |
 | `vault reveal` | `motherbase vault reveal <id>` | Print the decrypted value of a secret |
 | `vault delete` | `motherbase vault delete <id>` | Delete a secret |
-| `wrappers` | `motherbase wrappers <list\|enable\|create-server\|drop-server\|credentials\|import\|create-table\|drop-table> ...` | Foreign data wrappers (postgres_fdw, file_fdw) |
+| `wrappers` | `motherbase wrappers <list\|enable\|create-server\|drop-server\|credentials\|import\|create-table\|drop-table> ...` | Foreign data wrappers (postgres_fdw) |
 | `wrappers list` | `motherbase wrappers list` | List wrappers, foreign servers and foreign tables |
-| `wrappers enable` | `motherbase wrappers enable <postgres_fdw\|file_fdw>` | Install a wrapper extension |
-| `wrappers create-server` | `motherbase wrappers create-server <name> --wrapper <postgres_fdw\|file_fdw> [--option k=v ...] [--user <u> --password <p>]` | Create a foreign server; the password goes to the Vault |
+| `wrappers enable` | `motherbase wrappers enable [postgres_fdw]` | Install a wrapper extension |
+| `wrappers create-server` | `motherbase wrappers create-server <name> [--option k=v ...] [--user <u> --password <p>]` | Create a foreign server; the password goes to the Vault |
 | `wrappers drop-server` | `motherbase wrappers drop-server <name>` | Drop a foreign server |
 | `wrappers credentials` | `motherbase wrappers credentials <server> --user <u> --password <p>` | Replace the remote credentials of a foreign server |
 | `wrappers import` | `motherbase wrappers import <server> --remote-schema <s> --local-schema <s> [--tables a,b]` | Import a remote schema as foreign tables |

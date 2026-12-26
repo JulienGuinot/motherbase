@@ -6,6 +6,8 @@ const { CliError } = require('../context');
 
 const enc = encodeURIComponent;
 
+const DEFAULT_WRAPPER = 'postgres_fdw';
+
 // `--option host=db.example.com --option port=5432`, repeatable.
 function options(flags) {
   return parseKeyValues([].concat(flags.option || []), { coerce: false });
@@ -58,9 +60,9 @@ const subcommands = {
   },
   enable: {
     summary: 'Install a wrapper extension',
-    usage: 'motherbase wrappers enable <postgres_fdw|file_fdw>',
+    usage: 'motherbase wrappers enable [postgres_fdw]',
     async run(ctx, args) {
-      const wrapper = requireArg(args[0], 'wrapper');
+      const wrapper = args[0] || DEFAULT_WRAPPER;
       const data = await api.adminRequest(ctx, 'POST', `/wrappers/${enc(wrapper)}/enable`);
       output(ctx, data, (_d, ui) => ui.success(`Enabled ${wrapper}`));
     },
@@ -68,10 +70,10 @@ const subcommands = {
   'create-server': {
     summary: 'Create a foreign server; the password goes to the Vault',
     usage:
-      'motherbase wrappers create-server <name> --wrapper <postgres_fdw|file_fdw> [--option k=v ...] [--user <u> --password <p>]',
+      'motherbase wrappers create-server <name> [--option k=v ...] [--user <u> --password <p>]',
     async run(ctx, args, flags) {
       const name = requireArg(args[0], 'name');
-      const body = { name, wrapper: requireArg(flags.wrapper, '--wrapper'), options: options(flags) };
+      const body = { name, wrapper: flags.wrapper || DEFAULT_WRAPPER, options: options(flags) };
       if (typeof flags.user === 'string') body.user = flags.user;
       if (typeof flags.password === 'string') body.password = flags.password;
       const data = await api.adminRequest(ctx, 'POST', '/wrappers/servers', { body });
@@ -144,7 +146,7 @@ const subcommands = {
 };
 
 module.exports = {
-  summary: 'Foreign data wrappers (postgres_fdw, file_fdw)',
+  summary: 'Foreign data wrappers (postgres_fdw)',
   usage: 'motherbase wrappers <list|enable|create-server|drop-server|credentials|import|create-table|drop-table> ...',
   subcommands,
 };

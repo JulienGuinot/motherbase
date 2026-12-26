@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Cable, Download, FileText, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { Cable, Download, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { useProjectId } from '@/shared/hooks/useRouteParam';
 import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
 import { Badge } from '@/shared/ui/Badge';
@@ -14,19 +14,17 @@ import { useWrappers, useWrappersAdmin } from '@/features/integrations/hooks/use
 import {
   CreateServerModal,
   CredentialsModal,
-  FileTableModal,
   ImportSchemaModal,
 } from '@/features/integrations/components/WrapperModals';
 import type { ForeignServer, WrapperInfo } from '@/features/integrations/api/wrappers.api';
 
 const WRAPPER_BLURB: Record<string, string> = {
   postgres_fdw: 'Query tables in another Postgres database as if they were local.',
-  file_fdw: 'Read CSV and text files on the database server as tables.',
 };
 
 type Dialog =
   | { kind: 'server' }
-  | { kind: 'credentials' | 'import' | 'file'; server: ForeignServer };
+  | { kind: 'credentials' | 'import'; server: ForeignServer };
 
 function WrapperCard({ wrapper, onEnable, enabling }: { wrapper: WrapperInfo; onEnable: () => void; enabling: boolean }) {
   return (
@@ -61,7 +59,7 @@ export default function Wrappers() {
       <PageShell width="wide">
         <PageHeader
           title="Wrappers"
-          subtitle="Foreign data wrappers: reach another Postgres or a file on the database server as tables. Credentials are kept in the Vault."
+          subtitle="Foreign data wrappers: reach another Postgres database as local tables. Credentials are kept in the Vault."
           actions={
             <WriteButton capability="secrets.manage" className="btn btn-primary" onClick={() => setDialog({ kind: 'server' })}>
               <Plus size={12} /> Add server
@@ -85,7 +83,7 @@ export default function Wrappers() {
 
               <Section title="Servers" flush>
                 {data.servers.length === 0 ? (
-                  <EmptyState title="No foreign servers" description="Add a server to connect a remote database or a file." />
+                  <EmptyState title="No foreign servers" description="Add a server to connect a remote database." />
                 ) : (
                   <table className="console w-full">
                     <thead>
@@ -106,7 +104,7 @@ export default function Wrappers() {
                           <td className="mono text-[11px]">
                             {server.options.host
                               ? `${server.remoteUser ?? '?'}@${server.options.host}:${server.options.port ?? 5432}/${server.options.dbname ?? ''}`
-                              : 'database server filesystem'}
+                              : '-'}
                           </td>
                           <td>
                             {server.vaultSecretId ? (
@@ -120,7 +118,7 @@ export default function Wrappers() {
                           <td className="text-right tabular-nums">{server.foreignTables}</td>
                           <td className="text-right">
                             <span className="row-actions inline-flex gap-1">
-                              {server.wrapper === 'postgres_fdw' ? (
+                              {server.wrapper === 'postgres_fdw' && (
                                 <>
                                   <WriteButton capability="secrets.manage" className="btn btn-ghost" title="Import foreign schema" onClick={() => setDialog({ kind: 'import', server })}>
                                     <Download size={12} />
@@ -129,10 +127,6 @@ export default function Wrappers() {
                                     <KeyRound size={12} />
                                   </WriteButton>
                                 </>
-                              ) : (
-                                <WriteButton capability="secrets.manage" className="btn btn-ghost" title="Add file table" onClick={() => setDialog({ kind: 'file', server })}>
-                                  <FileText size={12} />
-                                </WriteButton>
                               )}
                               <WriteButton capability="secrets.manage" className="btn btn-ghost" title="Delete server" style={{ color: 'var(--red)' }} onClick={() => admin.confirmDropServer(server)}>
                                 <Trash2 size={12} />
@@ -152,7 +146,7 @@ export default function Wrappers() {
                 flush
               >
                 {data.tables.length === 0 ? (
-                  <EmptyState title="No foreign tables" description="Import a schema from a server, or add a file table." />
+                  <EmptyState title="No foreign tables" description="Import a schema from a server." />
                 ) : (
                   <table className="console w-full">
                     <thead>
@@ -193,7 +187,6 @@ export default function Wrappers() {
 
       {dialog?.kind === 'server' && (
         <CreateServerModal
-          wrappers={(query.data?.wrappers ?? []).filter(w => w.available).map(w => w.name)}
           saving={admin.createServer.isPending}
           onClose={close}
           onCreate={input => admin.createServer.mutate(input, closeOnSuccess)}
@@ -213,14 +206,6 @@ export default function Wrappers() {
           saving={admin.importSchema.isPending}
           onClose={close}
           onImport={input => admin.importSchema.mutate({ name: dialog.server.name, input }, closeOnSuccess)}
-        />
-      )}
-      {dialog?.kind === 'file' && (
-        <FileTableModal
-          server={dialog.server}
-          saving={admin.createTable.isPending}
-          onClose={close}
-          onCreate={input => admin.createTable.mutate(input, closeOnSuccess)}
         />
       )}
     </>

@@ -109,18 +109,20 @@ const databasePanel: NavPanelConfig = {
     { to: 'tables', label: 'Tables', icon: Rows3, keywords: ['size', 'rows'] },
     { to: 'functions', label: 'Functions', icon: Braces },
     { to: 'triggers', label: 'Triggers', icon: GitBranch },
-    { to: 'types', label: 'Enumerated Types', icon: Tags, keywords: ['enum'] },
     { to: 'extensions', label: 'Extensions', icon: Puzzle },
     { to: 'indexes', label: 'Indexes', icon: ListTree },
-    { to: 'publications', label: 'Publications', icon: Send, keywords: ['replication', 'logical', 'wal'] },
-    { to: 'roles', label: 'Roles', icon: UserCog, keywords: ['postgres roles', 'login', 'users'] },
-    { to: 'column-privileges', label: 'Column Privileges', icon: Columns3, keywords: ['grant', 'revoke'] },
     { to: 'settings', label: 'Settings', icon: SlidersHorizontal, keywords: ['statement_timeout', 'max_connections', 'work_mem', 'postgres config', 'connection', 'sql editor', 'read-only', 'allow writes'] },
     { to: 'migrations', label: 'Migrations', icon: GitCompare },
     { to: 'backups', label: 'Backups', icon: DatabaseBackup },
     { to: 'webhooks', label: 'Webhooks', icon: Webhook },
     { to: 'cron', label: 'Cron Jobs', icon: Clock },
     { to: 'queues', label: 'Queues', icon: Inbox, keywords: ['pgmq', 'message queue', 'jobs'] },
+    // Kept out of the way: a project can go its whole life without them, and
+    // what they manage is SQL that the editor writes as well.
+    { group: 'Advanced', to: 'types', label: 'Enumerated Types', icon: Tags, keywords: ['enum'] },
+    { group: 'Advanced', to: 'roles', label: 'Roles', icon: UserCog, keywords: ['postgres roles', 'login', 'users'] },
+    { group: 'Advanced', to: 'column-privileges', label: 'Column Privileges', icon: Columns3, keywords: ['grant', 'revoke'] },
+    { group: 'Advanced', to: 'publications', label: 'Publications', icon: Send, keywords: ['replication', 'logical', 'wal'] },
   ],
 };
 
@@ -129,7 +131,7 @@ const integrationsPanel: NavPanelConfig = {
   items: [
     { to: '', label: 'Catalogue', icon: Blocks },
     { to: 'vault', label: 'Vault', icon: Vault, keywords: ['secrets', 'encryption', 'supabase_vault'] },
-    { to: 'wrappers', label: 'Wrappers', icon: Cable, keywords: ['fdw', 'foreign data wrapper', 'postgres_fdw', 'file_fdw'] },
+    { to: 'wrappers', label: 'Wrappers', icon: Cable, keywords: ['fdw', 'foreign data wrapper', 'postgres_fdw'] },
   ],
 };
 

@@ -2,7 +2,7 @@ import { api } from '@/shared/lib/api';
 
 // Shapes of `/admin/wrappers*`, see apps/server/services/admin/wrapper.service.ts.
 
-export type WrapperName = 'postgres_fdw' | 'file_fdw';
+export type WrapperName = 'postgres_fdw';
 
 export interface WrapperInfo {
   name: WrapperName;
@@ -49,14 +49,6 @@ export interface ImportSchemaInput {
   tables?: string[];
 }
 
-export interface CreateForeignTableInput {
-  server: string;
-  schema: string;
-  name: string;
-  columns: Array<{ name: string; type: string }>;
-  options: Record<string, string>;
-}
-
 const server = (name: string) => `/admin/wrappers/servers/${encodeURIComponent(name)}`;
 
 export const wrappersApi = {
@@ -69,8 +61,6 @@ export const wrappersApi = {
   importSchema: (name: string, input: ImportSchemaInput) =>
     api.post(`${server(name)}/import`, input).then(r => r.data.data.tables as ForeignTable[]),
   dropServer: (name: string) => api.delete(server(name)),
-  createTable: (input: CreateForeignTableInput) =>
-    api.post('/admin/wrappers/tables', input).then(r => r.data.data.table as ForeignTable),
   dropTable: (schema: string, name: string) =>
     api.delete(`/admin/wrappers/tables/${encodeURIComponent(schema)}/${encodeURIComponent(name)}`),
 };
