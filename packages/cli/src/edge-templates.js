@@ -112,43 +112,25 @@ export default async (req: Request) => {
 `,
   },
   {
-    id: 'image-transform',
-    label: 'Image transform',
-    description: 'Resize an image fetched from a URL.',
+    id: 'streaming',
+    label: 'Streaming',
+    description: 'Send a response piece by piece, as server-sent events.',
     source: `// Edge function: %NAME%
-// GET ?url=<image>&width=<px>. Uses ImageScript, a pure-JS image library.
+// Each event reaches the client as soon as it is enqueued. The function's
+// timeout covers the whole response: raise it for a long one.
 
-import { Image } from 'npm:imagescript@1';
-
-export default async (req: Request) => {
-  const params = new URL(req.url).searchParams;
-  const source = params.get('url');
-  const width = Math.min(Number(params.get('width') ?? 320), 2000);
-  if (!source || !Number.isFinite(width) || width < 1) return new Response('url and a positive width are required', { status: 400 });
-
-  const upstream = await fetch(source);
-  if (!upstream.ok) return new Response('Could not fetch the image', { status: 502 });
-
-  const image = await Image.decode(new Uint8Array(await upstream.arrayBuffer()));
-  const resized = image.resize(width, Image.RESIZE_AUTO);
-  return new Response(await resized.encode(), { headers: { 'content-type': 'image/png' } });
-};
-`,
-  },
-  {
-    id: 'websocket',
-    label: 'WebSocket',
-    description: 'Upgrade the request and echo every message.',
-    source: `// Edge function: %NAME%
-
-export default (req: Request) => {
-  if (req.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket upgrade', { status: 426 });
-
-  const { socket, response } = Deno.upgradeWebSocket(req);
-  socket.onopen = () => console.log('client connected');
-  socket.onmessage = event => socket.send(\`echo: \${event.data}\`);
-  socket.onclose = () => console.log('client disconnected');
-  return response;
+export default () => {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    async start(controller) {
+      for (let count = 1; count <= 5; count++) {
+        controller.enqueue(encoder.encode(\`data: \${JSON.stringify({ count })}\\n\\n\`));
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      controller.close();
+    },
+  });
+  return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
 };
 `,
   },

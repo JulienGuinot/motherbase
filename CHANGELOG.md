@@ -25,6 +25,11 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
   it can be.
 - Off-site copies are refused when the only S3 storage is the project's own
   MinIO: they reported success and stayed on the same disk.
+- Edge functions stream their response, and carry bytes both ways: an image used
+  to come out corrupted. A request body can be of any type, up to
+  `MAX_UPLOAD_MB`.
+- The `websocket` and `image-transform` function templates are gone: neither
+  could run here. Storage resizes images on its own. A `streaming` one is new.
 - Fixed: the organization's AI key never reached the projects. It was written to
   `.env.prod`, and the Compose file did not pass it to the API.
 - Fixed: changing an organization's AI key or a custom domain started projects

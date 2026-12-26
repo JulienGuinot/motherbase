@@ -583,7 +583,7 @@ cannot stay missing from this page.
 | `functions` | `motherbase functions <list\|get\|new\|deploy\|pull\|download\|serve\|delete\|invoke\|logs> ...` | Edge functions (repo files, deploy, invoke, logs) |
 | `functions list` | `motherbase functions list` | List edge functions |
 | `functions get` | `motherbase functions get <id>` | Get an edge function by id |
-| `functions new` | `motherbase functions new <name> [--template hello-world\|stripe-webhook\|openai\|resend-email\|image-transform\|websocket\|storage-upload]` | Scaffold functions/&lt;name&gt;/index.ts |
+| `functions new` | `motherbase functions new <name> [--template hello-world\|stripe-webhook\|openai\|resend-email\|streaming\|storage-upload]` | Scaffold functions/&lt;name&gt;/index.ts |
 | `functions deploy` | `motherbase functions deploy [name] [--memory <mb>] [--timeout <ms>] [--file <f> --route <r>]` | Deploy local functions (all of them, or one by name) |
 | `functions pull` | `motherbase functions pull [name]` | Write deployed function source back to disk |
 | `functions serve` | `motherbase functions serve [name]` | Watch local functions and redeploy on every save |

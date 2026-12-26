@@ -1,4 +1,4 @@
-import type { EdgeJob, EdgeResult } from './protocol.ts';
+import { type EdgeFrame, type EdgeJob, type EdgeResult, isFrame } from './protocol.ts';
 import { parseAllowedOrigins, privateDenyList, resolveAddresses } from './fetch_guard.ts';
 
 /**
@@ -69,6 +69,13 @@ export async function denyNetFor(job: EdgeJob): Promise<string> {
   return privateDenyList((await Promise.all(internalHosts(job).map(addressesOf))).flat()).join(',');
 }
 
+/** Where the frames of a streamed response go. `write` settles once the reader wants more. */
+export interface FrameSink {
+  write(frame: EdgeFrame): Promise<void>;
+  /** Aborted when nobody reads the response any more: the function is then killed. */
+  signal: AbortSignal;
+}
+
 export interface PoolOptions {
   maxWorkers?: number;
   idleTtlMs?: number;
@@ -133,7 +140,7 @@ export class WorkerPool {
     return this.workers.size;
   }
 
-  async run(job: EdgeJob): Promise<EdgeResult> {
+  async run(job: EdgeJob, sink?: FrameSink): Promise<EdgeResult> {
     const key = await hash(JSON.stringify({ code: job.code, source: job.source }));
     const worker = await this.lease(key, job.limits.memoryLimitMb, await denyNetFor(job));
     const start = Date.now();
@@ -141,9 +148,8 @@ export class WorkerPool {
     const watchdog = watchMemory(worker, job.limits.memoryLimitMb + BASE_RSS_MB);
     try {
       await worker.writer.write(this.encoder.encode(JSON.stringify(job) + '\n'));
-      const line = await this.readLine(worker, job.limits.timeoutMs);
+      const result = await this.readResult(worker, job.limits.timeoutMs, sink);
       worker.invocations++;
-      const result = JSON.parse(line) as EdgeResult;
       // A typed-array allocation past the cap throws a catchable RangeError
       // instead of taking the process down, so the runner reports it as an
       // ordinary function error. It is still the memory limit, so it still
@@ -269,10 +275,23 @@ export class WorkerPool {
     return worker;
   }
 
-  /** Read one newline-delimited JSON line, or kill the process at the budget. */
-  private async readLine(worker: Worker, timeoutMs: number): Promise<string> {
+  /**
+   * Pass the frames of a streamed response on, and return the result that ends
+   * them. The budget covers the whole response, the wait for a slow reader
+   * included: a function holds its process until it is over.
+   */
+  private async readResult(worker: Worker, timeoutMs: number, sink?: FrameSink): Promise<EdgeResult> {
     const deadline = Date.now() + timeoutMs;
+    const inBudget = <T>(work: Promise<T>) => withinBudget(work, deadline, timeoutMs, sink?.signal);
+    for (;;) {
+      const message = JSON.parse(await this.readLine(worker, inBudget)) as EdgeFrame | EdgeResult;
+      if (!isFrame(message)) return message;
+      await inBudget(sink?.write(message) ?? Promise.resolve());
+    }
+  }
 
+  /** Read one newline-delimited JSON line. */
+  private async readLine(worker: Worker, inBudget: <T>(work: Promise<T>) => Promise<T>): Promise<string> {
     for (;;) {
       const newline = worker.buffer.indexOf('\n');
       if (newline >= 0) {
@@ -281,13 +300,7 @@ export class WorkerPool {
         return line;
       }
 
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) throw new TimeoutError(timeoutMs);
-
-      const read = worker.reader.read();
-      const timer = new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), remaining));
-      const outcome = await Promise.race([read, timer]);
-      if (outcome === 'timeout') throw new TimeoutError(timeoutMs);
+      const outcome = await inBudget(worker.reader.read());
       if (outcome.done) throw new WorkerExitError();
       worker.buffer += this.decoder.decode(outcome.value, { stream: true });
     }
@@ -344,6 +357,21 @@ export class WorkerPool {
     await worker.reader.cancel().catch(() => {});
     await worker.process.status.catch(() => {});
     await Deno.remove(worker.workDir, { recursive: true }).catch(() => {});
+  }
+}
+
+/** `work`, or a failure once the budget is spent or the reader is gone. */
+async function withinBudget<T>(work: Promise<T>, deadline: number, timeoutMs: number, signal?: AbortSignal): Promise<T> {
+  const stop = Promise.withResolvers<never>();
+  const onAbort = () => stop.reject(new Error('The client closed the connection before the response ended.'));
+  const timer = setTimeout(() => stop.reject(new TimeoutError(timeoutMs)), Math.max(deadline - Date.now(), 0));
+  signal?.addEventListener('abort', onAbort);
+  if (signal?.aborted) onAbort();
+  try {
+    return await Promise.race([work, stop.promise]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 

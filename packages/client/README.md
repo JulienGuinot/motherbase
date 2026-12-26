@@ -179,6 +179,8 @@ await room.track({ online_at: Date.now() });
 
 // Edge functions
 const { data: result } = await client.functions.invoke('hello', { body: { name: 'Ada' } });
+// A `text/event-stream` response is handed over as a Response, to read as it arrives.
+const { data: answer } = await client.functions.invoke<Response>('chat', { body: { prompt } });
 ```
 
 Every data/auth/storage call resolves to `{ data, error }` and **never throws**

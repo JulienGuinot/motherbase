@@ -1,4 +1,4 @@
-import { type EdgeJob, type EdgeResult, parseJob } from './protocol.ts';
+import { base64, decodeBase64, type EdgeFrame, type EdgeJob, type EdgeResult, parseJob } from './protocol.ts';
 import { installBootstrap } from './bootstrap.ts';
 import { parseAllowedOrigins } from './fetch_guard.ts';
 
@@ -22,7 +22,14 @@ export function toModuleSource(code: string): string {
   return `export const __legacyExpression = true;\nexport default async () => (${source}\n);`;
 }
 
-export async function runJob(job: EdgeJob, allowedOrigins: Set<string>): Promise<EdgeResult> {
+/** Large enough to be cheap, small enough that one line never holds a whole file. */
+const CHUNK_BYTES = 48 * 1024;
+
+export async function runJob(
+  job: EdgeJob,
+  allowedOrigins: Set<string>,
+  emit: (frame: EdgeFrame) => Promise<void> = async () => {},
+): Promise<EdgeResult> {
   const start = Date.now();
   // Read host-only runtime state before the compatibility bootstrap replaces
   // Deno.env with the function's scoped secrets.
@@ -55,22 +62,19 @@ export async function runJob(job: EdgeJob, allowedOrigins: Set<string>): Promise
     const request = new Request(job.request.url, {
       method: job.request.method,
       headers: job.request.headers,
-      body: methodAllowsBody(job.request.method) ? job.request.body : undefined,
+      body: methodAllowsBody(job.request.method) ? requestBody(job.request) : undefined,
     });
 
     const returned = await handler(request);
 
     if (returned instanceof Response) {
+      const response = job.stream ? await streamResponse(returned, emit) : await bufferResponse(returned);
       return {
         value: undefined,
         stdout: bootstrap.stdout.join('\n'),
         error: null,
         durationMs: Date.now() - start,
-        response: {
-          status: returned.status,
-          headers: Object.fromEntries(returned.headers),
-          body: await returned.text(),
-        },
+        response,
       };
     }
 
@@ -89,6 +93,30 @@ export async function runJob(job: EdgeJob, allowedOrigins: Set<string>): Promise
     return fail(bootstrap, start, describe(err));
   } finally {
     bootstrap.restore();
+  }
+}
+
+function requestBody({ body, bodyBase64 }: EdgeJob['request']): BodyInit | undefined {
+  return bodyBase64 === undefined ? body : decodeBase64(bodyBase64);
+}
+
+async function streamResponse(response: Response, emit: (frame: EdgeFrame) => Promise<void>): Promise<undefined> {
+  await emit({ head: { status: response.status, headers: [...response.headers] } });
+  if (!response.body) return;
+  for await (const bytes of response.body) {
+    for (let at = 0; at < bytes.length; at += CHUNK_BYTES) {
+      await emit({ chunk: base64(bytes.subarray(at, at + CHUNK_BYTES)) });
+    }
+  }
+}
+
+async function bufferResponse(response: Response): Promise<EdgeResult['response']> {
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const head = { status: response.status, headers: Object.fromEntries(response.headers) };
+  try {
+    return { ...head, body: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+  } catch {
+    return { ...head, body: base64(bytes), encoding: 'base64' };
   }
 }
 
@@ -148,11 +176,6 @@ async function importSourceModule(source: NonNullable<EdgeJob['source']>, worker
   }
 }
 
-function decodeBase64(value: string): Uint8Array {
-  const binary = atob(value);
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
-}
-
 /**
  * A dynamic import does not reject with the SyntaxError itself: Deno wraps it,
  * so the value arrives as `TypeError: SyntaxError: Expression expected`. An
@@ -203,21 +226,23 @@ function cloneable(value: unknown): { ok: true; value: unknown } | { ok: false }
   }
 }
 
-function base64(bytes: Uint8Array): string {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
 // ── Child process entry point ────────────────────────────────────────────────
 // The pool spawns this file and writes one job as a single JSON line on stdin
-// per invocation, reading one JSON line back. Code and secrets never touch argv.
+// per invocation, reading JSON lines back: the frames of a streamed response,
+// then the result. Code and secrets never touch argv.
 
 if (import.meta.main) {
   const allowedOrigins = parseAllowedOrigins(Deno.env.get('EDGE_ALLOWED_INTERNAL_ORIGINS') ?? '');
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = '';
+
+  const send = async (line: EdgeFrame | EdgeResult) => {
+    const bytes = encoder.encode(JSON.stringify(line) + '\n');
+    // A pipe may take part of a write. Awaiting it is also what slows a
+    // function down to the speed of the client reading its response.
+    for (let at = 0; at < bytes.length;) at += await Deno.stdout.write(bytes.subarray(at));
+  };
 
   for await (const chunk of Deno.stdin.readable) {
     buffer += decoder.decode(chunk, { stream: true });
@@ -228,11 +253,11 @@ if (import.meta.main) {
       if (line.trim()) {
         let result: EdgeResult;
         try {
-          result = await runJob(parseJob(JSON.parse(line)), allowedOrigins);
+          result = await runJob(parseJob(JSON.parse(line)), allowedOrigins, send);
         } catch (err) {
           result = { value: undefined, stdout: '', error: describe(err), durationMs: 0 };
         }
-        await Deno.stdout.write(encoder.encode(JSON.stringify(result) + '\n'));
+        await send(result);
       }
       newline = buffer.indexOf('\n');
     }

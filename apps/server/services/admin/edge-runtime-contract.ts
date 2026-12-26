@@ -22,6 +22,21 @@ export interface EdgeRequestInit {
   url?: string;
   headers?: Record<string, string>;
   body?: string;
+  /** Instead of `body`, for bytes that are not UTF-8 text. */
+  bodyBase64?: string;
+}
+
+/**
+ * Where a function's `Response` goes while it is produced. Without one (a
+ * scheduled run, Studio's Invoke), the response comes back whole on the result.
+ */
+export interface EdgeResponseSink {
+  /** Pairs, not a record: a response may set several cookies. */
+  head(status: number, headers: [string, string][]): void;
+  /** Settles once the client can take more. */
+  write(chunk: Buffer): Promise<void>;
+  /** Aborted when the client leaves: the function is then stopped. */
+  signal: AbortSignal;
 }
 
 /** Where the sidecar posts a function's `sendMail()` calls. One invocation only. */
@@ -39,8 +54,10 @@ export interface SandboxResult {
    * Present when the function used the `(req: Request) => Response` shape. The
    * caller sends it verbatim: a webhook handler that answers 400 has to reach
    * the sender as a 400, not as a 200 wrapping a description of one.
+   * `encoding` is set when the body is not text. Absent when an
+   * `EdgeResponseSink` took the response instead.
    */
-  response?: { status: number; headers: Record<string, string>; body: string };
+  response?: { status: number; headers: Record<string, string>; body: string; encoding?: 'base64' };
 }
 
 /** Clamp a requested pair of limits into the configured ceilings. */

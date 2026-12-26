@@ -30,9 +30,28 @@ The handler receives a `Request` and returns a `Response`; its status, headers a
 
 `Deno.serve(handler)` works too, which is what makes a Supabase edge function run unchanged — it records the handler instead of binding a port. A module that both exports a default and calls `Deno.serve` is ambiguous, and the explicit `export default` wins.
 
+Bodies are passed on as bytes in both directions, so a function can take an upload and answer with an image. The request body is capped at `MAX_UPLOAD_MB`.
+
 Returning something other than a `Response` is allowed: the value becomes the invocation's payload. It crosses a JSON wire, so a `Date` arrives as an ISO string, a `Map` as `{}`, and a `BigInt` is reported as an error rather than silently dropped.
 
 A multi-file function (an entrypoint plus `_shared/*`) is supported: at most 256 files and 20 MB, written into the worker's own temporary directory for the invocation.
+
+### Streaming
+
+A `Response` leaves as it is produced. Return one with a `ReadableStream` body to send server-sent events, or to relay a model's answer while it is written:
+
+```js
+export default async (req) => {
+  const upstream = await fetch('https://api.example.com/v1/stream', { method: 'POST', body: await req.text() })
+  return new Response(upstream.body, { headers: { 'content-type': 'text/event-stream' } })
+}
+```
+
+- The function's timeout covers the whole response. Raise `timeoutMs` for a long one, up to `EDGE_MAX_TIMEOUT_MS`.
+- When a function fails or times out after its first bytes, the status is already sent. The connection is cut, so the client sees an incomplete response rather than a short one.
+- When the client leaves, the function is stopped.
+
+WebSocket upgrades are not supported. Use [realtime](/docs/platform/realtime/) channels for two-way messages.
 
 ## Expression style (legacy)
 
@@ -56,6 +75,8 @@ Content-Type: application/json
 ```ts
 const { data, error } = await client.functions.invoke('hello', { body: { name: 'world' } })
 ```
+
+`body` can also be a `Blob`, an `ArrayBuffer`, a `FormData` or a string, sent as it is. `data` follows the response's content type: JSON is parsed, a file comes back as a `Blob`, text as a string, and `text/event-stream` as the `Response` itself, to read as it arrives.
 
 From Studio, **Edge Functions → Invoke** runs the same sandbox and records a log entry.
 

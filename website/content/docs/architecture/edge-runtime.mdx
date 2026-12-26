@@ -24,9 +24,15 @@ API (node)                                  sidecar (deno)              worker (
     → POST {EDGE_RUNTIME_URL}/invoke   →   parseJob()
          x-edge-runtime-token                 → pool.lease(sha256(code))  →  spawn / reuse
                                               → write job as one JSON line →  runner.ts
-                                              ← read one JSON line         ←  EdgeResult
-    ←  SandboxResult                   ←   Response.json(result)
+                                              ← read JSON lines            ←  EdgeFrame*, EdgeResult
+    ←  frames, then SandboxResult      ←   the same lines
 ```
+
+An HTTP invocation asks for `stream: true`: the response comes back as one `head` line (status and
+headers), `chunk` lines (base64, 48 KB at most) and the result line that ends them. Each step waits
+for the next one to take the line, so a slow client slows the function down instead of filling the
+API's memory. A scheduled run and Studio's Invoke leave `stream` out and get the response whole, in
+`result.response`, with `encoding: 'base64'` when it is not text.
 
 | Setting | Default | What it is |
 |---|---|---|
@@ -108,8 +114,8 @@ not as a raw V8 allocation failure.
 
 ## Timeouts
 
-The pool reads one newline-delimited JSON line from the worker with a deadline of the
-function's `timeoutMs`, and kills the process when it passes. The API's own request to the
+The pool reads the worker's lines with a deadline of the function's `timeoutMs`, which covers a
+streamed response to its end, and kills the process when it passes or when the client leaves. The API's own request to the
 sidecar carries `AbortSignal.timeout(timeoutMs + 10_000)`, which covers only the case of a
 sidecar that stopped answering altogether.
 

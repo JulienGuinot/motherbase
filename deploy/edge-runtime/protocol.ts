@@ -12,6 +12,8 @@ export interface EdgeRequestInit {
   url: string;
   headers: Record<string, string>;
   body?: string;
+  /** Instead of `body`, for bytes that are not UTF-8 text. */
+  bodyBase64?: string;
 }
 
 export interface EdgeLimits {
@@ -43,6 +45,8 @@ export interface EdgeJob {
   mail?: EdgeMailBridge;
   /** Deploy-time check: load the module, resolving its imports, but do not call it. */
   check?: boolean;
+  /** Send the response as `EdgeFrame` lines while it is produced, then the result without one. */
+  stream?: boolean;
   source?: EdgeSource;
   context: Record<string, unknown>;
   env: Record<string, string>;
@@ -55,7 +59,18 @@ export interface EdgeResult {
   stdout: string;
   error: string | null;
   durationMs: number;
-  response?: { status: number; headers: Record<string, string>; body: string };
+  /** `encoding` is set when the body is not text, which JSON could not carry intact. */
+  response?: { status: number; headers: Record<string, string>; body: string; encoding?: 'base64' };
+}
+
+/** One piece of a streamed response: the head first, then the body in order. */
+export type EdgeFrame =
+  /** Pairs, not a record: a response may set several cookies. */
+  | { head: { status: number; headers: [string, string][] } }
+  | { chunk: string };
+
+export function isFrame(value: EdgeFrame | EdgeResult): value is EdgeFrame {
+  return 'head' in value || 'chunk' in value;
 }
 
 /** Validate and default an incoming job. Throws with a message naming the field. */
@@ -81,6 +96,7 @@ export function parseJob(raw: unknown): EdgeJob {
     source: parseSource(input.source),
     mail: parseMail(input.mail),
     check: input.check === true,
+    stream: input.stream === true,
     context: isPlainObject(input.context) ? input.context : {},
     env: isPlainObject(input.env) ? (input.env as Record<string, string>) : {},
     limits: { memoryLimitMb: limits.memoryLimitMb, timeoutMs: limits.timeoutMs },
@@ -91,6 +107,7 @@ export function parseJob(raw: unknown): EdgeJob {
       url: typeof request.url === 'string' && request.url.length > 0 ? request.url : 'http://edge.local/',
       headers: isPlainObject(request.headers) ? (request.headers as Record<string, string>) : {},
       body: typeof request.body === 'string' ? request.body : undefined,
+      bodyBase64: typeof request.bodyBase64 === 'string' ? request.bodyBase64 : undefined,
     },
   };
 }
@@ -125,7 +142,7 @@ function parseSource(raw: unknown): EdgeSource | undefined {
     const path = normalizeSourcePath(value.path);
     if (seen.has(path)) throw new Error(`source contains duplicate path: ${path}`);
     seen.add(path);
-    const bytes = decodeBase64(value.contentBase64, `source.files[${index}].contentBase64`);
+    const bytes = parseBase64(value.contentBase64, `source.files[${index}].contentBase64`);
     totalBytes += bytes.length;
     if (totalBytes > MAX_SOURCE_BYTES) throw new Error('source files exceed the 20 MB limit');
     return { path, contentBase64: value.contentBase64 };
@@ -147,10 +164,9 @@ function normalizeSourcePath(value: string): string {
   return path;
 }
 
-function decodeBase64(value: string, field: string): Uint8Array {
+function parseBase64(value: string, field: string): Uint8Array {
   try {
-    const binary = atob(value);
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const bytes = decodeBase64(value);
     if (base64(bytes).replace(/=+$/, '') !== value.replace(/=+$/, '')) throw new Error();
     return bytes;
   } catch {
@@ -158,9 +174,14 @@ function decodeBase64(value: string, field: string): Uint8Array {
   }
 }
 
-function base64(bytes: Uint8Array): string {
+export function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+}
+
+export function base64(bytes: Uint8Array): string {
   let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  // In slices: an argument list has a maximum length, and one call per byte is slow on a file.
+  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
   return btoa(binary);
 }
 

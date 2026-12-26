@@ -3,7 +3,7 @@ export type FunctionInvokeAuth =
     | { type: 'public' };
 
 export interface FunctionInvokeOptions<Body = unknown> {
-    /** JSON body passed to the edge function. */
+    /** A file, bytes, a form or text is sent as it is; anything else as JSON. */
     body?: Body;
     /**
      * Authentication override. By default the current session bearer is used.

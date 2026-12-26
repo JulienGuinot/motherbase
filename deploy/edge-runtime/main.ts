@@ -1,5 +1,5 @@
 import { WorkerPool } from './pool.ts';
-import { parseJob } from './protocol.ts';
+import { type EdgeFrame, type EdgeJob, type EdgeResult, parseJob } from './protocol.ts';
 
 const TOKEN_HEADER = 'x-edge-runtime-token';
 
@@ -25,12 +25,31 @@ export function createHandler({ pool, token }: EdgeRuntimeHandlerOptions) {
 
     try {
       const job = parseJob(await request.json());
-      return Response.json(await pool.run(job));
+      return job.stream ? streamed(pool, job) : Response.json(await pool.run(job));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return Response.json({ error: message }, { status: 400 });
     }
   };
+}
+
+/** The frames as the function produces them, one JSON line each, then the result. */
+function streamed(pool: WorkerPool, job: EdgeJob): Response {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  const encoder = new TextEncoder();
+  const abandoned = new AbortController();
+  // Rejects when the API drops the request, which it does when its client leaves.
+  writer.closed.catch(() => abandoned.abort());
+  const write = (line: EdgeFrame | EdgeResult) => writer.write(encoder.encode(JSON.stringify(line) + '\n'));
+
+  void pool.run(job, { write, signal: abandoned.signal })
+    .then(async (result) => {
+      await write(result);
+      await writer.close();
+    })
+    .catch(() => writer.abort().catch(() => {}));
+  return new Response(readable, { headers: { 'content-type': 'application/x-ndjson' } });
 }
 
 /** Compares every position up to the longest input to avoid early mismatch exits. */
