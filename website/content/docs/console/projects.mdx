@@ -119,8 +119,8 @@ untouched: while it is off, deploying or invoking one answers "Edge functions ar
 for this project". A project created with `edgeRuntime: false` never starts the container.
 
 **Realtime.** It runs inside the API, so turning it off removes no container: it saves the
-outbox worker (a query every 2 seconds and one open connection) and one insert per REST
-write. Changing it on a running project recreates the API container. While it is off,
+websockets and one insert per REST write. The outbox worker keeps running: it also sends the
+webhooks of writes made in SQL. Changing it on a running project recreates the API container. While it is off,
 websocket clients get a `connect_error` naming the reason and
 `POST /realtime/v1/api/broadcast` answers `503`.
 

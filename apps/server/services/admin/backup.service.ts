@@ -284,6 +284,7 @@ export class BackupService extends BaseContext {
       // Every type and table has a new oid. Pooled connections still hold plans
       // for the old ones; they reopen on the next query.
       await this.di.prisma?.$disconnect();
+      await this.di.TableWatchService?.resync();
     }
   }
 

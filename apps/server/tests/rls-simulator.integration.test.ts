@@ -360,7 +360,7 @@ describe('4.3 policy presets, verified by running them', () => {
     const triggers = await prisma.$queryRawUnsafe<any[]>(
       `SELECT tgname FROM pg_trigger WHERE tgrelid = 'sim_preset'::regclass AND NOT tgisinternal`
     );
-    expect(triggers).toEqual([{ tgname: 'motherbase_capture_write' }]);
+    expect(triggers.filter(({ tgname }) => !tgname.startsWith('motherbase_'))).toEqual([]);
 
     // And a delete now really deletes.
     await pool.withRlsTx(

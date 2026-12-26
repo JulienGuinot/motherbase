@@ -149,11 +149,11 @@ Source: `apps/server/controllers/edge-invoke.controller.ts`
 
 | Method | Path | Handler | Guards |
 |---|---|---|---|
-| `GET` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `POST` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `PUT` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `PATCH` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `DELETE` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
+| `GET` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `POST` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `PUT` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `PATCH` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `DELETE` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
 
 ## Edge functions: management
 

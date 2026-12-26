@@ -458,7 +458,9 @@ const bootstrap = async () => {
   // Don't advertise readiness before the DB is actually reachable.
   await dbReady;
 
-  if (NODE_ENV !== 'test' && env.REALTIME_ENABLED) {
+  if (NODE_ENV !== 'test') {
+    await container.resolve('TableWatchService').start(io);
+    // With realtime off too: it also delivers the webhooks of writes made in SQL.
     await container.resolve('RealtimeOutboxSchedulerService').start();
   }
 

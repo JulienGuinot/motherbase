@@ -39,6 +39,11 @@ export function realtimeModelRoom(model: string): string | null {
   return normalized ? `${ROOM_PREFIX}${normalized}` : null;
 }
 
+/** The table a room is about, or null for any other room. */
+export function modelOfRoom(room: string): string | null {
+  return room.startsWith(ROOM_PREFIX) ? room.slice(ROOM_PREFIX.length) : null;
+}
+
 export class SocketService extends BaseContext {
   private initialized = false;
   private io: Server | null = null;
@@ -151,7 +156,8 @@ export class SocketService extends BaseContext {
     }
 
     const operation = subscribe ? socket.join(room) : socket.leave(room);
-    Promise.resolve(operation).then(
+    // Leaving is noticed by TableWatchService itself, when the room empties.
+    Promise.resolve(operation).then(() => (subscribe ? this.di.TableWatchService.sync(model) : undefined)).then(
       () => {
         logActivity(
           'info',

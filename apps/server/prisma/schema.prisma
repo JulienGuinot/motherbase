@@ -697,6 +697,14 @@ model ProjectApiKey {
 }
 
 /// Transactional realtime events written by the data-plane mutation itself.
+/// Tables with a connected realtime subscriber. See TableWatchService.
+model RealtimeWatchedTable {
+  model String @id
+
+  @@map("realtime_watched_tables")
+  @@schema("platform")
+}
+
 model RealtimeOutbox {
   id             String    @id
   model          String
@@ -704,6 +712,9 @@ model RealtimeOutbox {
   action         String
   payloads       Json
   deleteAudience Json?
+  /// Who a change queued by a database trigger is for: `realtime` or `webhook`. Null when the API queued it.
+  destination    String?
+  ordinal        BigInt    @default(autoincrement())
   status         String    @default("pending")
   attempts       Int       @default(0)
   lastError      String?

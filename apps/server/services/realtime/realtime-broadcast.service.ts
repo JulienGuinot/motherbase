@@ -3,6 +3,7 @@ import BaseContext from '../../context/base-context';
 import { rlsContextFor } from '../../lib/rls-claims';
 import { quoteIdentStrict } from '../../lib/sql-identifier';
 import type { SubscriberIdentityGroup } from '../socket.service';
+import { visibleDeletedRows } from './deleted-row-visibility';
 
 export interface RealtimeModel {
   model: string;
@@ -41,7 +42,28 @@ export class RealtimeBroadcastService extends BaseContext {
     await this.deliver(model, action, payloads, deleteAudience, true);
   }
 
-  async captureDeleteAudience(model: RealtimeModel, rowIds: unknown[]): Promise<DeleteRealtimeAudience> {
+  /** Before the delete, while RLS can still be asked about the rows. */
+  captureDeleteAudience(model: RealtimeModel, rowIds: unknown[]): Promise<DeleteRealtimeAudience> {
+    return this.deleteAudience(model, rowIds, groups => this.visibleRowsByIdentity(model, rowIds, groups));
+  }
+
+  /** After a delete the API did not make. `rows` is the jsonb text of the whole rows. */
+  deletedRowsAudience(model: RealtimeModel, rowIds: unknown[], rows: string): Promise<DeleteRealtimeAudience> {
+    return this.deleteAudience(model, rowIds, async groups => new Map(await Promise.all(
+      groups.map(async group => [
+        group.key,
+        rowIds.length
+          ? await this.di.RlsPool.withRlsTx(rlsContextFor(group.user), client => visibleDeletedRows(client, model.dbName, rows))
+          : new Set<string>(),
+      ] as const),
+    )));
+  }
+
+  private async deleteAudience(
+    model: RealtimeModel,
+    rowIds: unknown[],
+    visibility: (groups: SubscriberIdentityGroup[]) => Promise<Map<string, Set<string>>>,
+  ): Promise<DeleteRealtimeAudience> {
     const enabled = await this.di.RealtimeAdminService?.isModelEnabled?.(model.model);
     if (enabled === false) return { mode: 'disabled' };
 
@@ -53,7 +75,7 @@ export class RealtimeBroadcastService extends BaseContext {
       return { mode: 'all', socketIds: new Set(groups.flatMap(group => group.socketIds)) };
     }
 
-    const visibleByIdentity = await this.visibleRowsByIdentity(model, rowIds, groups);
+    const visibleByIdentity = await visibility(groups);
     const socketIdsByRowId = new Map<string, Set<string>>();
     for (const rowId of rowIds) {
       const key = String(rowId);

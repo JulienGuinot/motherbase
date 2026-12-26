@@ -12,6 +12,7 @@ import { RealtimePostgresService } from '../services/realtime/realtime-postgres.
 import { RealtimeOutboxService } from '../services/realtime/realtime-outbox.service';
 import { RealtimeAuthorizationService } from '../services/realtime/realtime-authorization.service';
 import { RlsService } from '../services/admin/rls.service';
+import { lockOutbox } from './fixtures/outbox-lock';
 
 /**
  * The whole path of Realtime Broadcast from Database, with nothing mocked but
@@ -68,7 +69,10 @@ function nextBroadcast(channel: ReturnType<MotherbaseClient['channel']>, event: 
   return new Promise(resolve => channel.on('broadcast', { event }, message => resolve(message.payload)));
 }
 
+let unlockOutbox: () => Promise<void>;
+
 beforeAll(async () => {
+  unlockOutbox = await lockOutbox();
   await prisma.$executeRawUnsafe(`DELETE FROM "platform"."realtime_outbox"`);
   await prisma.$executeRawUnsafe(`DROP POLICY IF EXISTS rt_test_read ON realtime.messages`);
   await prisma.$executeRawUnsafe(
@@ -107,6 +111,7 @@ afterAll(async () => {
   await prisma.$executeRawUnsafe(`DROP POLICY IF EXISTS rt_test_read ON realtime.messages`);
   await prisma.$executeRawUnsafe(`DELETE FROM realtime.messages`);
   await pool.end();
+  await unlockOutbox();
 });
 
 describe('realtime broadcast from the database', () => {

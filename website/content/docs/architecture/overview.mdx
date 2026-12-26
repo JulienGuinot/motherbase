@@ -95,7 +95,7 @@ Five schedulers start in-process on boot (skipped when `NODE_ENV=test`), plus th
 | Storage cleanup | `StorageCleanupSchedulerService` | Removes orphaned objects |
 | Bucket deletion | `BucketDeletionSchedulerService` | Deferred, resumable bucket drops |
 | Data retention | `DataRetentionSchedulerService` | Applies retention windows |
-| Realtime outbox | `RealtimeOutboxSchedulerService` | Drains DB change events to Socket.IO |
+| Realtime outbox | `RealtimeOutboxSchedulerService` | Drains row changes to Socket.IO, and those made outside REST to webhooks |
 | Cron | `initCron` (`helpers/cron.helper.ts`) | Application cron jobs |
 
 ## Where to go next

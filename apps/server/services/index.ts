@@ -9,6 +9,7 @@ import { RealtimeOutboxSchedulerService } from './realtime/realtime-outbox-sched
 import { RealtimeTopicService } from './realtime/realtime-topic.service';
 import { RealtimePresenceService } from './realtime/realtime-presence.service';
 import { RealtimePostgresService } from './realtime/realtime-postgres.service';
+import { TableWatchService } from './realtime/table-watch.service';
 import { RealtimeAuthorizationService } from './realtime/realtime-authorization.service';
 import { ContentService } from './admin/content.service';
 import { initCron } from '../helpers/cron.helper';
@@ -61,6 +62,7 @@ import { StorageConnectionService } from './admin/storage-connection.service';
 import { AuthManager } from '../auth/auth-manager';
 import { RestApiService } from './rest-api/rest-api.service';
 import { EventDispatcherService } from './events/event-dispatcher.service';
+import { TableEventsService } from './events/table-events.service';
 import { RlsPool } from '../lib/rls-pool';
 import { RlsService } from './admin/rls.service';
 import { RlsSimulatorService } from './admin/rls-simulator.service';
@@ -101,6 +103,7 @@ export interface IServiceContainer {
   RealtimeTopicService: RealtimeTopicService;
   RealtimePresenceService: RealtimePresenceService;
   RealtimePostgresService: RealtimePostgresService;
+  TableWatchService: TableWatchService;
   RealtimeAuthorizationService: RealtimeAuthorizationService;
   ContentService: ContentService;
   AdminService: AdminService;
@@ -141,6 +144,7 @@ export interface IServiceContainer {
   AuthManager: AuthManager;
   RestApiService: RestApiService;
   EventDispatcherService: EventDispatcherService;
+  TableEventsService: TableEventsService;
   RlsPool: RlsPool;
   RlsService: RlsService;
   RlsSimulatorService: RlsSimulatorService;
@@ -206,6 +210,7 @@ export default {
   RealtimeTopicService: asClass(RealtimeTopicService).singleton(),
   RealtimePresenceService: asClass(RealtimePresenceService).singleton(),
   RealtimePostgresService: asClass(RealtimePostgresService).singleton(),
+  TableWatchService: asClass(TableWatchService).singleton(),
   RealtimeAuthorizationService: asClass(RealtimeAuthorizationService).singleton(),
   ContentService: asClass(ContentService).singleton(),
   StorageService: asClass(StorageService).singleton(),
@@ -257,6 +262,7 @@ export default {
   AuthManager: asClass(AuthManager).singleton(),
   RestApiService: asClass(RestApiService).singleton(),
   EventDispatcherService: asClass(EventDispatcherService).singleton(),
+  TableEventsService: asClass(TableEventsService).singleton(),
   RlsPool: asClass(RlsPool).singleton(),
   RlsService: asClass(RlsService).singleton(),
   RlsSimulatorService: asClass(RlsSimulatorService).singleton(),

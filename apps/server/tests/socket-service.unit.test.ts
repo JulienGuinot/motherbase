@@ -28,7 +28,7 @@ function createHarness() {
   const RealtimeAdminService = { setIO: vi.fn(), pushEvent: vi.fn() };
   const RealtimeTopicService = { join: vi.fn(), leave: vi.fn(), cleanup: vi.fn(), relay: vi.fn() };
   const RealtimePresenceService = { handleDisconnect: vi.fn() };
-  const service = new SocketService({ RealtimeAdminService, RealtimeTopicService, RealtimePresenceService } as any);
+  const service = new SocketService({ RealtimeAdminService, RealtimeTopicService, RealtimePresenceService, TableWatchService: { sync: async () => {} } } as any);
   service.initialize(io);
 
   const connect = (id: string, user?: { id: string; role: string }) => {
@@ -66,7 +66,7 @@ describe('SocketService realtime rooms', () => {
     const ack = vi.fn();
 
     client.receive(REALTIME_SOCKET_EVENTS.subscribe, ' Products ', ack);
-    await Promise.resolve();
+    await vi.waitFor(() => expect(ack).toHaveBeenCalled());
 
     expect(client.socket.join).toHaveBeenCalledWith(realtimeModelRoom('products'));
     expect(ack).toHaveBeenCalledWith({ ok: true, model: 'products' });

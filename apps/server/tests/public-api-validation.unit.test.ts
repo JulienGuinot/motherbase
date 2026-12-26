@@ -52,6 +52,7 @@ describe('public API request validation', () => {
       SettingsService: { get: async () => null },
       RealtimePresenceService: { sendStateTo: () => {} },
       RealtimePostgresService: { register: () => {} },
+      TableWatchService: { sync: async () => {} },
     } as any);
     const socket: any = { id: 's1', data: {}, join: async () => {} };
 

@@ -8,16 +8,13 @@ Motherbase Realtime runs on Socket.IO (`/ws`) and exposes Supabase-style SDK cha
 
 | Feature | What it carries | Source |
 |---|---|---|
-| `postgres_changes` | row INSERT/UPDATE/DELETE | REST writes → outbox → RLS check |
+| `postgres_changes` | row INSERT/UPDATE/DELETE | any write → outbox → RLS check |
 | `broadcast` | arbitrary app messages | other clients, or `POST /realtime/v1/api/broadcast` |
 | `presence` | who is here + their state | in-memory, per server process |
 
-<Warning>
-`postgres_changes` only sees writes made **through the REST API** (`client.from(...)`). A row
-written inside an `rpc()` function, by a trigger, a `pg_cron` job, the SQL editor or a direct
-connection produces no event. This is the main difference from Supabase, which reads the WAL.
-See [Delivery](#delivery) for the workarounds.
-</Warning>
+`postgres_changes` hears every write to a `public` table: the REST API, an `rpc()` function, a
+trigger, a `pg_cron` job, the SQL editor or a direct connection. See [Delivery](#delivery) for the
+few exceptions.
 
 ## Subscribe with the SDK
 
@@ -356,6 +353,11 @@ audience is **captured before the delete** and stored on the outbox row (`all` o
 by row id). Retries are scoped to those captured socket ids, so a reconnect or a restart never
 replays a delete to a session whose pre-delete visibility cannot be proven.
 
+A delete made outside the REST API was not asked about beforehand. Its audience is decided from the
+deleted row's last values: the table's own `SELECT` policies are evaluated on them, as each
+subscriber. A policy that reads other tables sees them as they are after the delete, so a row
+removed together with its parent by `ON DELETE CASCADE` may reach nobody.
+
 On a **public** channel, broadcast and presence are not RLS-checked — topic membership is the
 only gate. Anyone able to guess a topic name can join it, so derive topic names from ids the
 user already holds, or use a private channel.
@@ -427,15 +429,17 @@ and drained by a worker with a 60 s lease, a heartbeat, and up to 8 attempts. A 
 commit and broadcast therefore loses nothing. The worker is woken by Postgres `LISTEN/NOTIFY`
 with a 2 s poll as a fallback. See [background jobs](/docs/architecture/background-jobs/).
 
-Only writes that go **through the REST engine** produce events — insert, bulk insert, update,
-delete, upsert, and writes made with `Prefer: return=minimal`. A write performed inside an
-`.rpc()` function body, by a database trigger, from the SQL editor, or from a direct `psql`
-session or raw SQL migration changes no outbox row and broadcasts nothing.
+The REST engine queues its own writes. Every other write is queued by statement triggers
+(`motherbase_events_insert`, `_update`, `_delete`) that Motherbase attaches to each table of `public`,
+including those created later. They queue only for a table with a connected subscriber or a matching
+[webhook](/docs/platform/events-and-webhooks/), so a table nobody listens to costs one lookup per
+statement. An event that cannot be queued raises a PostgreSQL warning; it never fails the write.
 
-This is the one structural difference from Supabase, which reads the replication stream (WAL)
-and therefore sees every write however it was made. If a subscriber depends on events from a
-function or a trigger, have the caller write through REST, or broadcast explicitly on a
-channel.
+Three writes send no event:
+
+- a statement that changes more than **10,000 rows** (it raises a warning instead),
+- `TRUNCATE`,
+- a write made with triggers off (`session_replication_role = replica`, `DISABLE TRIGGER ALL`).
 
 ### Queue depth
 

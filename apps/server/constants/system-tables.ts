@@ -13,7 +13,7 @@ const SYSTEM_MODELS = new Set([
   'User', 'Session', 'Account', 'Verification', 'PkceCode', 'AuthAuditLogEntry', 'Jwks', 'TwoFactor',
   'Organization', 'Member', 'Invitation', 'Passkey', 'ApiKey', 'SsoProvider', 'Team', 'TeamMember',
   'Device', 'AppSetting', 'Webhook', 'WebhookDelivery', 'EdgeFunction', 'EdgeFunctionLog', 'EdgeFunctionSecret',
-  'ProjectApiKey', 'RealtimeOutbox', 'SchemaMigration', 'GitRepoLink', 'RequestLog', 'RestWriteRequest',
+  'ProjectApiKey', 'RealtimeOutbox', 'RealtimeWatchedTable', 'SchemaMigration', 'GitRepoLink', 'RequestLog', 'RestWriteRequest',
   'RestWriteChange', 'LogDrain', 'StudioContent', 'StudioContentFolder',
   'File', 'Bucket', 'S3AccessKey', 'S3MultipartUpload', 'S3MultipartPart', 'BucketToken', 'BucketCors',
   'BucketWebhook', 'BucketDeletionJob',

@@ -155,6 +155,11 @@ export function assertEmbeddable(table: CatalogTable): void {
   }
 }
 
+/** The columns a `deleted` event carries: `id`, or the primary key of a table that has none. */
+export function deletedIdentity({ columns, primaryKey }: Pick<CatalogTable, 'columns' | 'primaryKey'>): string[] {
+  return columns.some(column => column.name === 'id') ? ['id'] : primaryKey;
+}
+
 /** Schema-qualified, quoted relation. Never depends on the session search_path. */
 export function relationSql(model: RestModelMeta): string {
   return `${quoteIdent(model.schema)}.${quoteIdent(model.dbName)}`;
