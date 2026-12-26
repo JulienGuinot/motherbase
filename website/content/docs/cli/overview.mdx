@@ -64,9 +64,8 @@ Every command and subcommand the CLI registers (`packages/cli/src/commands`), in
 | `stop` | Stop the local docker compose stack | — |
 | `deploy` | Rebuild and start the local docker compose stack | — |
 | `logs` | Follow logs from the local docker compose stack | — |
-| `db` | Database: tables, SQL, dumps, restores, indexes, types, roles, publications | `tables`, `sql`, `backup`, `restore`, `backups`, `push`, `pull`, `diff`, `reset`, `dump`, `seed`, `indexes`, `types`, `roles`, `column-privileges`, `publications`, `cron`, `lint` |
-| `backups` | List and restore database backups | `list`, `restore` |
-| `migrations` |  | `new`, `list`, `diff`, `get`, `create`, `apply`, `rollback`, `up`, `down`, `repair`, `squash`, `fetch` |
+| `db` | Database: tables, SQL, dumps, indexes, types, roles, publications | `tables`, `sql`, `push`, `pull`, `diff`, `reset`, `dump`, `seed`, `indexes`, `types`, `roles`, `column-privileges`, `publications`, `cron`, `lint` |
+| `backups` | Database backups on the server: take, list, restore, schedule | `list`, `create`, `restore`, `config` |
 | `migration` | Schema migrations: local files and the remote history | `new`, `list`, `diff`, `get`, `create`, `apply`, `rollback`, `up`, `down`, `repair`, `squash`, `fetch` |
 | `import` | Import a Supabase project (schema, data, auth, storage, edge functions, secrets) | — |
 | `test` | Run database tests (pgTAP) | `db` |
@@ -74,7 +73,7 @@ Every command and subcommand the CLI registers (`packages/cli/src/commands`), in
 | `rls` | Row-level security (tables, policies, presets, simulator, lint) | `list`, `enable`, `disable`, `policy`, `preset`, `simulate`, `lint` |
 | `users` | Project auth users | `list`, `get`, `create`, `update`, `delete`, `reset-password`, `promote`, `demote`, `revoke-sessions`, `deactivate`, `impersonate`, `audit` |
 | `storage` | Storage buckets and objects (ss:///bucket/key paths) | `buckets`, `ls`, `cp`, `mv`, `rm` |
-| `functions` | Edge functions (repo files, deploy, invoke, logs) | `list`, `get`, `new`, `deploy`, `pull`, `serve`, `delete`, `invoke`, `logs`, `download` |
+| `functions` | Edge functions (repo files, deploy, invoke, logs) | `list`, `get`, `new`, `deploy`, `download`, `serve`, `delete`, `invoke`, `logs` |
 | `secrets` | Edge function secrets | `list`, `set`, `unset` |
 | `keys` | Project API keys (publishable and secret) | `list`, `create`, `revoke` |
 | `realtime` | Realtime configuration and channels | `config`, `channels` |

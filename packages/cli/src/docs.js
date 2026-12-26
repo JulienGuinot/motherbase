@@ -15,6 +15,7 @@
 // `test/docs.test.js` fails when the committed copy no longer matches.
 
 const { registry, groups } = require('./commands');
+const { visibleNames } = require('./commands/_util');
 
 /** Escape the pipe so a usage string containing one cannot break the table. */
 const cell = value => String(value ?? '').replace(/\|/g, '\\|');
@@ -31,7 +32,7 @@ function usageCell(usage) {
  */
 function sections() {
   const grouped = new Set(groups.flatMap(group => group.names));
-  const ungrouped = Object.keys(registry).filter(name => !grouped.has(name));
+  const ungrouped = visibleNames(registry).filter(name => !grouped.has(name));
   const all = groups.map(group => ({ title: group.title, names: group.names }));
   if (ungrouped.length) all.push({ title: 'Ungrouped', names: ungrouped });
   return all;
@@ -53,7 +54,9 @@ function renderCommandDocs() {
 
     for (const [name, entry] of entries) {
       lines.push(`| \`${cell(name)}\` | ${usageCell(entry.usage)} | ${cell(entry.summary)} |`);
-      for (const [sub, subEntry] of Object.entries(entry.subcommands ?? {})) {
+      const subcommands = entry.subcommands ?? {};
+      for (const sub of visibleNames(subcommands)) {
+        const subEntry = subcommands[sub];
         lines.push(
           `| \`${cell(name)} ${cell(sub)}\` | ${usageCell(subEntry.usage)} | ${cell(subEntry.summary)} |`,
         );

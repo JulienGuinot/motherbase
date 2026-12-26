@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { renderCommandDocs } = require('../src/docs');
+const { visibleNames } = require('../src/commands/_util');
 const { registry, groups } = require('../src/commands');
 
 // The published CLI reference was a strict subset of the shipped CLI: thirteen
@@ -13,9 +14,9 @@ const { registry, groups } = require('../src/commands');
 
 test('every registry command reaches the table', () => {
   const markdown = renderCommandDocs();
-  for (const [name, entry] of Object.entries(registry)) {
+  for (const name of visibleNames(registry)) {
     assert.ok(markdown.includes(`| \`${name}\` |`), `missing command: ${name}`);
-    for (const sub of Object.keys(entry.subcommands ?? {})) {
+    for (const sub of visibleNames(registry[name].subcommands ?? {})) {
       assert.ok(markdown.includes(`| \`${name} ${sub}\` |`), `missing subcommand: ${name} ${sub}`);
     }
   }
@@ -23,7 +24,7 @@ test('every registry command reaches the table', () => {
 
 test('a command no group names still renders, under Ungrouped', () => {
   const named = new Set(groups.flatMap(group => group.names));
-  const orphans = Object.keys(registry).filter(name => !named.has(name));
+  const orphans = visibleNames(registry).filter(name => !named.has(name));
   const markdown = renderCommandDocs();
   // `completion` is grouped today; this asserts the fallback exists rather than
   // that it is currently used, because the failure it prevents is silent.

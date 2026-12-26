@@ -71,9 +71,10 @@ Global flags: `-o/--output pretty|json|yaml|env` (`--json` is `-o json`),
 `-h/--help`, `-v/--version`.
 
 Commands follow the Supabase CLI's names. Where Motherbase already had its own
-name, both work: `projects api-keys` / `keys list`, `backups list|restore` /
-`db backups|restore`, `functions download` / `functions pull`, `db lint` /
-`rls lint`, `gen types --lang <l>` / `gen types <l>`.
+name, both work: `projects api-keys` / `keys list`, `db lint` / `rls lint`,
+`gen types --lang <l>` / `gen types <l>`. Four old names still run and say what
+replaces them: `migrations` (`migration`), `db backup|backups|restore`
+(`backups create|list|config|restore`) and `functions pull` (`functions download`).
 
 - **Connection**: `login`, `logout`, `whoami`, `link`, `unlink`, `status`
 - **Orgs & projects (Console)**: `orgs list|create`, `projects list|create|start|stop|restart|update|rebuild|delete|logs|info|limits|api-keys`
@@ -81,10 +82,10 @@ name, both work: `projects api-keys` / `keys list`, `backups list|restore` /
 - **Domains (Console)**: `domains create --custom-hostname <host>`, `domains get|reverify|activate|delete`
 - **Database access**: `network-restrictions get|update --db-allow-cidr <cidr> ...`, `ssl-enforcement get|update --enable-db-ssl-enforcement|--disable-db-ssl-enforcement`
 - **Local self-host** (docker compose): `init`, `start`, `stop`, `deploy`, `logs`
-- **Database**: `db push|pull|diff|reset|dump|seed`, `db tables|sql|backup|restore|backups|lint`, `backups list|restore`, `test db`
+- **Database**: `db push|pull|diff|reset|dump|seed`, `db tables|sql|lint`, `backups list|create|restore|config`, `test db`
 - **Database objects**: `db indexes list|create|drop`, `db types list|create|add-value|rename-value|drop`, `db roles list|create|alter|drop`, `db column-privileges list|grant|revoke`, `db publications list|create|alter|drop`
 - **Postgres config**: `postgres-config get [--all]`, `postgres-config update --config k=v [--scope database|role|system] [--replace-existing-overrides]`, `postgres-config delete --config k1,k2`
-- **Migrations**: `migration new|list|up|down|repair|squash|fetch|diff|get|create|apply|rollback` (`migrations` is an alias)
+- **Migrations**: `migration new|list|up|down|repair|squash|fetch|diff|get|create|apply|rollback`
 - **Import**: `import --from-supabase <conn> [--preview] [--no-data] [--no-auth]`
 - **RLS**: `rls list|enable|disable`, `rls policy create|delete`
 - **Users**: `users list|get|create|update|delete|reset-password|promote|demote|revoke-sessions|audit`
@@ -137,7 +138,7 @@ that fails, and nothing of that file is recorded. `db diff` replays the local
 migrations into a throwaway database on the same server and compares tables,
 columns and indexes: review what it writes. With no local migration yet, `db
 pull` writes the remote schema itself, from `pg_dump`. `db dump` used to take a
-server-side backup; that is `db backup` now.
+server-side backup; that is `backups create` now.
 
 ## Type generation
 

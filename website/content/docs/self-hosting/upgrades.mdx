@@ -97,9 +97,9 @@ A migration failure exits the container before the API starts. During a project 
 Runtime upgrades do not replace schemas managed by your own project migration workflow. The existing updates guide documents:
 
 ```bash
-motherbase migrations list
-motherbase migrations diff
-motherbase migrations apply <id>
+motherbase migration list
+motherbase migration diff
+motherbase migration apply <id>
 ```
 
 Use direct `npm run prisma:deploy` only for maintenance when you have verified which database `DATABASE_URL` targets.

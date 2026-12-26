@@ -43,6 +43,17 @@ function alias(entry, usage, summary = entry.summary) {
   return { ...entry, usage, summary };
 }
 
+// A name a command had before. It still runs, with a line on stderr naming
+// `to`, and shows in no help, completion or reference.
+function renamed(entry, to) {
+  return { ...entry, renamedTo: to };
+}
+
+/** The names of a command map to show: every one but the renamed. */
+function visibleNames(commands) {
+  return Object.keys(commands).filter(name => !commands[name].renamedTo);
+}
+
 // Parse a dotenv file: `KEY=value`, `export KEY=value`, `#` comments, and
 // single- or double-quoted values (double quotes expand \n).
 function parseDotenv(text) {
@@ -103,4 +114,4 @@ function resolveInside(root, ...parts) {
   return target;
 }
 
-module.exports = { parseKeyValues, output, alias, parseDotenv, requireArg, splitRef, consoleProjectPath, resolveInside };
+module.exports = { parseKeyValues, output, alias, renamed, visibleNames, parseDotenv, requireArg, splitRef, consoleProjectPath, resolveInside };

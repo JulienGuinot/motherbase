@@ -2,6 +2,7 @@
 
 const path = require("path");
 const { registry, groups } = require("./commands");
+const { visibleNames } = require("./commands/_util");
 const { createContext, CliError } = require("./context");
 const { FORMATS } = require("./format");
 const ui = require("./ui");
@@ -221,7 +222,7 @@ function commandHelp(name, entry, trail) {
   }
   if (entry.subcommands) {
     ui.print(ui.color.bold("Subcommands"));
-    const subs = Object.keys(entry.subcommands);
+    const subs = visibleNames(entry.subcommands);
     const width = subs.reduce((m, k) => Math.max(m, k.length), 0) + 2;
     for (const sub of subs) {
       const s = entry.subcommands[sub];
@@ -256,12 +257,17 @@ async function main(argv) {
 
   // Descend into subcommands.
   let current = entry;
+  let renamedTo = entry.renamedTo;
   const trail = [name];
   const rest = positionals.slice(1);
   while (current.subcommands && rest.length && current.subcommands[rest[0]]) {
     current = current.subcommands[rest[0]];
+    renamedTo = current.renamedTo ?? renamedTo;
     trail.push(rest.shift());
   }
+
+  if (renamedTo)
+    ui.warn(`\`${trail.join(" ")}\` is an old name: use \`motherbase ${renamedTo}\`.`);
 
   // Help requested, or a group with no runnable action here.
   if (flags.help || (!current.run && !current.subcommands)) {

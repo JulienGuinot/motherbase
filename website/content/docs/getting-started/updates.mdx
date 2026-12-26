@@ -85,9 +85,9 @@ A project running your own `API_IMAGE` belongs to no release: **Update** pulls t
 Runtime updates do not replace your application schema. Apply project schema changes with the migration workflow:
 
 ```bash
-motherbase migrations list
-motherbase migrations diff
-motherbase migrations apply <id>
+motherbase migration list
+motherbase migration diff
+motherbase migration apply <id>
 ```
 
 Motherbase's own schema (`auth`, `storage`, `platform`) is migrated by each project's API

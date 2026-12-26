@@ -2,7 +2,7 @@
 
 // `migration`: Supabase's name for the group. The server-side lifecycle
 // (list/diff/get/create/apply/rollback) and the local `new` scaffold live
-// together here; `migrations` is registered as an alias of this entry.
+// together here.
 
 const fs = require('fs');
 const path = require('path');

@@ -81,7 +81,7 @@ motherbase db sql -e "select now()"
 ```
 
 <Warning>
-`db sql`, `db restore`, destructive deletes, and imports are admin operations. The CLI requires confirmation flags or prompts for destructive paths.
+`db sql`, `backups restore`, destructive deletes, and imports are admin operations. The CLI requires confirmation flags or prompts for destructive paths.
 </Warning>
 
 ## Deploy an edge function
@@ -168,7 +168,7 @@ statements) plus where each migration came from and whether it is applied. Schem
 `storage`, `platform`, `realtime`, `vault`, `pgmq_public`, extension schemas) are never dumped or reset. Each migration
 runs one statement at a time in its own transaction.
 
-`motherbase migrations` (alias of `migration`) also drives the Studio-authored migrations of Database → Migrations
+`motherbase migration` also drives the Studio-authored migrations of Database → Migrations
 (`create`, `apply`, `rollback`, `get`). The full list is in the [command reference](/docs/cli/commands/).
 
 ## CI example

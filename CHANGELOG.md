@@ -97,6 +97,10 @@ Version**: they no longer move on their own.
 - Console: the role `member` is gone. It granted exactly what `developer` does;
   accounts that have it are shown and treated as `developer`, and the users API
   no longer accepts it. Organization membership roles are unchanged.
+- CLI: one name per command. `backups list|create|restore|config` replaces
+  `db backup`, `db backups` and `db restore`, `functions download` replaces
+  `functions pull`, and `migration` replaces `migrations`. The old names still
+  run, say the new one on stderr, and are out of the help and the reference.
 
 ## [1.5.0] - 2026-12-23
 
