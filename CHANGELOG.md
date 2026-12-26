@@ -43,6 +43,8 @@ Version**: they no longer move on their own.
   `MAX_UPLOAD_MB`.
 - The `websocket` and `image-transform` function templates are gone: neither
   could run here. Storage resizes images on its own. A `streaming` one is new.
+- A project stopped by auto-pause starts again on the next request, which waits
+  for it. It used to answer `404` until someone pressed **Start**.
 - Webhooks and `postgres_changes` hear every write to a `public` table. They used
   to hear only the REST API: an `rpc()` function, a trigger, a cron job, the SQL
   editor and a direct connection were silent. A webhook on `*` receives more

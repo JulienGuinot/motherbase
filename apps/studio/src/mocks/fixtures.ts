@@ -15,7 +15,7 @@ export const projects = [
     createdAt: iso(86_400_000 * 12),
     status: 'running' as const,
   },
-  { name: 'staging', domain: 'staging.localhost', createdAt: iso(86_400_000 * 3), status: 'stopped' as const },
+  { name: 'staging', domain: 'staging.localhost', createdAt: iso(86_400_000 * 3), status: 'stopped' as const, paused: true },
 ];
 
 export const dns = {

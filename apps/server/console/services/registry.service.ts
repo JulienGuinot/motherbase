@@ -16,11 +16,22 @@ export interface ProjectSummary {
   storageDomain: string;
   createdAt: string;
   status: 'running' | 'stopped';
+  /** Stopped by auto-pause: the next request starts it again. */
+  paused?: true;
   apiUrl?: string;
   storageUrl?: string;
   /** Present on preview branches only. */
   branch?: BranchInfo;
 }
+
+/** A hostname Traefik routes to a project, and which of its services answers. */
+export interface ProjectHost {
+  project: string;
+  kind: 'api' | 'storage';
+}
+
+/** How long the hostname table is reused: anyone can ask for any hostname. */
+const HOSTS_TTL_MS = 5_000;
 
 /**
  * Lifetime of one `docker ps` sample. Short on purpose: it exists to collapse
@@ -93,6 +104,7 @@ export class Registry {
           storageDomain: m.storageDomain,
           createdAt: m.createdAt,
           status: isUp ? 'running' : 'stopped',
+          ...(!isUp && m.pausedAt ? { paused: true as const } : {}),
           apiUrl: m.apiUrl,
           storageUrl: m.storageUrl,
           ...(m.branch ? { branch: m.branch } : {}),
@@ -106,6 +118,31 @@ export class Registry {
 
   async get(name: string): Promise<ProjectSummary | undefined> {
     return (await this.list()).find(p => p.name === name);
+  }
+
+  private hosts: { at: number; value: Map<string, ProjectHost> } | null = null;
+
+  /** The project a public hostname belongs to, custom domains included. */
+  async findHost(hostname: string): Promise<ProjectHost | undefined> {
+    if (!this.hosts || Date.now() - this.hosts.at >= HOSTS_TTL_MS) {
+      this.hosts = { at: Date.now(), value: await this.readHosts() };
+    }
+    return this.hosts.value.get(hostname);
+  }
+
+  private async readHosts(): Promise<Map<string, ProjectHost>> {
+    const hosts = new Map<string, ProjectHost>();
+    for (const project of await this.fsx.readdir(this.cfg.projectsDir).catch(() => [] as string[])) {
+      if (!SLUG_RE.test(project)) continue;
+      const env = await this.fsx.readFile(path.join(this.cfg.projectsDir, project, '.env.prod'), 'utf8').catch(() => '');
+      const value = (key: string) => env.match(new RegExp(`^${key}=(.*)$`, 'm'))?.[1].trim() ?? '';
+      // The rule Traefik itself reads, see lib/custom-domains.
+      const custom = [...value('API_HOST_RULE').matchAll(/Host\(`([^`]+)`\)/g)].map(match => match[1]);
+      for (const host of [value('PROJECT_DOMAIN'), ...custom]) if (host) hosts.set(host, { project, kind: 'api' });
+      const storage = value('STORAGE_DOMAIN');
+      if (storage) hosts.set(storage, { project, kind: 'storage' });
+    }
+    return hosts;
   }
 
   async platformToken(name: string): Promise<string | undefined> {

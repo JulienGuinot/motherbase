@@ -104,7 +104,17 @@ services:
       - traefik.http.routers.console.entrypoints=websecure
       - traefik.http.routers.console.tls.certresolver=letsencrypt
       - traefik.http.routers.console.priority=1000
+      - traefik.http.routers.console.service=console
       - traefik.http.services.console.loadbalancer.server.port=5500
+      # Every hostname no running container claims, last of all: a project that
+      # auto-pause stopped is started by the request that asks for it. The
+      # certificate is the one Traefik already holds for that hostname.
+      - traefik.http.routers.console-wake.rule=PathPrefix(`/`)
+      - traefik.http.routers.console-wake.entrypoints=websecure
+      - traefik.http.routers.console-wake.tls=true
+      - traefik.http.routers.console-wake.priority=1
+      - traefik.http.routers.console-wake.service=console-wake
+      - traefik.http.services.console-wake.loadbalancer.server.port=5502
 
 networks:
   orchestration:

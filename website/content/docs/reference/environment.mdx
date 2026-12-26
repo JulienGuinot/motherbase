@@ -318,6 +318,7 @@ Only needed when running the multi-project Platform Console.
 | `UPDATE_CHECK_URL` | Motherbase's GitHub releases | Where the Console reads the newest version from. `off` checks nothing |
 | `APP_VERSION` | the `package.json` version | The version the Console reports as running and compares against `UPDATE_CHECK_URL` |
 | `CONSOLE_PORT` | `5500` | Console HTTP port |
+| `CONSOLE_WAKE_PORT` | `5502` | Listener that starts a paused project when a request arrives for it |
 | `CONSOLE_JWT_SECRET` | dev fallback only | Signs Console operator sessions. **Required in prod mode, minimum 32 characters** — the Console refuses to boot otherwise |
 | `CONSOLE_ADMIN_EMAIL` | `admin@example.com` | Seeded first owner |
 | `CONSOLE_ADMIN_PASSWORD_HASH_B64` | empty | Base64 of the owner's bcrypt hash. Base64 because Compose mangles `$` through `${}` interpolation |

@@ -72,6 +72,15 @@ services:
     networks:
       - traefik_proxy
       - orchestration
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik_proxy
+      # See docker-compose.yml: a request for a paused project starts it.
+      - traefik.http.routers.console-wake.rule=PathPrefix(`/`)
+      - traefik.http.routers.console-wake.entrypoints=web
+      - traefik.http.routers.console-wake.priority=1
+      - traefik.http.routers.console-wake.service=console-wake
+      - traefik.http.services.console-wake.loadbalancer.server.port=5502
 
 volumes:
   console_projects:

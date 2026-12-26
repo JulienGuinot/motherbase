@@ -12,7 +12,7 @@ import { Orchestrator } from './services/orchestrator.service';
 import { Registry } from './services/registry.service';
 import { UpdateService } from './services/update.service';
 import { platformRouter } from './routes/platform.routes';
-import { proxyRouter } from './routes/proxy.routes';
+import { defaultProbe, proxyRouter } from './routes/proxy.routes';
 import { previewRouter, sweepPreviews } from './routes/preview.routes';
 import { usersRouter } from './routes/users.routes';
 import { PlatformUsersService } from './services/users.service';
@@ -27,6 +27,8 @@ import { ProjectDefaultsStore } from './services/project-defaults.service';
 import { PlatformMetricsService } from './services/metrics.service';
 import { AlertsService } from './services/alerts.service';
 import { ConsoleMailService } from './services/console-mail.service';
+import { WakeService } from './services/wake.service';
+import { createWakeServer } from './wake-server';
 import { AutoPauseService } from './services/auto-pause.service';
 import { proxyMetrics } from './services/proxy-metrics.service';
 import { OrchestrationClient, createOrchestrationExec } from './orchestration/client';
@@ -148,6 +150,8 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
   }).start();
   new AutoPauseService({ registry, orchestrator, admin, proxy: proxyMetrics, logs }).start();
 
+  const wake = new WakeService({ registry, orchestrator, probe: defaultProbe, logs });
+
   const orgs = OrgStore.open(cfg.projectsDir);
   await backfillOrgs(orgs, users, registry, logs);
 
@@ -161,6 +165,7 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
     metrics,
     registry,
     orchestrator,
+    wake,
     orgs,
     // The org-wide AI key. Sealed with the console session secret (see
     // helpers/secret-box) and pushed into each project's .env.prod by the
@@ -278,7 +283,7 @@ function schedulePreviewSweep({ cfg, orchestrator, registry, logs }: ConsoleServ
   timer.unref();
 }
 
-export async function createConsoleApp(overrides?: ConsoleOverrides) {
+export async function createConsole(overrides?: ConsoleOverrides) {
   // Mutable copy of the env-derived config, shared by reference across every
   // service. Persisted overrides are merged in; runtime edits mutate it live.
   const saved = loadSettingsSync(consoleConfig.projectsDir);
@@ -296,12 +301,19 @@ export async function createConsoleApp(overrides?: ConsoleOverrides) {
   if (cfg.studioEnabled) await mountStudioRoutes(app);
   else mountStudioOffRoutes(app);
   schedulePreviewSweep(services);
-  return app;
+  return { app, wakeServer: createWakeServer(services.wake) };
+}
+
+export async function createConsoleApp(overrides?: ConsoleOverrides) {
+  return (await createConsole(overrides)).app;
 }
 
 if (require.main === module) {
-  createConsoleApp()
-    .then(app => app.listen(consoleConfig.port, () => console.log(`Console on :${consoleConfig.port}`)))
+  createConsole()
+    .then(({ app, wakeServer }) => {
+      app.listen(consoleConfig.port, () => console.log(`Console on :${consoleConfig.port}`));
+      wakeServer.listen(consoleConfig.wakePort);
+    })
     .catch(err => {
       console.error('[console] failed to start:', err);
       process.exit(1);

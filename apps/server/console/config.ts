@@ -72,6 +72,8 @@ export const consoleConfig = {
   scheme: schemeFor(mode),
   domainSuffix: domainSuffixFor(mode, process.env.PLATFORM_DOMAIN_SUFFIX ?? ''),
   port: Number(process.env.CONSOLE_PORT ?? 5500),
+  /** Where Traefik sends requests for a paused project. Reached over the Docker network only. */
+  wakePort: Number(process.env.CONSOLE_WAKE_PORT ?? 5502),
   // No production fallback: this signs console owner sessions, and a hardcoded
   // default is a public credential. Empty in prod is rejected at boot by
   // assertConsoleSecret() rather than at import time (config is imported by

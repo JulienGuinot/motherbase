@@ -16,7 +16,7 @@ function serviceFor(options: {
     registry: { list: async () => [{ name: 'demo', status: options.status ?? 'running' }] },
     orchestrator: {
       readRuntimeOptions: async () => ({ edgeRuntime: true, realtime: true, autoPauseMinutes: options.autoPauseMinutes ?? 60 }),
-      stop,
+      pause: stop,
     },
     admin: { request: (async () => { if (activity instanceof Error) throw activity; return activity; }) as never },
     proxy: { lastAt: () => options.proxiedAt ?? 0 },

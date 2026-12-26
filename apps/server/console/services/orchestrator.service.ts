@@ -115,7 +115,19 @@ export class Orchestrator {
 
   private async run(name: string, action: ComposeAction) {
     this.assertProjectName(name);
-    return this.serialize(name, () => this.runDockerAction(name, action));
+    return this.serialize(name, async () => {
+      const result = await this.runDockerAction(name, action);
+      // An operator's Stop is not a pause: no request may start the project again.
+      if (action === 'stop') await this.markPaused(name, null);
+      return result;
+    });
+  }
+
+  private async markPaused(name: string, at: Date | null): Promise<void> {
+    if (!this.fsx.readFile) return;
+    const manifest = JSON.parse(await this.fsx.readFile(this.manifestFile(name), 'utf8').catch(() => 'null'));
+    if (!manifest || Boolean(manifest.pausedAt) === Boolean(at)) return;
+    await this.fsx.writeFile(this.manifestFile(name), JSON.stringify({ ...manifest, pausedAt: at?.toISOString() }, null, 2));
   }
 
   /**
@@ -239,6 +251,16 @@ export class Orchestrator {
 
   stop(name: string) {
     return this.run(name, 'stop');
+  }
+
+  /** Stop a project the next request starts again (see WakeService). */
+  async pause(name: string) {
+    this.assertProjectName(name);
+    return this.serialize(name, async () => {
+      // Marked first: a crash in between must not leave it stopped for good.
+      await this.markPaused(name, new Date());
+      return this.runDockerAction(name, 'stop');
+    });
   }
 
   restart(name: string) {

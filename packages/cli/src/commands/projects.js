@@ -76,7 +76,7 @@ const subcommands = {
     async run(ctx) {
       const data = await api.consoleRequest(ctx, 'GET', '/projects');
       output(ctx, data, (rows, ui) =>
-        ui.table(Array.isArray(rows) ? rows : [], [
+        ui.table((Array.isArray(rows) ? rows : []).map(row => (row.paused ? { ...row, status: 'paused' } : row)), [
           { key: 'name', label: 'NAME' },
           { key: 'status', label: 'STATUS' },
           { key: 'domain', label: 'DOMAIN' },

@@ -140,11 +140,19 @@ The API's clock starts when its process does, so a project that was just started
 delay before it can be paused again. A project whose API does not answer, or runs an image
 that predates `lastActivityAt`, is never paused.
 
+**Waking up.** The next request for a paused project starts it again. Traefik sends the requests
+no running container claims to a small listener in the Console (port `5502`, separate from the
+Console itself), which starts the project, waits for it and passes the request on. The caller
+sees a slow answer, usually a few seconds, instead of an error. Past 60 seconds it gets a `503`
+with `Retry-After`. This covers the project domain, its custom domain and its storage domain.
+
+Three things leave a project paused: a request to `/api/health-check` (it answers `503`, so an
+uptime monitor does not keep the project awake), a request to an admin path, and an operator's
+**Stop**: a project stopped by hand stays stopped.
+
 <Warning>
-Nothing wakes a paused project. Its hostname answers `404` and its cron jobs, scheduled
-functions and scheduled backups do not run until someone presses **Start**. Auto-pause is
-for staging and dormant projects, not for one that has to answer the first request after a
-quiet night.
+A paused project runs no cron job, scheduled function or scheduled backup until something wakes
+it. Any visitor does, robots included.
 </Warning>
 
 ## Config and limits edits
@@ -170,6 +178,7 @@ certResolver      → CERT_RESOLVER
 interface ProjectSummary {
   name; domain; storageDomain; createdAt
   status: 'running' | 'stopped'
+  paused?: true   // stopped by auto-pause
   apiUrl?; storageUrl?
   branch?          // preview branches only
 }

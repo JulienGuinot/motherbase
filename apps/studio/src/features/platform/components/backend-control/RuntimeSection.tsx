@@ -54,7 +54,8 @@ function useProjectStatus(pid: string) {
     queryFn: () => platform.list(),
     refetchInterval: 5000,
   });
-  return projectsQ.data?.find(p => p.name === pid)?.status;
+  const project = projectsQ.data?.find(p => p.name === pid);
+  return project?.paused ? 'paused' : project?.status;
 }
 
 /** Status and the start / stop / restart / rebuild actions. */
@@ -150,7 +151,7 @@ export function RuntimeServicesSection({ pid }: { pid: string }) {
       </SettingRow>
       <SettingRow
         label="Auto-pause"
-        hint="Stops the project when it receives no request for this long. Its data is kept; it answers nothing, and runs no cron job, scheduled function or backup, until someone presses Start."
+        hint="Stops the project when it receives no request for this long. The next request starts it again, and waits a few seconds for it. No cron job, scheduled function or backup runs meanwhile."
       >
         <Select
           value={String(options?.autoPauseMinutes ?? 0)}

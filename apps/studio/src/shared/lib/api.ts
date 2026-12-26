@@ -151,6 +151,8 @@ export interface PlatformProject {
   apiUrl?: string;
   createdAt?: string;
   status: 'running' | 'stopped';
+  /** Stopped by auto-pause; the next request starts it again. */
+  paused?: boolean;
   /** Set on preview branches; they are reached through the branch switcher, not listed as projects. */
   branch?: { parent: string; name: string; status: string };
 }
