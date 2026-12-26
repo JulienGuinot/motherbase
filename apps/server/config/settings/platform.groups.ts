@@ -135,7 +135,7 @@ export const securityRateLimit: GroupDef = {
     { key: 'windowMin', label: 'Window (minutes)', type: 'number', default: 15,
       help: 'The period every limit below is counted over. Changing it restarts the current '
         + 'window, so in-flight counters reset to zero.' },
-    { key: 'global', label: 'Global (req / window / client)', type: 'number', default: 1000 },
+    { key: 'global', label: 'Global (req / window / client)', type: 'number', default: 5000 },
     { key: 'auth', label: 'Auth endpoints', type: 'number', default: 20,
       help: 'Every /api/auth call together. The per-kind limits (emails, SMS, sign-ins…) are auth.rateLimits.' },
     { key: 'restRead', label: 'REST read (GET)', type: 'number', default: 300 },
@@ -146,7 +146,7 @@ export const securityRateLimit: GroupDef = {
     // A day is already an absurd rate-limit window; the cap exists so a typo
     // cannot park every counter for a year.
     windowMin: z.coerce.number().int().positive().max(1440).default(15),
-    global: z.coerce.number().int().positive().default(1000),
+    global: z.coerce.number().int().positive().default(5000),
     auth: z.coerce.number().int().positive().default(20),
     restRead: z.coerce.number().int().positive().default(300),
     restWrite: z.coerce.number().int().positive().default(120),

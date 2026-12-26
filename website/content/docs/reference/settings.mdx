@@ -88,7 +88,7 @@ Max requests per client, per scope, within the rate-limit window. Changes apply 
 | Field | Type | Default | Secret | Notes |
 |---|---|---|---|---|
 | `windowMin` — Window (minutes) | `number` | `15` | — | The period every limit below is counted over. Changing it restarts the current window, so in-flight counters reset to zero. |
-| `global` — Global (req / window / client) | `number` | `1000` | — | — |
+| `global` — Global (req / window / client) | `number` | `5000` | — | — |
 | `auth` — Auth endpoints | `number` | `20` | — | Every /api/auth call together. The per-kind limits (emails, SMS, sign-ins…) are auth.rateLimits. |
 | `restRead` — REST read (GET) | `number` | `300` | — | — |
 | `restWrite` — REST write (POST/PATCH/DELETE) | `number` | `120` | — | — |

@@ -823,13 +823,13 @@ export const settingsByGroup: Record<string, DataRow> = {
     source: 'env',
     fields: [
       { key: 'windowMin', label: 'Window (minutes)', type: 'number', default: 15 },
-      { key: 'global', label: 'Global (req / window / client)', type: 'number', default: 1000 },
+      { key: 'global', label: 'Global (req / window / client)', type: 'number', default: 5000 },
       { key: 'auth', label: 'Auth endpoints', type: 'number', default: 20 },
       { key: 'restRead', label: 'REST read (GET)', type: 'number', default: 300 },
       { key: 'restWrite', label: 'REST write (POST/PATCH/DELETE)', type: 'number', default: 120 },
       { key: 'edge', label: 'Edge function invokes', type: 'number', default: 60 },
     ],
-    values: { windowMin: 15, global: 1000, auth: 20, restRead: 300, restWrite: 120, edge: 60 },
+    values: { windowMin: 15, global: 5000, auth: 20, restRead: 300, restWrite: 120, edge: 60 },
   },
   'security.rateLimitRules': {
     group: 'security.rateLimitRules',
@@ -1324,7 +1324,7 @@ export const shield = {
     ],
   },
   edge: { publicInvokeEnabled: true, tokenConfigured: false, secretsEnabled: true, functions: 2, enabledFunctions: 1 },
-  rateLimit: { windowMs: 60_000, limits: { global: 1000, auth: 20, restRead: 300, restWrite: 100, edge: 50 } },
+  rateLimit: { windowMs: 60_000, limits: { global: 5000, auth: 20, restRead: 300, restWrite: 100, edge: 50 } },
 };
 
 export const performance = {

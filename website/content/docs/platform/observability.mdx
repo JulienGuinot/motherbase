@@ -4,7 +4,7 @@ description: "Logs, request metrics, latency time series, the security/performan
 order: 23
 ---
 
-Everything here is **in-process and ephemeral by design**: no external collector, no persistence, history resets on restart. That is the trade for zero operational dependencies on a single-VPS deployment.
+No external collector is needed. The metrics series, the request meter and the shield telemetry are **in memory** and reset on restart; request logs are kept in `platform.request_logs` when log storage is on (`logs.retention`), and in memory otherwise. Job runs, alerts and backups are recorded in the project's database.
 
 <Note>
 The log buffer, request meter, metrics series and shield telemetry are all single-instance structures — as is rate limiting and realtime presence. Scheduled work is not: the realtime outbox and the bucket-deletion queue take database leases, so two processes never run the same job twice.
@@ -143,7 +143,7 @@ Alert rules (`DEFAULT_ALERT_RULES`) evaluate a snapshot of the ledger:
 |---|---|
 | `consecutive_failures` | 3 failures in a row, or a single one for `backup` |
 | `dead_letter_depth` | 100 items stuck |
-| `backup_older_than_rpo` | Newest backup older than 26 h (a daily backup with 2 h slack); `0` disables |
+| `backup_older_than_rpo` | Newest backup older than the automatic backup schedule allows; never raised while automatic backups are off |
 | `missed_window` | A job declared a `maxIntervalMs` and exceeded it |
 
 Alerts carry `level` (`critical` / `warning`), a human message, and a small machine-readable `detail` object — small on purpose, because it is embedded in webhook payloads. `prune(retentionDays)` trims the history.
