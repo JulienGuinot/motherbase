@@ -32,7 +32,7 @@ describe('BackupService remote-op gating', () => {
   it('skips upload when offsite off (no throw, no S3 call)', async () => {
     const svc = new BackupService(offsiteOffDi);
     const upload = vi.fn();
-    (svc as any).remote = { upload };
+    (svc as any).remote = () => ({ upload });
     const r = await svc.uploadBackup('/tmp/x.sql', 'x.sql');
     expect(r.skipped).toBe(true);
     expect(upload).not.toHaveBeenCalled();
@@ -40,9 +40,15 @@ describe('BackupService remote-op gating', () => {
 
   it('listRemote returns [] and pruneRemote skips when offsite is off', async () => {
     const svc = new BackupService(offsiteOffDi);
-    (svc as any).remote = { list: vi.fn(), prune: vi.fn() };
+    (svc as any).remote = () => ({ list: vi.fn(), prune: vi.fn() });
     expect(await svc.listRemote()).toEqual([]);
     expect(await svc.pruneRemote(3)).toEqual([]);
+  });
+
+  it('fails, rather than skips, when offsite is on and has nowhere to go', async () => {
+    const svc = new BackupService({ SettingsService: { get: async () => ({ offsite: true }) } } as any);
+    await expect(svc.uploadBackup('/tmp/x.sql', 'x.sql')).rejects.toMatchObject({ statusCode: 409 });
+    expect((await svc.listAll()).offsite).toMatchObject({ configured: false });
   });
 
   it('pruneLocal keeps exactly N newest and unlinks the rest', async () => {
@@ -102,7 +108,8 @@ describe('BackupService remote-op gating', () => {
   });
 
   it('restoreFromRemote requires confirm, then downloads before restoring', async () => {
-    const svc = new BackupService({} as any);
+    const svc = new BackupService({ prisma: { file: { findMany: async () => [] } } } as any);
+    (svc as any).remote = () => ({ list: async () => [] });
     const order: string[] = [];
     (svc as any).downloadBackup = vi.fn(async () => {
       order.push('download');
@@ -170,7 +177,7 @@ describe('BackupSchedulerService', () => {
     await sched.start();
     expect(sched.isScheduled()).toBe(true);
     const summary = await sched.runOnce();
-    expect(order).toEqual(['backup', 'upload', 'pruneLocal', 'pruneRemote']);
+    expect(order).toEqual(['backup', 'pruneLocal', 'upload', 'pruneRemote']);
     expect(summary).toMatchObject({ ran: true, offsite: true, uploaded: true });
   });
 

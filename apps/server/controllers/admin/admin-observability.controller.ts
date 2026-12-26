@@ -428,6 +428,19 @@ export default class AdminObservabilityController {
     }
   }
 
+  // Restore a local dump into a scratch database, to know that it can be.
+  @POST()
+  @route('/backups/verify')
+  @before(adminOnly)
+  async verifyBackup(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await this.di.BackupSchedulerService.verify(String(req.body?.file ?? ''), 'manual');
+      return apiResponse.successResponseWithData(res, 'Verified', result);
+    } catch (error: unknown) {
+      return next(error);
+    }
+  }
+
   // Stream a backup file to the browser: ?file=<local dump name> or
   // ?key=<offsite object key> (downloaded locally first).
   @GET()

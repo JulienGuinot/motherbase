@@ -198,6 +198,27 @@ services:
       EDGE_INVOKE_TOKEN: ${EDGE_INVOKE_TOKEN:-}
       EDGE_PUBLIC_INVOKE_ENABLED: ${EDGE_PUBLIC_INVOKE_ENABLED:-false}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      # The organization's AI key, pushed by the Console. A project that saves
+      # its own in Settings overrides it.
+      AI_ASSISTANT_ENABLED: ${AI_ASSISTANT_ENABLED:-}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      # Nightly dumps are off here: this stack is for development.
+      # The destination is the server's, pushed by the Console (Server > Backups):
+      # without one, dumps stay on this machine and are lost with it.
+      BACKUP_ENABLED: ${BACKUP_ENABLED:-false}
+      BACKUP_CRON: ${BACKUP_CRON:-0 3 * * *}
+      BACKUP_RETENTION: ${BACKUP_RETENTION:-7}
+      BACKUP_VERIFY_DAYS: ${BACKUP_VERIFY_DAYS:-7}
+      BACKUP_OFFSITE: ${BACKUP_OFFSITE:-false}
+      BACKUP_BUCKET: ${BACKUP_BUCKET:-}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
     networks:
       internal:
       edge:

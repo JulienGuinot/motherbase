@@ -5,6 +5,7 @@ import type { OrgAiConfigService } from '../../services/org-ai.service';
 import type { PlatformUsersService } from '../../services/users.service';
 import type { OrgStore } from '../../services/org-store';
 import type { AuditStore } from '../../services/audit.service';
+import type { ServerBackupService } from '../../services/server-backup.service';
 import type { UpstreamProbe } from '../proxy.routes';
 
 export interface PlatformDeps {
@@ -19,6 +20,7 @@ export interface PlatformDeps {
   users?: PlatformUsersService;
   orgs?: OrgStore;
   orgAi?: OrgAiConfigService;
+  serverBackup?: ServerBackupService;
   updates?: { check: () => Promise<any>; currentVersion: () => string; plan?: () => Promise<any> };
   audit?: AuditStore;
   requireSession: RequestHandler;

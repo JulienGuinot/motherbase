@@ -261,6 +261,7 @@ carries `persisted`, `retentionDays` and `oldestAvailable` alongside `logs`.
 | `POST` | `/api/admin/backups/restore` | `restoreBackup` | `adminOnly` |
 | `POST` | `/api/admin/backups/run` | `runBackup` | `adminOnly` |
 | `POST` | `/api/admin/backups/upload` | `uploadBackupFile` | `adminBackupUpload` |
+| `POST` | `/api/admin/backups/verify` | `verifyBackup` | `adminOnly` |
 | `GET` | `/api/admin/logs` | `logs` | `apiKeyMiddleware`, `secretKeyOrAdmin` |
 | `GET` | `/api/admin/metrics/requests` | `requestMetrics` | `adminOnly` |
 | `GET` | `/api/admin/metrics/timeseries` | `metricsTimeseries` | `adminOnly` |

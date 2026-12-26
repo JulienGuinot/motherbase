@@ -589,6 +589,7 @@ export const backups = [
 
 // Backups page (Studio): richer shape than the Settings `backups` fixture above.
 export const backupsList = {
+  offsite: { configured: true, bucket: 'acme-motherbase-backups' },
   local: [
     {
       name: 'motherbase-db-2026-07-05-0300.sql',
@@ -649,7 +650,18 @@ export const backupsList = {
   ],
 };
 
-export const backupsConfig = { enabled: true, cron: '0 3 * * *', retention: 7, offsite: true };
+export const backupsConfig = { enabled: true, cron: '0 3 * * *', retention: 7, offsite: true, verifyDays: 7 };
+
+export const backupDestination = {
+  configured: true,
+  endpoint: 'https://s3.example.com',
+  region: 'eu-west-1',
+  bucket: 'acme-motherbase-backups',
+  accessKeyId: 'AKIAEXAMPLE',
+  updatedAt: iso(86_400_000 * 3) as string | null,
+  lastArchiveAt: iso(3_600_000 * 5) as string | null,
+  lastArchiveError: null as string | null,
+};
 
 // Git integration (Studio → Migrations). Starts configured but unconnected, so
 // mock mode opens on the state that has something to click.

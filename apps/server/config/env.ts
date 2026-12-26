@@ -169,9 +169,14 @@ const envSchema = z.object({
     .default('false')
     .transform(v => v === 'true'),
   // Dedicated bucket for offsite backup uploads. NEVER the public bucket.
-  BACKUP_BUCKET: z.string().optional().default('backups'),
-  // Optional dedicated offsite S3 credentials. When empty, fall back to the
-  // main S3_* values (same creds, dedicated bucket = the approved design).
+  BACKUP_BUCKET: z.string().optional().transform(v => v || 'backups'),
+  // Days between two test restores of the newest dump. 0 = never.
+  BACKUP_VERIFY_DAYS: numeric(7),
+  // Folder inside the bucket. The Console sets the project name, so every
+  // project of a server can share one bucket.
+  BACKUP_S3_PREFIX: z.string().optional().default(''),
+  // Off-site destination. Empty falls back to the main S3_* values, unless
+  // those point at a server on this machine (see backup-remote.ts).
   BACKUP_S3_ENDPOINT: z.string().optional().default(''),
   BACKUP_S3_REGION: z.string().optional().default(''),
   BACKUP_S3_ACCESS_KEY_ID: z.string().optional().default(''),

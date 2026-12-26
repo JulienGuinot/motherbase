@@ -33,7 +33,9 @@ export const dbBackupsApi = {
     const body = target.kind === 'local'
       ? { file: target.file, confirm: 'RESTORE' }
       : { key: target.key, confirm: 'RESTORE' };
-    return api.post('/admin/backups/restore', body);
+    return api
+      .post('/admin/backups/restore', body)
+      .then(r => r.data.data as { safetyBackup: string | null; restoredFiles?: number });
   },
   download: async (target: { kind: 'local'; name: string } | { kind: 'remote'; key: string; name: string }) => {
     const params = target.kind === 'local' ? { file: target.name } : { key: target.key };

@@ -1,4 +1,4 @@
-import type { Router } from 'express';
+import type { Request, Router } from 'express';
 import { errorMessage } from '../../../lib/errors';
 import { MIN_PASSWORD } from '../../constants';
 import { sessionUser } from '../../auth/session';
@@ -8,6 +8,7 @@ import { fail, ok } from '../../helpers/respond';
 import { PlatformSettingsService } from '../../services/settings.service';
 import { defaultableGroups } from '../../services/project-defaults.service';
 import { parseAuditLimit } from '../../services/audit.service';
+import type { ServerBackupService } from '../../services/server-backup.service';
 import type { PlatformDeps } from './deps';
 import { guarded } from './handlers';
 
@@ -125,9 +126,28 @@ function registerSettingsRoutes(r: Router, deps: PlatformDeps): void {
   });
 }
 
+/** Off-site backups. Owner only: it holds credentials every project is then given. */
+function registerBackupRoutes(r: Router, deps: PlatformDeps): void {
+  const owner = requireRole('owner');
+  const route = (handler: (service: ServerBackupService, req: Request) => Promise<unknown>) =>
+    guarded(deps, async (req, res) => {
+      if (!deps.serverBackup) return fail(res, 501, 'server backups are not available');
+      return ok(res, await handler(deps.serverBackup, req));
+    });
+
+  r.get('/backup-destination', owner, route(service => service.view()));
+  r.put('/backup-destination', owner, route(async (service, req) => {
+    const { view, failed } = await service.save(req.body);
+    return { ...view, failed };
+  }));
+  r.delete('/backup-destination', owner, route(service => service.clear()));
+  r.post('/backup-destination/run', owner, route(service => service.archive()));
+}
+
 export function registerAdminRoutes(r: Router, deps: PlatformDeps): void {
   registerSessionRoutes(r, deps);
   registerAuditRoutes(r, deps);
   registerUpdateRoutes(r, deps);
   registerSettingsRoutes(r, deps);
+  registerBackupRoutes(r, deps);
 }

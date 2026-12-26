@@ -22,18 +22,21 @@ missing file         → 404 Backup file not found: <name>
 
 ## Schedule
 
-The effective config is the `backup.schedule` settings group, which overrides the environment seeds:
+On by default in projects created by the Console. The effective config is the `backup.schedule` settings group, which overrides the environment seeds:
 
 | Field | Env seed | Default |
 |---|---|---|
-| `enabled` | `BACKUP_ENABLED` | `false` |
+| `enabled` | `BACKUP_ENABLED` | `true` in a Console project, `false` elsewhere |
 | `cron` | `BACKUP_CRON` | `0 3 * * *` |
 | `retention` | `BACKUP_RETENTION` | `7` |
-| `offsite` | `BACKUP_OFFSITE` | `false` |
+| `offsite` | `BACKUP_OFFSITE` | `true` once the server has a destination |
+| `verifyDays` | `BACKUP_VERIFY_DAYS` | `7` |
 
-`BackupSchedulerService` runs in-process via node-cron, because `pg_cron` cannot run `pg_dump` — that is a shell command, not SQL. Overlapping runs are skipped, and the schedule is rebuilt live when you save the config (no restart).
+`BackupSchedulerService` runs in-process via node-cron, because `pg_cron` cannot run `pg_dump`: that is a shell command, not SQL. Overlapping runs are skipped, and the schedule is rebuilt live when you save the config (no restart).
 
-Each cycle: dump, prune local to `retention`, and — when offsite is on — upload and prune remote.
+Each cycle: dump, prune local dumps to `retention`, copy off-site and prune there, then a test restore when one is due.
+
+Preview branches are not backed up: they are copies that live a few days.
 
 ## What a backup is
 
@@ -43,11 +46,41 @@ pg_dump --dbname <DATABASE_URL> --format=plain --no-owner --file <BACKUP_DIR>/mo
 
 Plain SQL without ownership, so it restores into a database owned by a different role. Privileges are kept: the data API depends on the `anon` and `authenticated` grants. `PG_BIN_DIR` tells the server where `pg_dump` / `psql` live when they are not on `PATH` (common on native Windows/macOS dev machines).
 
-## Offsite
+## Off-site copies
 
-Offsite is active only when **both** `STORAGE_DRIVER=s3` and `backup.schedule.offsite` are true. Uploads go to `BACKUP_BUCKET` (default `backups`) — never the public bucket. Dedicated `BACKUP_S3_*` credentials are used when set; otherwise the main `S3_*` values are reused with the dedicated bucket.
+A backup on the machine it protects is lost with that machine. Set the destination once, as the owner, in **Org settings > Backups** of the Console: any S3-compatible bucket that is private and used for nothing else. Saving tests it with a real write, then hands it to every project and to those created later. Running projects restart their API; paused ones take it on their next start.
 
-Remote dumps are listed, pruned by the same retention, and can be downloaded back into `BACKUP_DIR` before restoring.
+Each project writes under its own folder:
+
+```text
+<project>/motherbase-db-<timestamp>.sql     the dump
+<project>/files/<id>/<version>              stored files, each version copied once
+<project>/manifests/<dump>.json             which file versions belong to that dump
+_server/motherbase-server-<timestamp>.tar.gz.enc
+```
+
+Only files that changed are uploaded. `retention` applies off-site too, and a file version is deleted once no kept dump refers to it. Restoring an off-site dump also puts back the files that were deleted or changed since that day.
+
+A project's own MinIO is on the same server, so it is refused as a destination: **Database > Backups** says so until there is a real one. Outside the Console, set `BACKUP_S3_*`, or use an external provider for `S3_*`.
+
+## The server archive
+
+Secrets in a project's database are encrypted with a key that is in `PROJECTS_DIR`, not in the database. Once a destination is set, the Console archives that whole directory every day (keys, accounts, organizations, audit log), encrypts it with the **recovery passphrase** you chose, and keeps the last 14. Keep the passphrase somewhere other than this server.
+
+To open one on a new machine, without Motherbase:
+
+```bash
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+  -in motherbase-server-<timestamp>.tar.gz.enc | tar xz -C /srv/projects
+```
+
+## Test restores
+
+Every `verifyDays` days, the newest dump is restored into a scratch database that is then dropped. A failure is recorded as a failed `backup-verify` run. To test one now:
+
+```text
+POST /api/admin/backups/verify   { file: "motherbase-db-<timestamp>.sql" }
+```
 
 ## Restore
 

@@ -60,6 +60,13 @@ export function classifyPlatformMutation(req: Request): AuditMutation {
   if (req.method === 'PUT' && routePath === '/project-defaults') {
     return { action: 'platform.settings.update', target: 'platform:project-defaults' };
   }
+  if (routePath === '/backup-destination') {
+    const action = req.method === 'DELETE' ? 'platform.backups.clear' : 'platform.backups.update';
+    return { action, target: 'platform:backups' };
+  }
+  if (req.method === 'POST' && routePath === '/backup-destination/run') {
+    return { action: 'platform.backups.run', target: 'platform:backups' };
+  }
   if (req.method === 'POST' && routePath === '/account/password') {
     return { action: 'account.password.change', target: 'account:self' };
   }

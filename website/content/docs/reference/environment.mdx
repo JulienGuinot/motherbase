@@ -150,11 +150,13 @@ Logical buckets are configured in Project Studio and map onto the physical publi
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BACKUP_DIR` | `backups` | Local directory for database dumps and temporary Supabase import files |
-| `BACKUP_ENABLED` | `false` | Enable scheduled automatic database backups |
+| `BACKUP_ENABLED` | `false` | Enable scheduled automatic database backups. The Compose file of Console projects sets `true` |
 | `BACKUP_CRON` | `0 3 * * *` | Schedule for automatic backups |
 | `BACKUP_RETENTION` | `7` | Number of local backups to retain |
-| `BACKUP_OFFSITE` | `false` | Upload scheduled backups to S3-compatible storage |
+| `BACKUP_VERIFY_DAYS` | `7` | Days between two test restores of the newest dump. `0` never runs one |
+| `BACKUP_OFFSITE` | `false` | Copy scheduled backups and stored files to S3-compatible storage. Refused when the only S3 storage configured is on this server |
 | `BACKUP_BUCKET` | `backups` | Dedicated offsite backup bucket |
+| `BACKUP_S3_PREFIX` | empty | Folder inside the bucket, so several projects can share one |
 | `BACKUP_S3_ENDPOINT` | empty | Optional offsite S3 endpoint override |
 | `BACKUP_S3_REGION` | empty | Optional offsite S3 region override |
 | `BACKUP_S3_ACCESS_KEY_ID` | empty | Optional offsite S3 access key override |

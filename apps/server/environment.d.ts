@@ -30,6 +30,8 @@ namespace NodeJS {
     EDGE_INVOKE_TOKEN: string;
     EDGE_SECRETS_ENABLED?: string;
     BACKUP_DIR: string;
+    BACKUP_VERIFY_DAYS?: string;
+    BACKUP_S3_PREFIX?: string;
     AI_DATA_DIR: string;
 
     STORAGE_DRIVER: string;

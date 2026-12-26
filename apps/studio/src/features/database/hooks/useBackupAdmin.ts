@@ -44,9 +44,14 @@ export function useBackupAdmin() {
 
   const restore = useMutation({
     mutationFn: (target: RestoreTarget) => dbBackupsApi.restore(target),
-    onSuccess: () => {
-      invalidateList();
-      toast.push({ kind: 'success', title: 'Restore started' });
+    onSuccess: ({ safetyBackup, restoredFiles }) => {
+      // Every table may be another one now: nothing cached describes the database any more.
+      void qc.invalidateQueries();
+      toast.push({
+        kind: 'success',
+        title: restoredFiles ? `Backup restored, with ${restoredFiles} file${restoredFiles === 1 ? '' : 's'}` : 'Backup restored',
+        message: safetyBackup ? `The previous database is in ${safetyBackup}` : undefined,
+      });
     },
     onError: fail('Restore failed'),
   });

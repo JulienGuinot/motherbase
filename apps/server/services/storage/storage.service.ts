@@ -10,7 +10,7 @@ import BaseContext from '../../context/base-context';
 import IContextContainer from '../../context/icontext-container';
 import { HttpException } from '../../exceptions/http-exception';
 import { env } from '../../config/env';
-import { IStorageDriver, type ByteRange } from './storage.types';
+import { IStorageDriver, type ByteRange, type PutObjectInput } from './storage.types';
 import { buildFileWhere, filePage, type FileListFilters } from './file-query';
 import { LocalStorageDriver } from './local.driver';
 import { S3StorageDriver } from './s3.driver';
@@ -958,6 +958,16 @@ export class StorageService extends BaseContext {
       mime: file.mime ?? object.contentType ?? 'application/octet-stream',
       version: `${file.id}:${file.updatedAt.getTime()}:${object.contentLength}`,
     };
+  }
+
+  /** Whether the bytes behind a file row are really there. For backup restores. */
+  async hasObject(bucket: string, key: string): Promise<boolean> {
+    return this.driver.headObject(bucket, key).then(() => true, () => false);
+  }
+
+  /** Write bytes back under a key whose row a database restore already brought back. */
+  async putRestoredObject(input: PutObjectInput): Promise<void> {
+    await this.driver.put(input);
   }
 
   /** Upload a file from Studio, bypassing owner checks (admin only). */

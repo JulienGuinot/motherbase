@@ -193,19 +193,24 @@ export const backupSchedule: GroupDef = {
     { key: 'enabled', label: 'Enabled', type: 'bool', default: false },
     { key: 'cron', label: 'Cron expression', type: 'text', default: '0 3 * * *', placeholder: '0 3 * * *' },
     { key: 'retention', label: 'Retention (keep newest N)', type: 'number', default: 7 },
-    { key: 'offsite', label: 'Offsite upload to S3', type: 'bool', default: false },
+    { key: 'offsite', label: 'Offsite upload to S3', type: 'bool', default: false,
+      help: 'Copies each dump, and the files that changed, to the BACKUP_S3_* destination.' },
+    { key: 'verifyDays', label: 'Test restore every (days)', type: 'number', default: 7,
+      help: 'Restores the newest dump into a scratch database to prove it works. 0 never does.' },
   ],
   schema: z.object({
     enabled: z.coerce.boolean().default(false),
     cron: z.string().min(1, 'cron is required').default('0 3 * * *'),
     retention: z.coerce.number().int().positive().default(7),
     offsite: z.coerce.boolean().default(false),
+    verifyDays: z.coerce.number().int().min(0).max(365).default(7),
   }),
   envFallback: () => ({
     enabled: process.env.BACKUP_ENABLED === 'true',
     cron: process.env.BACKUP_CRON || '0 3 * * *',
     retention: Number(process.env.BACKUP_RETENTION) || 7,
     offsite: process.env.BACKUP_OFFSITE === 'true',
+    verifyDays: Number(process.env.BACKUP_VERIFY_DAYS || 7),
   }),
 };
 

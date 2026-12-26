@@ -109,6 +109,25 @@ describe('a restore that cannot finish', () => {
   }, 60_000);
 });
 
+describe('verifyBackup', () => {
+  const leftovers = async () =>
+    prisma.$queryRawUnsafe<unknown[]>(`SELECT 1 FROM pg_database WHERE starts_with(datname, 'motherbase_verify_')`);
+
+  it('restores a dump into a scratch database, and removes it', async () => {
+    const dump = await backups.backupDatabase('verify.sql');
+    const result = await backups.verifyBackup(dump.file.name);
+    expect(result.tables).toBeGreaterThan(10);
+    expect(await leftovers()).toEqual([]);
+  }, 60_000);
+
+  it('reports a dump that does not load', async () => {
+    const dump = await backups.backupDatabase('unusable.sql');
+    await fs.truncate(dump.file.path, Math.floor(dump.file.size / 2));
+    await expect(backups.verifyBackup(dump.file.name)).rejects.toThrow('psql exited');
+    expect(await leftovers()).toEqual([]);
+  }, 60_000);
+});
+
 describe('cloneStaging', () => {
   it('overwrites a staging database that was cloned before', async () => {
     const staging = `${dbName}_staging`;

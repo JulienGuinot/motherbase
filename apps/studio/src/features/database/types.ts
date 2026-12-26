@@ -225,6 +225,8 @@ interface RemoteBackup extends BackupContract {
 export interface BackupList {
   local: LocalBackup[];
   remote: RemoteBackup[];
+  /** Absent from a project whose API predates it. */
+  offsite?: OffsiteStatus;
 }
 
 export interface BackupConfig {
@@ -232,4 +234,15 @@ export interface BackupConfig {
   cron: string;
   retention: number;
   offsite: boolean;
+  /** Days between two test restores. 0 = never. Absent from a project whose API predates it. */
+  verifyDays?: number;
+}
+
+/** Whether this project has anywhere off the server to copy its backups to. */
+export interface OffsiteStatus {
+  configured: boolean;
+  bucket?: string;
+  reason?: string;
+  /** Set when the destination exists but could not be read. */
+  error?: string;
 }

@@ -52,15 +52,15 @@ function resolveTargetOrg(deps: PlatformDeps, req: Request, orgId: string | unde
 }
 
 /**
- * A new project inherits its org's AI key straight away, so the assistant
- * works on first open instead of after someone notices it is the one project
- * in the org without a key. Best effort: the project exists and is running
- * either way, and the org settings page can push again.
+ * What a new project is given from the start: its organization's AI key, so the
+ * assistant works on first open, and the server's backup destination, so its
+ * first night is already copied off-site.
  */
-async function seedOrgAiKey(deps: PlatformDeps, name: string, orgId: string): Promise<void> {
-  await deps.orgAi?.applyToProject(name, orgId).catch(() => {
-    deps.logs?.push({ level: 'warn', source: 'platform', message: `could not seed the organization AI key into ${name}` });
-  });
+async function inheritedEnv(deps: PlatformDeps, name: string, orgId: string | undefined): Promise<Record<string, string>> {
+  return {
+    ...(orgId ? deps.orgAi?.envFor(orgId) : {}),
+    ...(await deps.serverBackup?.envFor(name)),
+  };
 }
 
 function assertValidProjectConfig(deps: PlatformDeps, body: CreateProjectInput): void {
@@ -108,17 +108,17 @@ async function createProject(deps: PlatformDeps, req: Request, res: Response) {
 
   let created;
   try {
-    created = await deps.orchestrator.create(await withDedicatedLimits(deps, req.body));
+    created = await deps.orchestrator.create(
+      await withDedicatedLimits(deps, req.body),
+      await inheritedEnv(deps, name, targetOrgId),
+    );
   } catch (error: unknown) {
     // create() already rolled the project back, so the name is free again.
     // The Docker detail goes to the logs only, like every internal error.
     deps.logs?.push({ level: 'error', source: 'console', message: `create project ${name} failed: ${errorMessage(error)}` });
     return fail(res, 500, 'Project creation failed and was cleaned up, so the name can be retried. The cause is in Platform logs.');
   }
-  if (targetOrgId) {
-    deps.orgs?.assignProject(name, targetOrgId);
-    await seedOrgAiKey(deps, name, targetOrgId);
-  }
+  if (targetOrgId) deps.orgs?.assignProject(name, targetOrgId);
   return ok(res, created);
 }
 

@@ -372,6 +372,12 @@
     "handler": "restoreBackup"
   },
   {
+    "method": "POST",
+    "path": "/backups/verify",
+    "guard": "adminOnly",
+    "handler": "verifyBackup"
+  },
+  {
     "method": "GET",
     "path": "/backups/download",
     "guard": "adminOnly",

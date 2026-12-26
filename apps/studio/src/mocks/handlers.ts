@@ -35,6 +35,7 @@ const missingUser = () => HttpResponse.json({ message: 'User not found' }, { sta
 
 // Mutable copy so the Backups config PUT round-trips within a mock session.
 let backupsConfig = { ...fx.backupsConfig };
+let backupDestination = { ...fx.backupDestination };
 // Same, for the Git repository link.
 let gitStatus = { ...fx.gitStatus };
 // Mutable copies so console-user + project-limit mutations round-trip in a session.
@@ -355,6 +356,20 @@ export const handlers: HttpHandler[] = [
   http.get('/api/platform/disk', () => ok(fx.platformDisk)),
   http.get('/api/platform/settings', () => ok({ DOMAIN_SUFFIX: 'localhost', MODE: 'dev' })),
   http.put('/api/platform/settings', () => ok({ DOMAIN_SUFFIX: 'localhost', MODE: 'dev' })),
+  http.get('/api/platform/backup-destination', () => ok(backupDestination)),
+  http.put('/api/platform/backup-destination', async ({ request }) => {
+    const { endpoint, region, bucket, accessKeyId } = (await request.json()) as typeof backupDestination;
+    backupDestination = { ...backupDestination, endpoint, region, bucket, accessKeyId, configured: true, updatedAt: new Date().toISOString() };
+    return ok({ ...backupDestination, failed: [] });
+  }),
+  http.delete('/api/platform/backup-destination', () => {
+    backupDestination = { ...backupDestination, configured: false, endpoint: '', bucket: '', accessKeyId: '', updatedAt: null };
+    return ok({ failed: [] });
+  }),
+  http.post('/api/platform/backup-destination/run', () => {
+    backupDestination = { ...backupDestination, lastArchiveAt: new Date().toISOString(), lastArchiveError: null };
+    return ok({ name: 'motherbase-server-2026-07-05T03-00-00-000Z.tar.gz.enc' });
+  }),
   http.get('/api/platform/project-defaults', () =>
     ok({
       defaults: {},
@@ -773,7 +788,7 @@ export const handlers: HttpHandler[] = [
   ...admin('get', '/backups', () => ok({ backups: fx.backups })),
   ...admin('post', '/backups', () => ok({ ok: true })),
   ...admin('post', '/backups/export', () => ok({ ok: true })),
-  ...admin('post', '/backups/restore', () => ok({ ok: true })),
+  ...admin('post', '/backups/restore', () => ok({ safetyBackup: 'motherbase-before-restore-2026-07-05.sql' })),
   ...admin('post', '/backups/clone-staging', () => ok({ ok: true })),
 
   // ── Backups (Studio page) ───────────────────────────────────────────────

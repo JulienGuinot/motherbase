@@ -2,6 +2,7 @@ import BaseContext from '../../context/base-context';
 import { errorMessage } from '../../lib/errors';
 import { logActivity } from '../../lib/activity-log';
 import type { BackupScheduleConfig } from './backup.service';
+import type { VerifyResult } from './backup-verify';
 import { nodeCronScheduler, type ScheduledTask, type Scheduler } from '../../lib/schedulers';
 import { computeNextRun } from '../../helpers/cron.helper';
 import type { JobTrigger } from './job-ledger.service';
@@ -14,12 +15,17 @@ export interface BackupRunSummary {
   uploaded: boolean;
   prunedLocal: string[];
   prunedRemote: string[];
+  /** The test restore this run made, when one was due. */
+  verified?: VerifyResult;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * App-level scheduler for automatic database backups. pg_cron can't run
  * pg_dump (a shell command), so this runs in-process via node-cron. Each tick:
- *   backupDatabase → (offsite) upload → pruneLocal → (offsite) pruneRemote.
+ *   backupDatabase → pruneLocal → (offsite) upload → pruneRemote → (when due) test restore.
+ * Local pruning comes first: a destination that is down must not fill the disk.
  * Overlapping runs are skipped. The schedule is rebuilt live on config change.
  */
 export class BackupSchedulerService extends BaseContext {
@@ -78,13 +84,14 @@ export class BackupSchedulerService extends BaseContext {
     try {
       const cfg: BackupScheduleConfig = await this.di.BackupService.config();
       const result = await this.di.BackupService.backupDatabase();
+      const prunedLocal = await this.di.BackupService.pruneLocal(cfg.retention);
       let uploaded = false;
       if (cfg.offsite) {
         const up = await this.di.BackupService.uploadBackup(result.file.path, result.file.name);
         uploaded = !up.skipped;
       }
-      const prunedLocal = await this.di.BackupService.pruneLocal(cfg.retention);
       const prunedRemote = cfg.offsite ? await this.di.BackupService.pruneRemote(cfg.retention) : [];
+      const verified = (await this.verifyIsDue(cfg.verifyDays)) ? await this.verify(result.file.name) : undefined;
       this.lastRunAt = new Date().toISOString();
       this.lastError = null;
       return {
@@ -94,12 +101,27 @@ export class BackupSchedulerService extends BaseContext {
         uploaded,
         prunedLocal,
         prunedRemote,
+        ...(verified ? { verified } : {}),
       };
     } catch (err) {
       this.lastError = errorMessage(err);
       this.lastRunAt = new Date().toISOString();
       throw err;
     }
+  }
+
+  /** Counted from the last attempt that worked, so a failure is tried again the next night. */
+  private async verifyIsDue(days: number): Promise<boolean> {
+    if (!days) return false;
+    const runs = await this.di.JobLedgerService.list({ job: 'backup-verify', limit: 20 }).catch(() => []);
+    const last = runs.find(run => run.status === 'ok');
+    // A slack hour: a daily job never starts at exactly the same second twice.
+    return !last || Date.now() - Date.parse(last.startedAt) >= days * DAY_MS - 60 * 60 * 1000;
+  }
+
+  /** Its own ledger entry, so an unusable dump raises its own alert. */
+  async verify(name: string, trigger: JobTrigger = 'schedule'): Promise<VerifyResult> {
+    return this.di.JobLedgerService.record('backup-verify', () => this.di.BackupService.verifyBackup(name), trigger);
   }
 
   status() {
@@ -133,7 +155,7 @@ export class BackupSchedulerService extends BaseContext {
         maxIntervalMs: windowFor(schedule),
         definition: {
           does:
-            'Dumps the database on its cadence and uploads the dump to the configured destination, then prunes dumps past the retention window.',
+            'Dumps the database on its cadence, prunes dumps past the retention window, copies the dump and the changed files off-site, and regularly restores the newest dump into a scratch database to prove it works.',
           source: 'apps/server/services/admin/backup-scheduler.service.ts',
           settingsHref: '/database/backups',
         },

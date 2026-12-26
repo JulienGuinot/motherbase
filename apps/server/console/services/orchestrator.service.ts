@@ -178,7 +178,12 @@ export class Orchestrator {
     return ports;
   }
 
-  async create(input: CreateProjectInput) {
+  /**
+   * `inherited` is written beside the generated variables before the first
+   * start: what the organization or the server gives every project. Not in the
+   * manifest, which the console renders, because some of it is credentials.
+   */
+  async create(input: CreateProjectInput, inherited: Record<string, string> = {}) {
     // Allocated here rather than in buildManifest: it is the only field that
     // depends on what the other projects on this host already hold, and
     // buildManifest is a pure function that several tests rely on staying one.
@@ -192,7 +197,7 @@ export class Orchestrator {
     });
     const dir = this.dir(m.name);
     await this.fsx.mkdir(dir, { recursive: true });
-    await this.fsx.writeFile(this.envFile(m.name), renderEnvProd(m), { mode: 0o600 });
+    await this.fsx.writeFile(this.envFile(m.name), rewriteEnv(renderEnvProd(m), inherited), { mode: 0o600 });
     await this.fsx.chmod(this.envFile(m.name), 0o600);
     await this.fsx.writeFile(
       path.join(dir, 'manifest.json'),
@@ -345,10 +350,11 @@ export class Orchestrator {
 
   /**
    * Rewrite a named set of vars in `.env.prod` (preserving everything else and
-   * mode 0o600) and recreate the stack so the API picks them up.
+   * mode 0o600) and recreate the stack so the API picks them up. A stopped
+   * project stays stopped, and reads them on its next start.
    *
-   * Unlike writeLimits this mirrors nothing into manifest.json: the only caller
-   * pushes the organization's AI key, and manifest.json is the file the console
+   * Unlike writeLimits this mirrors nothing into manifest.json: the callers
+   * push the organization's AI key and the backup destination, and manifest.json is the file the console
    * reads back and renders. A credential belongs in `.env.prod`, which is 0600
    * and already holds JWT_SECRET and the database password, and nowhere else.
    */
@@ -357,7 +363,12 @@ export class Orchestrator {
     const env = this.fsx.readFile ? await this.fsx.readFile(this.envFile(name), 'utf8').catch(() => '') : '';
     await this.fsx.writeFile(this.envFile(name), rewriteEnv(env, vars), { mode: 0o600 });
     await this.fsx.chmod(this.envFile(name), 0o600);
-    await this.run(name, 'up');
+    if (await this.isRunning(name)) await this.run(name, 'up');
+  }
+
+  private async isRunning(name: string): Promise<boolean> {
+    const { stdout } = await this.exec('docker', ['ps', '--format', '{{.Names}}']);
+    return stdout.split('\n').some(container => container.trim().startsWith(`${name}-api-`));
   }
 
   /** A project's runtime switches, read from its `.env.prod`. */

@@ -18,6 +18,7 @@ import { usersRouter } from './routes/users.routes';
 import { PlatformUsersService } from './services/users.service';
 import { OrgStore } from './services/org-store';
 import { orgsRouter } from './routes/orgs.routes';
+import { ServerBackupService } from './services/server-backup.service';
 import { OrgAiConfigService } from './services/org-ai.service';
 import { LogBuffer } from '../lib/log-buffer';
 import { DiagnosticsService } from './services/diagnostics.service';
@@ -145,6 +146,9 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
     // helpers/secret-box) and pushed into each project's .env.prod by the
     // orchestrator, so a project API needs no route back here to read it.
     orgAi: new OrgAiConfigService(orgs, orchestrator, authCfg.secret),
+    serverBackup: new ServerBackupService({
+      projectsDir: cfg.projectsDir, consoleSecret: authCfg.secret, registry, orchestrator, logs,
+    }).start(),
     audit: AuditStore.open(cfg.projectsDir, { maxEntries: Number(process.env.CONSOLE_AUDIT_MAX_ENTRIES) }),
     projectDefaults: new ProjectDefaultsStore(cfg, fsp as any),
     diagnostics: new DiagnosticsService(cfg),

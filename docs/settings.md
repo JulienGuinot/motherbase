@@ -37,7 +37,7 @@
 | `storage.policies` | Storage · Policies | 1 | — |
 | `push.fcm` | Push · Firebase | 4 | yes |
 | `push.apns` | Push · APNs | 6 | yes |
-| `backup.schedule` | Backups · Schedule | 4 | — |
+| `backup.schedule` | Backups · Schedule | 5 | — |
 | `data.retention` | Data · Operational log retention | 8 | — |
 | `logs.retention` | Logs · History and retention | 3 | — |
 | `realtime.retention` | Realtime · Retention | 3 | — |
@@ -459,7 +459,8 @@ Group key: `backup.schedule`
 | `enabled` — Enabled | `bool` | `false` | — | — |
 | `cron` — Cron expression | `text` | `0 3 * * *` | — | — |
 | `retention` — Retention (keep newest N) | `number` | `7` | — | — |
-| `offsite` — Offsite upload to S3 | `bool` | `false` | — | — |
+| `offsite` — Offsite upload to S3 | `bool` | `false` | — | Copies each dump, and the files that changed, to the BACKUP_S3_* destination. |
+| `verifyDays` — Test restore every (days) | `number` | `7` | — | Restores the newest dump into a scratch database to prove it works. 0 never does. |
 
 ### Data · Operational log retention
 

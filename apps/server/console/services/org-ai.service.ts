@@ -22,7 +22,7 @@ import type { OrgStore } from './org-store';
  * the database password and the project's own encryption key.
  *
  * The cost is honest and stated in the UI: saving an org key recreates the API
- * container of every project in the org, which is a few seconds of downtime
+ * container of every running project in the org, which is a few seconds of downtime
  * each.
  */
 
@@ -149,11 +149,6 @@ export class OrgAiConfigService {
     return { failed: await this.pushToOrg(orgId) };
   }
 
-  /** Seed one project, for a project that has just been created. */
-  async applyToProject(project: string, orgId: string): Promise<void> {
-    await this.orchestrator.writeEnvVars(project, this.envFor(orgId));
-  }
-
   private async pushToOrg(orgId: string): Promise<string[]> {
     const vars = this.envFor(orgId);
     const failed: string[] = [];
@@ -167,8 +162,8 @@ export class OrgAiConfigService {
     return failed;
   }
 
-  /** The AI_* vars a project of this org should carry. */
-  private envFor(orgId: string): Record<string, string> {
+  /** The AI_* vars a project of this org should carry. A new one starts with them. */
+  envFor(orgId: string): Record<string, string> {
     const row = this.orgs.getAiConfig(orgId);
     const apiKey = row?.apiKey ? this.box.open(row.apiKey) : null;
     // No readable key (never set, or the console secret was rotated) means the

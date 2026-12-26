@@ -37,7 +37,7 @@ describe('platform routes', () => {
     const app = appWith('dev', orchestrator);
     const res = await request(app).post('/api/platform/projects').send({ name: 'foo' });
     expect(res.status).toBe(200);
-    expect(orchestrator.create).toHaveBeenCalledWith({ name: 'foo' });
+    expect(orchestrator.create).toHaveBeenCalledWith({ name: 'foo' }, {});
   });
 
   it('allows missing domain in prod when the install has a base domain', async () => {

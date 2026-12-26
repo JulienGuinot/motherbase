@@ -33,7 +33,7 @@ type ProjectSummary = Pick<RegistryProject, 'name' | 'domain' | 'status' | 'crea
 interface Deps {
   registry: { list(): Promise<ProjectSummary[]>; get(name: string): Promise<ProjectSummary | undefined> };
   orchestrator: {
-    create(input: Record<string, unknown>): Promise<unknown>;
+    create(input: Record<string, unknown>, inherited?: Record<string, string>): Promise<unknown>;
     destroy(name: string): Promise<void>;
     start(name: string): Promise<unknown>;
     stop(name: string): Promise<unknown>;
@@ -210,7 +210,8 @@ export class BranchService {
       limits,
       branch: info,
       ...(configEncryptionKey ? { configEncryptionKey } : {}),
-    });
+      // A copy that lives a few days needs no nightly dumps.
+    }, { BACKUP_ENABLED: 'false' });
     const orgId = this.deps.orgs?.orgOfProject(parent);
     if (orgId) this.deps.orgs?.assignProject(slug, orgId);
     await this.deps.orchestrator.updateBranchInfo(slug, { status: 'seeding' });

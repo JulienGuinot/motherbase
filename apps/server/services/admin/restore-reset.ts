@@ -74,7 +74,7 @@ export interface DumpContents {
 }
 
 /** latin1 maps every byte to one character, so lines survive the round trip whatever they hold. */
-async function* dumpLines(file: string): AsyncGenerator<string> {
+export async function* dumpLines(file: string): AsyncGenerator<string> {
   const input = createReadStream(file, 'latin1');
   try {
     yield* createInterface({ input });

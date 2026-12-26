@@ -235,15 +235,17 @@ These are validated by `apps/server/config/env.ts`. Rows already defined in the 
 | `BACKUP_DIR` | backup/import service | no | `backups` | not forwarded; volume is mounted at `/app/backups` |
 | `AI_DATA_DIR` | assistant thread store | no | `data` | not forwarded; volume is mounted at `/app/data` |
 | `PG_BIN_DIR` | pg_dump/psql launcher | no | PATH lookup | not forwarded |
-| `BACKUP_ENABLED` | backup settings fallback | no | `false` | not forwarded |
-| `BACKUP_CRON` | backup settings fallback | no | `0 3 * * *` | not forwarded |
-| `BACKUP_RETENTION` | backup settings fallback | no | `7` | not forwarded |
-| `BACKUP_OFFSITE` | backup settings fallback | no | `false` | not forwarded |
-| `BACKUP_BUCKET` | offsite backup client | no | `backups` | not forwarded |
-| `BACKUP_S3_ENDPOINT` | offsite backup client | no | main S3 endpoint | not forwarded |
-| `BACKUP_S3_REGION` | offsite backup client | no | main S3 region | not forwarded |
-| `BACKUP_S3_ACCESS_KEY_ID` | offsite backup client | no | main S3 access key | not forwarded |
-| `BACKUP_S3_SECRET_ACCESS_KEY` | offsite backup client | no | main S3 secret | not forwarded |
+| `BACKUP_ENABLED` | backup settings fallback | no | `false` | forwarded from `.env.prod`, default `true` |
+| `BACKUP_CRON` | backup settings fallback | no | `0 3 * * *` | forwarded from `.env.prod` |
+| `BACKUP_RETENTION` | backup settings fallback | no | `7` | forwarded from `.env.prod` |
+| `BACKUP_VERIFY_DAYS` | backup settings fallback | no | `7` | forwarded from `.env.prod` |
+| `BACKUP_OFFSITE` | backup settings fallback | no | `false` | written to `.env.prod` by the Console (Org settings > Backups) |
+| `BACKUP_BUCKET` | offsite backup client | no | `backups` | written to `.env.prod` by the Console (Org settings > Backups) |
+| `BACKUP_S3_PREFIX` | offsite backup client | no | empty | written to `.env.prod` by the Console: the project name |
+| `BACKUP_S3_ENDPOINT` | offsite backup client | no | main S3 endpoint | written to `.env.prod` by the Console (Org settings > Backups) |
+| `BACKUP_S3_REGION` | offsite backup client | no | main S3 region | written to `.env.prod` by the Console (Org settings > Backups) |
+| `BACKUP_S3_ACCESS_KEY_ID` | offsite backup client | no | main S3 access key | written to `.env.prod` by the Console (Org settings > Backups) |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | offsite backup client | no | main S3 secret | written to `.env.prod` by the Console (Org settings > Backups) |
 
 `TRUST_PROXY` defaults to empty (`false`) in code, but `deploy/docker-compose.prod.yml`
 forwards it as `${TRUST_PROXY:-1}`: a project stack behind Traefik trusts exactly the

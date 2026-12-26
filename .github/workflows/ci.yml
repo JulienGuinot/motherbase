@@ -100,6 +100,11 @@ jobs:
       - name: Apply database migrations
         run: npm run prisma:deploy
 
+      # A real S3 server for the off-site backup tests. Not a `services:` entry:
+      # those cannot pass the `server` command the image needs.
+      - name: Start MinIO
+        run: docker compose up -d --wait minio
+
       - name: Lint workspaces
         run: npm run lint
 

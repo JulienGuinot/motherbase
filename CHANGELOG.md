@@ -16,6 +16,19 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
   database and loads the dump in one transaction, works with dumps already
   taken, and saves the current database first. The staging clone had the same
   defect.
+- Backups leave the server. Set one S3 destination in **Org settings > Backups**
+  and every project copies its nightly dump and its changed files there. Nightly
+  dumps are now on by default in Console projects.
+- The Console archives every project's encryption key and its own accounts to
+  the same place once a day, encrypted with a recovery passphrase.
+- The newest dump is restored into a scratch database every week to prove that
+  it can be.
+- Off-site copies are refused when the only S3 storage is the project's own
+  MinIO: they reported success and stayed on the same disk.
+- Fixed: the organization's AI key never reached the projects. It was written to
+  `.env.prod`, and the Compose file did not pass it to the API.
+- Fixed: changing an organization's AI key or a custom domain started projects
+  that were stopped.
 
 ## [1.5.0] - 2026-12-23
 
