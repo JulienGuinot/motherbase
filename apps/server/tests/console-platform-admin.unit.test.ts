@@ -139,16 +139,17 @@ describe('platform admin routes', () => {
 
   it('GET /metrics returns aggregated usage', async () => {
     const metrics = { perProject: vi.fn().mockResolvedValue({ host: { cpuCount: 4 }, containers: [], projects: [{ project: 'foo', cpuPercent: 1 }] }) };
-    const { app } = appWith(baseCfg(), { metrics });
+    const { app } = appWith({ ...baseCfg(), alertCpuThreshold: '70' }, { metrics });
     const res = await request(app).get('/api/platform/metrics');
     expect(res.status).toBe(200);
     expect(res.body.data.projects[0].project).toBe('foo');
+    expect(res.body.data.thresholds).toEqual({ cpu: 70, memory: 85 });
   });
 
   it('GET /metrics degrades gracefully without a metrics service', async () => {
     const { app } = appWith(baseCfg());
     const res = await request(app).get('/api/platform/metrics');
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ host: null, containers: [], projects: [] });
+    expect(res.body.data).toMatchObject({ host: null, containers: [], projects: [] });
   });
 });

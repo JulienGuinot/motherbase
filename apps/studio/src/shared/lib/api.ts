@@ -482,6 +482,8 @@ export interface PlatformHostMetrics {
 
 /** GET /platform/metrics. Host is null for scoped roles. */
 export interface PlatformMetrics {
+  /** Percent of a project's limits above which the server alerts. */
+  thresholds?: { cpu: number; memory: number };
   host: PlatformHostMetrics | null;
   containers: PlatformContainerStat[];
   projects: ProjectUsage[];

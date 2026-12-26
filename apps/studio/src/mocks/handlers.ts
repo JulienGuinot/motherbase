@@ -35,6 +35,8 @@ const missingUser = () => HttpResponse.json({ message: 'User not found' }, { sta
 
 // Mutable copy so the Backups config PUT round-trips within a mock session.
 let backupsConfig = { ...fx.backupsConfig };
+let platformSettings: Record<string, string> = { mode: 'dev', domainSuffix: 'localhost', adminEmail: 'admin@local' };
+let consoleMail = { ...fx.consoleMail };
 let backupDestination = { ...fx.backupDestination };
 // Same, for the Git repository link.
 let gitStatus = { ...fx.gitStatus };
@@ -288,9 +290,11 @@ export const handlers: HttpHandler[] = [
     ok({
       id: 'pu_2',
       email: 'admin@example.com',
-      role: 'admin',
+      // The owner, so that mock mode shows every screen.
+      role: 'owner',
       projects: [],
       capabilities: [
+        'users.manage',
         'project.read',
         'project.create',
         'content.write',
@@ -339,8 +343,23 @@ export const handlers: HttpHandler[] = [
   ),
   http.get('/api/platform/metrics', () => ok(fx.platformMetrics)),
   http.get('/api/platform/disk', () => ok(fx.platformDisk)),
-  http.get('/api/platform/settings', () => ok({ DOMAIN_SUFFIX: 'localhost', MODE: 'dev' })),
-  http.put('/api/platform/settings', () => ok({ DOMAIN_SUFFIX: 'localhost', MODE: 'dev' })),
+  http.get('/api/platform/settings', () => ok(platformSettings)),
+  http.put('/api/platform/settings', async ({ request }) => {
+    const patch = (await request.json()) as Record<string, string>;
+    platformSettings = { ...platformSettings, ...patch };
+    return ok({ updated: Object.keys(patch) });
+  }),
+  http.get('/api/platform/mail', () => ok(consoleMail)),
+  http.put('/api/platform/mail', async ({ request }) => {
+    const { host, port, username, from } = (await request.json()) as Record<string, string>;
+    consoleMail = { configured: true, host, port: Number(port), username, from, updatedAt: new Date().toISOString() };
+    return ok(consoleMail);
+  }),
+  http.delete('/api/platform/mail', () => {
+    consoleMail = { configured: false, host: '', port: 587, username: '', from: '', updatedAt: null };
+    return ok(consoleMail);
+  }),
+  http.post('/api/platform/mail/test', () => ok({ to: 'admin@local' })),
   http.get('/api/platform/backup-destination', () => ok(backupDestination)),
   http.put('/api/platform/backup-destination', async ({ request }) => {
     const { endpoint, region, bucket, accessKeyId } = (await request.json()) as typeof backupDestination;

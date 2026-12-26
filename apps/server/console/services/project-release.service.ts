@@ -85,6 +85,10 @@ export class ProjectReleaseService {
 
   constructor(private deps: Deps) {}
 
+  isBusy(project: string): boolean {
+    return this.jobs.has(project);
+  }
+
   async view(project: string): Promise<ProjectReleaseView> {
     // Asked before the record is read: a job that ends in between has written its result.
     const active = this.jobs.has(project);

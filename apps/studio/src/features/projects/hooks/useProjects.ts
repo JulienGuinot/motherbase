@@ -60,7 +60,3 @@ export function usePlatformMetrics() {
 export function usePlatformDisk() {
   return useQuery({ queryKey: ['platform-disk'], queryFn: platform.disk, refetchInterval: 60_000 });
 }
-
-export function usePlatformSettings() {
-  return useQuery({ queryKey: ['platform-settings'], queryFn: platform.settings });
-}

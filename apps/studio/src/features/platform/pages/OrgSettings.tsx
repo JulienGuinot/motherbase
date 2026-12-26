@@ -1,5 +1,6 @@
 import { ServerTab } from '@/features/platform/components/ServerTab';
 import { ServerBackupsTab } from '@/features/platform/components/ServerBackupsTab';
+import { NotificationsTab } from '@/features/platform/components/NotificationsTab';
 import { AccountTab } from '@/features/platform/components/AccountTab';
 import { MonitorTab } from '@/features/platform/components/MonitorTab';
 import { OrganizationsPanel, OrgGeneralPanel, OrgMembersPanel } from '@/features/platform/components/OrgPanels';
@@ -33,6 +34,7 @@ export default function OrgSettings() {
     ...(canManageServer
       ? [
           { key: 'server', label: 'Server', render: () => <ServerTab /> },
+          { key: 'notifications', label: 'Notifications', render: () => <NotificationsTab /> },
           { key: 'backups', label: 'Backups', render: () => <ServerBackupsTab /> },
           { key: 'defaults', label: 'New-project defaults', render: () => <ProjectDefaults /> },
         ]

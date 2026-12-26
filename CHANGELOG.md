@@ -43,6 +43,14 @@ Version**: they no longer move on their own.
   `MAX_UPLOAD_MB`.
 - The `websocket` and `image-transform` function templates are gone: neither
   could run here. Storage resizes images on its own. A `streaming` one is new.
+- The Console sends alerts by email as well as by webhook, set in **Org settings >
+  Notifications**: a project that stopped answering, a failed backup or job, a
+  server disk filling up, a project at its limits, and when each is over.
+- Changed: the JSON body of a plain alert webhook is now `kind`, `project`,
+  `title`, `detail`, `resolved`, `at`.
+- Changed: CPU and memory alert thresholds are one server setting. The Projects
+  page used to keep its own in the browser.
+- A single failed backup now raises a job alert, instead of three in a row.
 - Fixed: the organization's AI key never reached the projects. It was written to
   `.env.prod`, and the Compose file did not pass it to the API.
 - Fixed: changing an organization's AI key or a custom domain started projects

@@ -141,7 +141,7 @@ Alert rules (`DEFAULT_ALERT_RULES`) evaluate a snapshot of the ledger:
 
 | Alert kind | Default trigger |
 |---|---|
-| `consecutive_failures` | 3 failures in a row |
+| `consecutive_failures` | 3 failures in a row, or a single one for `backup` |
 | `dead_letter_depth` | 100 items stuck |
 | `backup_older_than_rpo` | Newest backup older than 26 h (a daily backup with 2 h slack); `0` disables |
 | `missed_window` | A job declared a `maxIntervalMs` and exceeded it |

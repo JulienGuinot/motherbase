@@ -7,7 +7,7 @@ const PROJECT_CONFIG_FIELDS = ['domain', 'storageDomain', 'minioConsoleDomain', 
 const RUNTIME_OPTION_FIELDS = ['edgeRuntime', 'autoPauseMinutes'];
 const PLATFORM_SETTING_FIELDS = [
   'domainSuffix', 'adminEmail', 'apiImage', 'certResolver', 'traefikNetwork',
-  'alertWebhookUrl', 'alertCpuThreshold', 'alertMemThreshold',
+  'alertWebhookUrl', 'alertCpuThreshold', 'alertMemThreshold', 'alertDiskThreshold', 'alertEmails',
 ];
 
 function safeProjectTarget(value: unknown): string {
@@ -66,6 +66,12 @@ export function classifyPlatformMutation(req: Request): AuditMutation {
   }
   if (req.method === 'POST' && routePath === '/backup-destination/run') {
     return { action: 'platform.backups.run', target: 'platform:backups' };
+  }
+  if (routePath === '/mail') {
+    return { action: req.method === 'DELETE' ? 'platform.mail.clear' : 'platform.mail.update', target: 'platform:mail' };
+  }
+  if (req.method === 'POST' && routePath === '/mail/test') {
+    return { action: 'platform.mail.test', target: 'platform:mail' };
   }
   if (req.method === 'POST' && routePath === '/account/password') {
     return { action: 'account.password.change', target: 'account:self' };

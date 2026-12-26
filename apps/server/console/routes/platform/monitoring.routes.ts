@@ -1,6 +1,7 @@
 import type { Router } from 'express';
 import { requireRole } from '../../middlewares';
 import { ok } from '../../helpers/respond';
+import { resourceThresholds } from '../../services/alerts.service';
 import { proxyMetrics } from '../../services/proxy-metrics.service';
 import type { PlatformDeps } from './deps';
 import { guarded, scopedProjects } from './handlers';
@@ -35,13 +36,15 @@ export function registerMonitoringRoutes(r: Router, deps: PlatformDeps): void {
   });
 
   r.get('/metrics', guarded(deps, async (req, res) => {
-    if (!deps.metrics) return ok(res, { host: null, containers: [], projects: [] });
+    const thresholds = resourceThresholds(deps.cfg);
+    if (!deps.metrics) return ok(res, { host: null, containers: [], projects: [], thresholds });
     // Join each project's configured quota into the usage figures.
     const data = await deps.metrics.perProject(await limitsByProject(deps));
     const allowed = scopedProjects(req);
-    if (!allowed) return ok(res, data);
+    if (!allowed) return ok(res, { ...data, thresholds });
     // Scoped roles get only assigned projects and no host-level block.
     return ok(res, {
+      thresholds,
       host: null,
       containers: (data.containers ?? []).filter((c: any) => c?.project && allowed.has(c.project)),
       projects: (data.projects ?? []).filter((p: any) => allowed.has(p?.project)),

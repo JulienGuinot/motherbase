@@ -32,6 +32,10 @@ Source: `apps/server/console/routes/platform.routes.ts`.
 | `GET` | `/api/platform/disk` | session | Host filesystem and per-project volume sizes, with disk quotas; a caller below `admin` sees only their projects and no host figures |
 | `GET` | `/api/platform/settings` | role `owner` | Console settings |
 | `PUT` | `/api/platform/settings` | role `owner` | Update Console settings |
+| `GET` `PUT` `DELETE` | `/api/platform/backup-destination` | role `owner` | Off-site backup destination of every project |
+| `POST` | `/api/platform/backup-destination/run` | role `owner` | Archive the server's own data now |
+| `GET` `PUT` `DELETE` | `/api/platform/mail` | role `owner` | The Console's mail server. The password is never returned |
+| `POST` | `/api/platform/mail/test` | role `owner` | Send a test email to yourself |
 | `GET` | `/api/platform/project-defaults` | role `owner` | Defaults for new projects |
 | `PUT` | `/api/platform/project-defaults` | role `owner` | Update those defaults |
 | `GET` | `/api/platform/proxy-metrics` | session | Per-project proxy request counts |

@@ -29,15 +29,26 @@ The quota-relative figures (`cpuPct`, `memPct`) appear only when the project's `
 
 ## Alerts
 
-`console/services/alerts.service.ts` starts with the Console and periodically compares each project's usage against thresholds:
+The Console tells you when something breaks, by email and by webhook. Set where in **Org settings > Notifications**; with neither, nothing is checked.
 
-| Setting | Default |
+| Alert | When |
 |---|---|
-| CPU threshold | 85 % |
-| Memory threshold | 85 % |
-| Cooldown per project | 15 minutes |
+| Project down | Its containers run and its API has not answered for two minutes. A project you stopped, one being updated and one created in the last ten minutes are left alone |
+| Backup failing | A backup failed, or the newest is older than its schedule allows |
+| Scheduled job failing | A job failed three times in a row or stopped running, from the project's [job ledger](/docs/platform/observability/) |
+| Server archive failing | The encrypted copy of the server's keys did not reach the [backup destination](/docs/self-hosting/backups-and-restore/) |
+| Server disk | 90 % full |
+| Project close to its limits | CPU or memory above 85 % of the project's limit for two minutes |
 
-When a project's usage is over its threshold, one webhook is posted. The percentage used is the **quota-relative** one when a limit is configured, and the raw one otherwise.
+The three percentages are settings. Each problem is announced once, again every 24 hours while it lasts, and once when it is over. Checks run every 30 seconds, job ledgers every five minutes (`console/services/alerts.service.ts`).
+
+Alerts come from this server, so they stop with it: a server that is down cannot say so. Point an external uptime monitor at the Console's address for that.
+
+### Email
+
+The Console has its own mail server settings, below the alerts and separate from each project's. Saving them logs in to the server first, and the password is stored encrypted with `CONSOLE_JWT_SECRET`: rotating that secret means entering it again. Without a recipient, alerts go to the Console's admin email.
+
+### Webhook
 
 The payload adapts to the destination:
 
@@ -45,7 +56,7 @@ The payload adapts to the destination:
 |---|---|
 | `discord.com/api/webhooks` | `{ "content": "…" }` |
 | `hooks.slack.com` | `{ "text": "…" }` |
-| Anything else | Plain JSON |
+| Anything else | `{ "kind", "project", "title", "detail", "resolved", "at" }` |
 
 Delivery goes through the same SSRF-hardened `OutboundHttpClient` used for project webhooks — see [Events & Webhooks](/docs/platform/events-and-webhooks/).
 

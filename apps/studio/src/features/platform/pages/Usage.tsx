@@ -1,21 +1,16 @@
-import { useState } from 'react';
 import { Cpu, MemoryStick } from 'lucide-react';
 import { usePlatformMetrics } from '@/features/projects/hooks/useProjects';
 import { serviceLabel } from '@/shared/lib/project-services';
 import { Section } from '@/shared/ui/Section';
 import { formatBytes } from '@/shared/lib/format';
-import { useResourceAlertThresholds } from '@/shared/lib/resourceAlerts';
 import { FleetUsage } from '@/features/platform/components/FleetUsage';
 import { DiskUsageCard } from '@/features/platform/components/DiskUsageCard';
 import { UsageMeter } from '@/features/projects/components/UsageMeter';
-import { AlertSettingsModal } from '@/features/projects/components/AlertSettingsModal';
 import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
 
 // Org > Usage: fleet-wide resource consumption and per-project breakdown.
 export default function Usage() {
   const metricsQ = usePlatformMetrics();
-  const { cpuThreshold, memThreshold, setCpuThreshold, setMemThreshold } = useResourceAlertThresholds();
-  const [showAlerts, setShowAlerts] = useState(false);
   const projects = metricsQ.data?.projects ?? [];
   const containers = metricsQ.data?.containers ?? [];
 
@@ -24,10 +19,10 @@ export default function Usage() {
       <PageHeader
         size="md"
         title="Usage"
-        subtitle="CPU, memory and disk across every project. Set alert thresholds to get notified when a project runs hot."
+        subtitle="CPU, memory and disk across every project."
       />
 
-        <FleetUsage onAdjustThresholds={() => setShowAlerts(true)} />
+        <FleetUsage />
 
         <DiskUsageCard />
 
@@ -76,15 +71,6 @@ export default function Usage() {
           )}
         </Section>
 
-      {showAlerts && (
-        <AlertSettingsModal
-          cpuThreshold={cpuThreshold}
-          memThreshold={memThreshold}
-          onChangeCpu={setCpuThreshold}
-          onChangeMem={setMemThreshold}
-          onClose={() => setShowAlerts(false)}
-        />
-      )}
     </PageShell>
   );
 }

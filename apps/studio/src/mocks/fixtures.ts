@@ -31,6 +31,7 @@ const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
 
 export const platformMetrics = {
+  thresholds: { cpu: 85, memory: 85 },
   host: {
     hostname: 'mb-node-1',
     platform: 'linux',
@@ -651,6 +652,15 @@ export const backupsList = {
 };
 
 export const backupsConfig = { enabled: true, cron: '0 3 * * *', retention: 7, offsite: true, verifyDays: 7 };
+
+export const consoleMail = {
+  configured: true,
+  host: 'smtp.example.com',
+  port: 587,
+  username: 'console',
+  from: 'Motherbase <console@example.com>',
+  updatedAt: iso(86_400_000 * 3) as string | null,
+};
 
 export const backupDestination = {
   configured: true,

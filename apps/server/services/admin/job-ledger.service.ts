@@ -156,13 +156,15 @@ export function evaluateAlerts(snapshot: LedgerSnapshot, rules: AlertRules): Job
       else if (run.status === 'ok') break;
       // A still-running attempt neither breaks nor extends the streak.
     }
-    if (streak >= rules.consecutiveFailures) {
+    // One lost night is one too many: a backup is noticed the first time.
+    const threshold = job === 'backup' ? 1 : rules.consecutiveFailures;
+    if (streak >= threshold) {
       alerts.push({
         kind: 'consecutive_failures',
         job,
         level: 'critical',
-        message: `${job} has failed ${streak} times in a row. Last error: ${runs[0]?.error ?? 'unknown'}`,
-        detail: { failures: streak, threshold: rules.consecutiveFailures },
+        message: `${job} has failed ${streak === 1 ? 'once' : `${streak} times in a row`}. Last error: ${runs[0]?.error ?? 'unknown'}`,
+        detail: { failures: streak, threshold },
       });
     }
   }

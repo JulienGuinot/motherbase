@@ -8,6 +8,7 @@ import { fail, ok } from '../../helpers/respond';
 import { PlatformSettingsService } from '../../services/settings.service';
 import { defaultableGroups } from '../../services/project-defaults.service';
 import { parseAuditLimit } from '../../services/audit.service';
+import type { ConsoleMailService } from '../../services/console-mail.service';
 import type { ServerBackupService } from '../../services/server-backup.service';
 import type { PlatformDeps } from './deps';
 import { guarded } from './handlers';
@@ -25,6 +26,8 @@ function serverSettings(cfg: PlatformDeps['cfg']) {
     alertWebhookUrl: cfg.alertWebhookUrl ?? '',
     alertCpuThreshold: cfg.alertCpuThreshold ?? '',
     alertMemThreshold: cfg.alertMemThreshold ?? '',
+    alertDiskThreshold: cfg.alertDiskThreshold ?? '',
+    alertEmails: cfg.alertEmails ?? '',
   };
 }
 
@@ -137,10 +140,27 @@ function registerBackupRoutes(r: Router, deps: PlatformDeps): void {
   r.post('/backup-destination/run', owner, route(service => service.archive()));
 }
 
+/** The Console's outgoing mail. Owner only: it holds the mail server's password. */
+function registerMailRoutes(r: Router, deps: PlatformDeps): void {
+  const owner = requireRole('owner');
+  const route = (handler: (service: ConsoleMailService, req: Request) => Promise<unknown>) =>
+    guarded(deps, async (req, res) => {
+      if (!deps.mail) return fail(res, 501, 'console mail is not available');
+      return ok(res, await handler(deps.mail, req));
+    });
+
+  r.get('/mail', owner, route(service => service.view()));
+  r.put('/mail', owner, route((service, req) => service.save(req.body)));
+  r.delete('/mail', owner, route(service => service.clear()));
+  // To the person asking and nobody else: this is not a way to send mail.
+  r.post('/mail/test', owner, route((service, req) => service.sendTest(sessionUser(req)!.email)));
+}
+
 export function registerAdminRoutes(r: Router, deps: PlatformDeps): void {
   registerSessionRoutes(r, deps);
   registerAuditRoutes(r, deps);
   registerUpdateRoutes(r, deps);
   registerSettingsRoutes(r, deps);
   registerBackupRoutes(r, deps);
+  registerMailRoutes(r, deps);
 }

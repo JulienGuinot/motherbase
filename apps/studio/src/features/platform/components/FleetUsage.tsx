@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
 import { usePlatformMetrics } from '@/features/projects/hooks/useProjects';
 import { formatBytes, formatClock } from '@/shared/lib/format';
 import AreaTrend from '@/shared/ui/charts/AreaTrend';
 import BarTrend from '@/shared/ui/charts/BarTrend';
 import { getFleetUsageHistory, recordFleetUsage, subscribeFleetUsageHistory } from '@/features/platform/lib/fleet-usage-history';
+import { hasPlatformCapability, usePlatformMe } from '@/features/platform/hooks/usePlatformAccess';
 import { rankContainers } from '@/features/platform/lib/container-ranking';
 import { Section } from '@/shared/ui/Section';
 
@@ -16,8 +18,9 @@ const formatAxisPercent = (v: number) => `${Math.round(v)}%`;
 // fleet average has moved. Extracted from the Projects page so the org-level
 // Usage screen and the projects list can both show it. Owns its own metrics
 // polling and persisted trend history.
-export function FleetUsage({ onAdjustThresholds }: { onAdjustThresholds?: () => void }) {
+export function FleetUsage() {
   const metricsQ = usePlatformMetrics();
+  const me = usePlatformMe();
 
   const usageHistory = useSyncExternalStore(
     subscribeFleetUsageHistory,
@@ -41,10 +44,10 @@ export function FleetUsage({ onAdjustThresholds }: { onAdjustThresholds?: () => 
   return (
     <Section
       title="Fleet resource usage"
-      actions={onAdjustThresholds && (
-        <button onClick={onAdjustThresholds} className="btn btn-ghost">
-          <AlertTriangle size={12} /> Alert thresholds
-        </button>
+      actions={hasPlatformCapability(me.data, 'users.manage') && (
+        <Link href="/settings#notifications" className="btn btn-ghost">
+          <AlertTriangle size={12} /> Alerts
+        </Link>
       )}
     >
       {projectCount === 0 ? (

@@ -26,6 +26,7 @@ import { PlatformSettingsService } from './services/settings.service';
 import { ProjectDefaultsStore } from './services/project-defaults.service';
 import { PlatformMetricsService } from './services/metrics.service';
 import { AlertsService } from './services/alerts.service';
+import { ConsoleMailService } from './services/console-mail.service';
 import { AutoPauseService } from './services/auto-pause.service';
 import { proxyMetrics } from './services/proxy-metrics.service';
 import { OrchestrationClient, createOrchestrationExec } from './orchestration/client';
@@ -127,8 +128,16 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
   const metrics = new PlatformMetricsService(exec, cfg.projectsDir);
   const registry = overrides?.registry ?? new Registry(cfg, fsp as any, exec);
   const orchestrator = overrides?.orchestrator ?? new Orchestrator(cfg, fsp as any, exec, undefined, logs);
-  new AlertsService(settings, metrics, registry, orchestrator).start();
-  new AutoPauseService({ registry, orchestrator, admin: new ProjectAdminClient(registry), proxy: proxyMetrics, logs }).start();
+  const admin = new ProjectAdminClient(registry);
+  const mail = new ConsoleMailService(cfg.projectsDir, authCfg.secret);
+  const serverBackup = new ServerBackupService({
+    projectsDir: cfg.projectsDir, consoleSecret: authCfg.secret, registry, orchestrator, logs,
+  }).start();
+  const releases = new ProjectReleaseService({ projectsDir: cfg.projectsDir, server: cfg.images, registry, orchestrator, admin, logs });
+  new AlertsService({
+    settings, metrics, registry, orchestrator, admin, releases, serverBackup, mail, logs, adminEmail: () => cfg.adminEmail,
+  }).start();
+  new AutoPauseService({ registry, orchestrator, admin, proxy: proxyMetrics, logs }).start();
 
   const orgs = OrgStore.open(cfg.projectsDir);
   await backfillOrgs(orgs, users, registry, logs);
@@ -148,13 +157,12 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
     // helpers/secret-box) and pushed into each project's .env.prod by the
     // orchestrator, so a project API needs no route back here to read it.
     orgAi: new OrgAiConfigService(orgs, orchestrator, authCfg.secret),
-    serverBackup: new ServerBackupService({
-      projectsDir: cfg.projectsDir, consoleSecret: authCfg.secret, registry, orchestrator, logs,
-    }).start(),
+    serverBackup,
+    mail,
     audit: AuditStore.open(cfg.projectsDir, { maxEntries: Number(process.env.CONSOLE_AUDIT_MAX_ENTRIES) }),
     projectDefaults: new ProjectDefaultsStore(cfg, fsp as any),
     diagnostics: new DiagnosticsService(cfg),
-    releases: new ProjectReleaseService({ projectsDir: cfg.projectsDir, server: cfg.images, registry, orchestrator, admin: new ProjectAdminClient(registry), logs }),
+    releases,
     updates: new UpdateService({
       updateCheckUrl: cfg.updateCheckUrl,
     }),

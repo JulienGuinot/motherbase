@@ -5,6 +5,7 @@ import type { OrgAiConfigService } from '../../services/org-ai.service';
 import type { PlatformUsersService } from '../../services/users.service';
 import type { OrgStore } from '../../services/org-store';
 import type { AuditStore } from '../../services/audit.service';
+import type { ConsoleMailService } from '../../services/console-mail.service';
 import type { ServerBackupService } from '../../services/server-backup.service';
 import type { ProjectReleaseService } from '../../services/project-release.service';
 import type { UpstreamProbe } from '../proxy.routes';
@@ -22,6 +23,7 @@ export interface PlatformDeps {
   orgs?: OrgStore;
   orgAi?: OrgAiConfigService;
   serverBackup?: ServerBackupService;
+  mail?: ConsoleMailService;
   updates?: { check: () => Promise<any>; currentVersion: () => string };
   releases?: ProjectReleaseService;
   audit?: AuditStore;
@@ -42,5 +44,7 @@ export interface PlatformDeps {
     alertWebhookUrl?: string;
     alertCpuThreshold?: string;
     alertMemThreshold?: string;
+    alertDiskThreshold?: string;
+    alertEmails?: string;
   };
 }
