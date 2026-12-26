@@ -153,7 +153,7 @@ describe('admin RBAC contract', () => {
     expect(capabilitiesForRole('developer')).toEqual(['project.read', 'content.write']);
     expect(capabilitiesForRole('owner')).toEqual([...CAPABILITIES]);
     // Only the owner administers operators.
-    for (const role of ['admin', 'developer', 'member', 'read_only'] as const) {
+    for (const role of ['admin', 'developer', 'read_only'] as const) {
       expect(hasCapability(role, 'users.manage' as Capability)).toBe(false);
     }
   });

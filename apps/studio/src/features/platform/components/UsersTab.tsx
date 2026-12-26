@@ -19,14 +19,13 @@ const ROLE_META: Record<
   admin: { label: 'Admin', color: 'var(--accent)', icon: Shield },
   developer: { label: 'Developer', color: 'var(--green)', icon: null },
   read_only: { label: 'Read-only', color: 'var(--text-dim)', icon: null },
-  member: { label: 'Developer (legacy)', color: 'var(--text-dim)', icon: null },
 };
 
 function RoleBadge({ role }: { role: PlatformRole }) {
-  const meta = ROLE_META[role] ?? ROLE_META.member;
+  const meta = ROLE_META[role];
   const Icon = meta.icon;
   return (
-    <span className="chip" style={{ color: meta.color, borderColor: role === 'member' ? undefined : meta.color }}>
+    <span className="chip" style={{ color: meta.color, borderColor: meta.color }}>
       {Icon ? <Icon size={10} /> : null}
       {meta.label}
     </span>

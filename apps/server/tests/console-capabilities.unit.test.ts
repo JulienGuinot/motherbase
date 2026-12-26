@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { capabilitiesForRole, hasProjectScope, requireProjectCapability } from '../console/auth/capabilities';
 
 describe('console capabilities', () => {
-  it('keeps member as a legacy developer alias', () => {
-    expect(capabilitiesForRole('member')).toEqual(capabilitiesForRole('developer'));
+  it('gives each role its capabilities', () => {
     expect(capabilitiesForRole('developer')).toEqual(['project.read', 'content.write']);
     expect(capabilitiesForRole('read_only')).toEqual(['project.read']);
     expect(capabilitiesForRole('admin')).toContain('project.create');

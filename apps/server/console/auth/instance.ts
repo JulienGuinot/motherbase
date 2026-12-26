@@ -46,7 +46,7 @@ export function consoleAuthOptions(cfg: ConsoleAuthCfg): BetterAuthOptions {
     user: {
       additionalFields: {
         // Global console role, authorized by the console's own requireRole.
-        role: { type: 'string', required: false, defaultValue: 'member', input: false },
+        role: { type: 'string', required: false, defaultValue: 'developer', input: false },
         // Mirrors the legacy `disabled` flag (kept as a field rather than ban
         // semantics so behavior is identical to the JSON store).
         disabled: { type: 'boolean', required: false, defaultValue: false, input: false },

@@ -13,6 +13,10 @@ describe('requireSession', () => {
     expect(coerceRole('unexpected-role')).toBe('read_only');
   });
 
+  it('reads member, the first name of developer, as developer', () => {
+    expect(coerceRole('member')).toBe('developer');
+  });
+
   it('401s when there is no session', async () => {
     const auth: any = { api: { getSession: vi.fn(async () => null) } };
     const mw = requireSession(auth, async () => []);

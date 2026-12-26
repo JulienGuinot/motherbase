@@ -65,9 +65,6 @@ export function UserFormModal({
               { value: 'admin', label: 'Admin: every project' },
               { value: 'developer', label: 'Developer: assigned projects' },
               { value: 'read_only', label: 'Read-only: views assigned projects' },
-              ...(user?.role === 'member'
-                ? [{ value: 'member', label: 'Developer (legacy member)', disabled: true }]
-                : []),
             ]}
           />
         </Field>

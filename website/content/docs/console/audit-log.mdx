@@ -16,7 +16,7 @@ interface AuditEvent {
   at: string          // ISO timestamp
   actorId: string
   actorEmail: string
-  actorRole: 'owner'|'admin'|'developer'|'read_only'|'member'|'unknown'
+  actorRole: 'owner'|'admin'|'developer'|'read_only'|'unknown'  // 'member' in events older than the role's removal
   ip: string
   action: string      // e.g. "auth.login"
   target: string      // e.g. "account:ops@example.com"

@@ -94,6 +94,9 @@ Version**: they no longer move on their own.
   Anthropic. The fifteen others are recipes to paste, in the docs under **Edge
   function recipes**. Functions already installed from them keep running, with
   their secrets, and are managed under Edge Functions.
+- Console: the role `member` is gone. It granted exactly what `developer` does;
+  accounts that have it are shown and treated as `developer`, and the users API
+  no longer accepts it. Organization membership roles are unchanged.
 
 ## [1.5.0] - 2026-12-23
 

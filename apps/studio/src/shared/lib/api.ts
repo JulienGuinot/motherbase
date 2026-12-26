@@ -427,7 +427,7 @@ export interface SupabaseImportSummary {
   notes: string[];
 }
 
-export type PlatformRole = 'owner' | 'admin' | 'developer' | 'read_only' | 'member';
+export type PlatformRole = 'owner' | 'admin' | 'developer' | 'read_only';
 export type PlatformCapability =
   | 'project.read'
   | 'project.create'
@@ -461,7 +461,7 @@ export interface PlatformSession {
 }
 
 export function isProjectScopedRole(role: PlatformRole): boolean {
-  return role === 'developer' || role === 'read_only' || role === 'member';
+  return role === 'developer' || role === 'read_only';
 }
 
 export interface PlatformUser {

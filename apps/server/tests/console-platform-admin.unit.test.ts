@@ -72,7 +72,7 @@ describe('platform admin routes', () => {
     };
     const orchestrator = { readConfig: vi.fn().mockResolvedValue(config) };
     const registry = { get: vi.fn().mockResolvedValue({ name: 'projet-a' }), list: vi.fn() };
-    const sessionUser = { id: 'u-member', email: 'member@example.com', role: 'member', projects: ['projet-a'] };
+    const sessionUser = { id: 'u-member', email: 'member@example.com', role: 'developer', projects: ['projet-a'] };
     const { app } = appWith(baseCfg(), { orchestrator, registry, sessionUser });
 
     const res = await request(app).get('/api/platform/projects/projet-a/config');
@@ -87,7 +87,7 @@ describe('platform admin routes', () => {
     const member = appWith(baseCfg(), {
       orchestrator,
       registry,
-      sessionUser: { id: 'u-member', email: 'member@example.com', role: 'member', projects: ['projet-a'] },
+      sessionUser: { id: 'u-member', email: 'member@example.com', role: 'developer', projects: ['projet-a'] },
     }).app;
     expect((await request(member).patch('/api/platform/projects/projet-a/config').send({ domain: 'new.example.com' })).status).toBe(403);
 

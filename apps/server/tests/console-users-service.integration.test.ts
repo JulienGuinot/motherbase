@@ -38,12 +38,12 @@ describe('PlatformUsersService (Better Auth backed)', () => {
   });
 
   it('rejects a duplicate email', async () => {
-    await svc.create({ email: 'dup@x.io', password: 'pw123456', role: 'member' });
-    await expect(svc.create({ email: 'dup@x.io', password: 'pw123456', role: 'member' })).rejects.toThrow(/exists/);
+    await svc.create({ email: 'dup@x.io', password: 'pw123456', role: 'developer' });
+    await expect(svc.create({ email: 'dup@x.io', password: 'pw123456', role: 'developer' })).rejects.toThrow(/exists/);
   });
 
   it('updates projects atomically by diffing memberships', async () => {
-    const u = await svc.create({ email: 'a@x.io', password: 'pw123456', role: 'member', projects: ['p1'] });
+    const u = await svc.create({ email: 'a@x.io', password: 'pw123456', role: 'developer', projects: ['p1'] });
     const ctx = await auth.$context;
     const transaction = vi.spyOn(ctx.adapter, 'transaction');
 
@@ -54,8 +54,8 @@ describe('PlatformUsersService (Better Auth backed)', () => {
   });
 
   it('loads all user memberships with two bounded queries', async () => {
-    await svc.create({ email: 'one@x.io', password: 'pw123456', role: 'member', projects: ['p1', 'p2'] });
-    await svc.create({ email: 'two@x.io', password: 'pw123456', role: 'member', projects: ['p2'] });
+    await svc.create({ email: 'one@x.io', password: 'pw123456', role: 'developer', projects: ['p1', 'p2'] });
+    await svc.create({ email: 'two@x.io', password: 'pw123456', role: 'developer', projects: ['p2'] });
     const ctx = await auth.$context;
     const findMany = vi.spyOn(ctx.adapter, 'findMany');
 
@@ -74,7 +74,7 @@ describe('PlatformUsersService (Better Auth backed)', () => {
       await svc.provision({
         email: `user-${index}@x.io`,
         passwordHash,
-        role: 'member',
+        role: 'developer',
         projects: ['shared-project'],
       });
     }
@@ -91,7 +91,7 @@ describe('PlatformUsersService (Better Auth backed)', () => {
   });
 
   it('disables and re-enables a user', async () => {
-    const u = await svc.create({ email: 'b@x.io', password: 'pw123456', role: 'member' });
+    const u = await svc.create({ email: 'b@x.io', password: 'pw123456', role: 'developer' });
     await svc.update(u.id, { disabled: true });
     expect((await svc.findById(u.id))?.disabled).toBe(true);
     await svc.update(u.id, { disabled: false });
@@ -100,12 +100,12 @@ describe('PlatformUsersService (Better Auth backed)', () => {
 
   it('counts owners', async () => {
     await svc.create({ email: 'o@x.io', password: 'pw123456', role: 'owner' });
-    await svc.create({ email: 'm@x.io', password: 'pw123456', role: 'member' });
+    await svc.create({ email: 'm@x.io', password: 'pw123456', role: 'developer' });
     expect(await svc.ownerCount()).toBe(1);
   });
 
   it('deletes a user and its memberships', async () => {
-    const u = await svc.create({ email: 'del@x.io', password: 'pw123456', role: 'member', projects: ['p9'] });
+    const u = await svc.create({ email: 'del@x.io', password: 'pw123456', role: 'developer', projects: ['p9'] });
     expect(await svc.delete(u.id)).toBe(true);
     expect(await svc.findById(u.id)).toBeUndefined();
     expect(await svc.projectsOf(u.id)).toEqual([]);
@@ -133,7 +133,7 @@ describe('PlatformUsersService (Better Auth backed)', () => {
     const user = await svc.create({
       email: 'temporary@x.io',
       password: 'temporary-123',
-      role: 'member',
+      role: 'developer',
       passwordTemporary: true,
     });
     expect(user.mustChangePassword).toBe(true);
@@ -147,7 +147,7 @@ describe('PlatformUsersService (Better Auth backed)', () => {
     const user = await svc.create({
       email: 'atomic@x.io',
       password: 'temporary-123',
-      role: 'member',
+      role: 'developer',
       passwordTemporary: true,
     });
     const db = new Database(path.join(dir, 'console-auth.db'));
@@ -172,7 +172,7 @@ describe('PlatformUsersService (Better Auth backed)', () => {
   });
 
   it('marks an administrative password reset temporary', async () => {
-    const user = await svc.create({ email: 'reset@x.io', password: 'chosen-123', role: 'member' });
+    const user = await svc.create({ email: 'reset@x.io', password: 'chosen-123', role: 'developer' });
     const ctx = await auth.$context;
     await ctx.internalAdapter.createSession(user.id);
 
@@ -183,7 +183,7 @@ describe('PlatformUsersService (Better Auth backed)', () => {
   });
 
   it('revokes every session for an existing user', async () => {
-    const user = await svc.create({ email: 'sessions@x.io', password: 'chosen-123', role: 'member' });
+    const user = await svc.create({ email: 'sessions@x.io', password: 'chosen-123', role: 'developer' });
     const ctx = await auth.$context;
     await ctx.internalAdapter.createSession(user.id);
     await ctx.internalAdapter.createSession(user.id);
@@ -194,7 +194,7 @@ describe('PlatformUsersService (Better Auth backed)', () => {
   });
 
   it('changes a password and the new one signs in', async () => {
-    const u = await svc.create({ email: 'pw@x.io', password: 'old-pass-123', role: 'member' });
+    const u = await svc.create({ email: 'pw@x.io', password: 'old-pass-123', role: 'developer' });
     await svc.setPassword(u.id, 'new-pass-456');
     const ok = await auth.api.signInEmail({ body: { email: 'pw@x.io', password: 'new-pass-456' }, asResponse: true });
     expect(ok.status).toBe(200);

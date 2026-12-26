@@ -14,7 +14,7 @@ import { AuditStore } from '../console/services/audit.service';
 const START = '/api/projects/alpha/admin/users/user-42/impersonate';
 const STOP = '/api/projects/alpha/admin/users/user-42/impersonate/stop';
 
-function operator(role: 'owner' | 'admin' | 'developer' | 'member' | 'read_only') {
+function operator(role: 'owner' | 'admin' | 'developer' | 'read_only') {
   return { id: `op-${role}`, email: `${role}@example.com`, role, projects: ['alpha'], mustChangePassword: false };
 }
 
@@ -41,7 +41,7 @@ describe('impersonation capability', () => {
   });
 
   it('is unreachable for every role without that capability', async () => {
-    for (const role of ['developer', 'member', 'read_only'] as const) {
+    for (const role of ['developer', 'read_only'] as const) {
       expect(hasCapability(role, 'secrets.manage')).toBe(false);
       const store = new AuditStore(':memory:');
       const res = await request(app(store, role)).post(START);

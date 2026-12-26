@@ -210,7 +210,7 @@ describe('project resource limits', () => {
 
   it('PATCH forbids a member acting on a project they do not own (403)', async () => {
     const orchestrator = { writeLimits: vi.fn() };
-    const member = { id: 'u-mem', email: 'm@example.com', role: 'member', projects: ['other'] };
+    const member = { id: 'u-mem', email: 'm@example.com', role: 'developer', projects: ['other'] };
     const app = appWith('dev', orchestrator, { registry: existing, user: member });
     const res = await request(app).patch('/api/platform/projects/foo/limits').send({ apiCpus: 2 });
     expect(res.status).toBe(403);

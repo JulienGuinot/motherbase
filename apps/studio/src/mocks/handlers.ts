@@ -54,7 +54,7 @@ interface MockPlatformUser {
   disabled: boolean;
   createdAt: string;
 }
-const PLATFORM_ROLES: PlatformRole[] = ['owner', 'admin', 'developer', 'read_only', 'member'];
+const PLATFORM_ROLES: PlatformRole[] = ['owner', 'admin', 'developer', 'read_only'];
 const isPlatformRole = (value: unknown): value is PlatformRole =>
   typeof value === 'string' && PLATFORM_ROLES.includes(value as PlatformRole);
 let platformUsers: MockPlatformUser[] = fx.platformUsers.map(u => ({ ...u }));
@@ -408,7 +408,7 @@ export const handlers: HttpHandler[] = [
     const user: MockPlatformUser = {
       id: `pu_${Date.now()}`,
       email: typeof body.email === 'string' ? body.email : 'new@example.com',
-      role: isPlatformRole(body.role) && body.role !== 'member' ? body.role : 'developer',
+      role: isPlatformRole(body.role) ? body.role : 'developer',
       projects: Array.isArray(body.projects) ? body.projects.filter((value): value is string => typeof value === 'string') : [],
       disabled: false,
       createdAt: new Date().toISOString(),

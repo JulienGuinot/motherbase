@@ -112,8 +112,8 @@ export const platformUsers = [
   },
   {
     id: 'pu_5',
-    email: 'legacy@example.com',
-    role: 'member' as const,
+    email: 'former@example.com',
+    role: 'developer' as const,
     projects: ['demo'],
     disabled: true,
     createdAt: iso(86_400_000),

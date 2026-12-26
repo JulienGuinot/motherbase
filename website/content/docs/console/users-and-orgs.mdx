@@ -21,7 +21,7 @@ Two separate concepts live here, and mixing them up is the usual confusion:
 ```ts
 interface User {
   id; email
-  role: 'owner' | 'admin' | 'developer' | 'read_only' | 'member'
+  role: 'owner' | 'admin' | 'developer' | 'read_only'
   projects: string[]
   disabled: boolean
   mustChangePassword: boolean
@@ -60,25 +60,24 @@ Both are mailed by the [Console's own mail server](/docs/console/monitoring/#ema
 
 `console/auth/capabilities.ts` defines nine capabilities and maps roles onto them:
 
-| Capability | owner | admin | developer | member | read_only |
-|---|---|---|---|---|---|
-| `project.read` | yes | yes | yes | yes | yes |
-| `content.write` | yes | yes | yes | yes | — |
-| `project.create` | yes | yes | — | — | — |
-| `settings.write` | yes | yes | — | — | — |
-| `runtime.manage` | yes | yes | — | — | — |
-| `secrets.manage` | yes | yes | — | — | — |
-| `project.delete` | yes | yes | — | — | — |
-| `audit.read` | yes | yes | — | — | — |
-| `users.manage` | yes | — | — | — | — |
+| Capability | owner | admin | developer | read_only |
+|---|---|---|---|---|
+| `project.read` | yes | yes | yes | yes |
+| `content.write` | yes | yes | yes | — |
+| `project.create` | yes | yes | — | — |
+| `settings.write` | yes | yes | — | — |
+| `runtime.manage` | yes | yes | — | — |
+| `secrets.manage` | yes | yes | — | — |
+| `project.delete` | yes | yes | — | — |
+| `audit.read` | yes | yes | — | — |
+| `users.manage` | yes | — | — | — |
 
 `content.write` covers the app's data: rows, storage, users' profiles, edge functions, and the SQL editor under a role
 that reads and writes rows only. Changing the database schema takes `secrets.manage`, because the project runs that SQL
 as its superuser (see the [proxy capability map](/docs/console/proxy/#capability-mapping)).
 
-Only `owner` can manage users. `developer` and `member` grant exactly the same capabilities
-today; the two names exist for the operator's own bookkeeping, and nothing distinguishes them
-yet. Guards:
+Only `owner` can manage users. Accounts created as `member`, the first name of `developer`, are read as
+`developer`. Guards:
 
 ```ts
 requireCapability(cap)         // 401 without session, 403 without the capability

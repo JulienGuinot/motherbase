@@ -28,7 +28,7 @@ export function registerMonitoringRoutes(r: Router, deps: PlatformDeps): void {
   ));
 
   // Platform-wide operational data: the buffer carries other projects' proxy
-  // targets and console login events, which a `member` (scoped to their own
+  // targets and console login events, which a `developer` (scoped to their own
   // projects everywhere else in this router) must not see.
   r.get('/logs', requireRole('owner', 'admin'), (req, res) => {
     const limit = req.query.limit ? Number(req.query.limit) : undefined;
