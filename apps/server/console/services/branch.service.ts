@@ -2,14 +2,17 @@ import { z } from 'zod';
 import { errorMessage } from '../../lib/errors';
 import { HttpError } from '../helpers/http-error';
 import type { LogBuffer } from '../../lib/log-buffer';
-import type { BranchInfo, ResourceLimits } from '../lib/manifest';
+import type { BranchInfo, PullRequestInfo, ResourceLimits } from '../lib/manifest';
 import {
   branchDomain,
   branchProjectName,
   effectiveBranchStatus,
   migrationDiff,
+  pullRequestPlan,
   type MigrationRecord,
+  type PullRequestMigration,
 } from '../lib/branches';
+import { versionAt } from '../../services/admin/git/migration-files';
 import type { ProjectAdminClient } from './project-admin.client';
 import type { OrgStore } from './org-store';
 import type { ProjectSummary as RegistryProject } from './registry.service';
@@ -65,6 +68,7 @@ export interface BranchView {
   domain: string;
   createdAt: string;
   mergedAt: string | null;
+  pullRequest: { repo: string; number: number } | null;
 }
 
 /**
@@ -82,8 +86,8 @@ export interface BranchView {
  * so they run in the background; the branch's status says where they are.
  */
 export class BranchService {
-  /** Branches whose create/reset job is running in this process. */
-  private jobs = new Set<string>();
+  /** Branches with a job (create, reset, new commit) running in this process. */
+  private jobs = new Map<string, Promise<void>>();
 
   constructor(private deps: Deps) {}
 
@@ -97,7 +101,7 @@ export class BranchService {
       return {
         id: project.name, name: 'main', project: project.name, parent: project.name, isDefault: true,
         gitBranch: null, withData: true, status: 'active', error: null, running: project.status === 'running',
-        domain: project.domain, createdAt: project.createdAt, mergedAt: null,
+        domain: project.domain, createdAt: project.createdAt, mergedAt: null, pullRequest: null,
       };
     }
     const { status, error } = effectiveBranchStatus(info, this.jobs.has(project.name));
@@ -106,6 +110,7 @@ export class BranchService {
       gitBranch: info.gitBranch ?? null, withData: info.withData, status, error: error ?? null,
       running: project.status === 'running', domain: project.domain, createdAt: info.createdAt,
       mergedAt: info.mergedAt ?? null,
+      pullRequest: info.pullRequest ? { repo: info.pullRequest.repo, number: info.pullRequest.number } : null,
     };
   }
 
@@ -152,7 +157,7 @@ export class BranchService {
     return { ...view, migrations: diff && { ahead: diff.ahead.map(m => m.name), behind: diff.behind.map(m => m.name) } };
   }
 
-  async create(parent: string, input: unknown): Promise<BranchView> {
+  async create(parent: string, input: unknown, pullRequest?: PullRequestInfo): Promise<BranchView> {
     const parsed = createBranchSchema.safeParse(input ?? {});
     if (!parsed.success) throw new HttpError(400, parsed.error.issues.map(i => i.message).join('; '));
     const main = await this.parentOf(parent);
@@ -172,6 +177,7 @@ export class BranchService {
       withData: parsed.data.withData,
       status: 'creating',
       createdAt: new Date().toISOString(),
+      ...(pullRequest ? { pullRequest } : {}),
     };
     const domain = branchDomain(main.domain, parent, slug);
     this.runJob(slug, () => this.provision(slug, domain, info));
@@ -183,13 +189,13 @@ export class BranchService {
 
   /** Fire-and-forget with the bookkeeping every background job needs. */
   private runJob(slug: string, job: () => Promise<void>) {
-    this.jobs.add(slug);
-    void job()
+    const running = job()
       .catch(async error => {
         this.log('error', `branch ${slug} failed: ${errorMessage(error)}`);
         await this.deps.orchestrator.updateBranchInfo(slug, { status: 'failed', error: errorMessage(error) }).catch(() => undefined);
       })
       .finally(() => this.jobs.delete(slug));
+    this.jobs.set(slug, running);
   }
 
   private async provision(slug: string, domain: string, info: BranchInfo): Promise<void> {
@@ -234,6 +240,35 @@ export class BranchService {
     await Promise.all([this.waitReady(info.parent), this.waitReady(slug)]);
     if (info.withData) await this.copyData(info.parent, slug);
     else await this.replay(slug, (await this.migrations(info.parent)).filter(m => m.status === 'applied'));
+    if (info.pullRequest) await this.applyFiles(slug, await this.pullRequestMigrations(info.parent, info.pullRequest));
+  }
+
+  /** The migrations a pull request adds. None when the parent is not linked to that repository. */
+  private async pullRequestMigrations(parent: string, { repo, sha }: PullRequestInfo): Promise<PullRequestMigration[]> {
+    const query = new URLSearchParams({ repo, ref: sha });
+    return (await this.deps.admin.request<{ migrations: PullRequestMigration[] }>(parent, 'GET', `/git/migrations?${query}`)).migrations;
+  }
+
+  private async applyFiles(target: string, files: PullRequestMigration[]): Promise<void> {
+    const now = Date.now();
+    for (const [index, file] of files.entries()) {
+      // A file with no version of its own gets one, a second apart so that two never clash.
+      await this.push(target, { ...file, version: file.version ?? versionAt(new Date(now + index * 1000)) });
+    }
+  }
+
+  /**
+   * Record and apply one migration on the target, in one transaction there. The
+   * version travels with it: under a new one, the next `db push` or Git deploy
+   * of the same file would not recognise it and would run it a second time.
+   */
+  private async push(target: string, migration: Pick<MigrationRecord, 'version' | 'name' | 'upSql' | 'downSql'>): Promise<void> {
+    await this.deps.admin.request(target, 'POST', '/db/migrations', {
+      version: migration.version,
+      name: migration.name,
+      sql: migration.upSql,
+      downSql: migration.downSql,
+    });
   }
 
   private async copyData(from: string, to: string): Promise<void> {
@@ -248,20 +283,15 @@ export class BranchService {
   }
 
   /**
-   * Create and apply each migration on the target, in order. Each apply is
-   * its own transaction on the target, so a failure stops the replay with
-   * everything before it applied and nothing of the failed one.
+   * Apply each migration on the target, in the order they were applied. Each is
+   * its own transaction there, so a failure stops the replay with everything
+   * before it applied and nothing of the failed one.
    */
   private async replay(target: string, migrations: MigrationRecord[]): Promise<string[]> {
     const done: string[] = [];
     for (const migration of [...migrations].sort((a, b) => Date.parse(a.appliedAt ?? '') - Date.parse(b.appliedAt ?? ''))) {
-      const { migration: created } = await this.deps.admin.request<{ migration: { id: string } }>(target, 'POST', '/migrations', {
-        name: migration.name,
-        upSql: migration.upSql,
-        downSql: migration.downSql,
-      });
       try {
-        await this.deps.admin.request(target, 'POST', `/migrations/${encodeURIComponent(created.id)}/apply`);
+        await this.push(target, migration);
       } catch (error) {
         throw new HttpError(409, `${migration.name} failed on ${target} after ${done.length} applied: ${errorMessage(error)}`);
       }
@@ -314,11 +344,62 @@ export class BranchService {
     const branch = await this.branchOf(parent, ref);
     if (this.jobs.has(branch.name)) throw new HttpError(409, `branch ${branch.branch!.name} is still being prepared`);
     const info: BranchInfo = { ...branch.branch!, status: 'creating', error: undefined, mergedAt: undefined, createdAt: new Date().toISOString() };
-    this.runJob(branch.name, async () => {
-      await this.deps.orchestrator.destroy(branch.name);
-      await this.provision(branch.name, branchDomain(main.domain, parent, branch.name), info);
-    });
+    this.runJob(branch.name, () => this.recreate(branch.name, branchDomain(main.domain, parent, branch.name), info));
     return { ...this.view({ ...branch, branch: info }), status: 'creating' };
+  }
+
+  private async recreate(slug: string, domain: string, info: BranchInfo): Promise<void> {
+    await this.deps.orchestrator.destroy(slug);
+    await this.provision(slug, domain, info);
+  }
+
+  // ── Pull requests ──────────────────────────────────────────────────────────
+
+  /** The branch opened for a pull request, if there is one. */
+  async ofPullRequest(parent: string, repo: string, number: number): Promise<BranchView | undefined> {
+    const branch = (await this.deps.registry.list()).find(({ branch: info }) =>
+      info?.parent === parent && info.pullRequest?.number === number && info.pullRequest.repo === repo);
+    return branch && this.view(branch);
+  }
+
+  /**
+   * Bring a pull request's branch to a new commit. Only the migrations it lacks
+   * are applied, which keeps what reviewers put in the database. The branch is
+   * cut again when its last job failed, or when a migration it ran was edited.
+   */
+  async updatePullRequest(slug: string, sha: string): Promise<void> {
+    const project = await this.deps.registry.get(slug);
+    const before = project?.branch;
+    if (!project || !before?.pullRequest) throw new HttpError(404, `${slug} is not the branch of a pull request`);
+    if (this.jobs.has(slug)) throw new HttpError(409, `branch ${before.name} is still being prepared`);
+    const failed = this.view(project).status === 'failed';
+    const info = await this.deps.orchestrator.updateBranchInfo(slug, {
+      status: 'seeding',
+      error: undefined,
+      pullRequest: { ...before.pullRequest, sha, pushedAt: new Date().toISOString() },
+    });
+    this.runJob(slug, async () => {
+      if (failed) return this.recreate(slug, project.domain, info);
+      if (project.status !== 'running') await this.deps.orchestrator.start(slug);
+      await Promise.all([this.waitReady(info.parent), this.waitReady(slug)]);
+      const { pending, edited } = pullRequestPlan(
+        await this.pullRequestMigrations(info.parent, info.pullRequest!),
+        await this.migrations(slug),
+      );
+      if (edited) return this.recreate(slug, project.domain, info);
+      // `pending` leaves out what the parent already has, so what the parent
+      // gained since the branch was cut has to come from the parent.
+      await this.replay(slug, (await this.diff(info.parent, slug)).behind);
+      await this.applyFiles(slug, pending);
+      await this.deps.orchestrator.updateBranchInfo(slug, { status: 'active' });
+    });
+  }
+
+  /** Wait for the branch's running job, then say where it ended. */
+  async settled(slug: string): Promise<BranchView | undefined> {
+    await this.jobs.get(slug);
+    const branch = await this.deps.registry.get(slug);
+    return branch && this.view(branch);
   }
 
   async update(parent: string, ref: string, input: unknown): Promise<BranchView> {

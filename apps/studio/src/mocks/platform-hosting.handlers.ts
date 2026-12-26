@@ -20,13 +20,21 @@ interface MockBranch {
   id: string; name: string; project: string; parent: string; isDefault: boolean; gitBranch: string | null;
   withData: boolean; status: 'creating' | 'seeding' | 'active' | 'failed'; error: string | null; running: boolean;
   domain: string; createdAt: string; mergedAt: string | null; readyAt?: number;
+  pullRequest: { repo: string; number: number } | null;
 }
 
 const branches: MockBranch[] = [
   {
     id: 'demo-feature-login', name: 'feature-login', project: 'demo-feature-login', parent: 'demo', isDefault: false,
     gitBranch: 'feature/login', withData: false, status: 'active', error: null, running: true,
-    domain: 'demo-feature-login.localhost', createdAt: iso(86_400_000), mergedAt: null,
+    domain: 'demo-feature-login.localhost', createdAt: iso(86_400_000), mergedAt: null, pullRequest: null,
+  },
+  {
+    id: 'demo-pr-42-app', name: 'pr-42-app', project: 'demo-pr-42-app', parent: 'demo', isDefault: false,
+    gitBranch: 'feat/orders', withData: false, status: 'failed', running: true,
+    error: 'demo-pr-42-app POST /db/migrations answered 400: Migration 20261224101500_orders failed: syntax error at or near "TABEL"',
+    domain: 'demo-pr-42-app.localhost', createdAt: iso(3_600_000), mergedAt: null,
+    pullRequest: { repo: 'acme/app', number: 42 },
   },
 ];
 
@@ -43,6 +51,7 @@ const familyOf = (id: string) => branches.find(b => b.project === id)?.parent ??
 const main = (parent: string): MockBranch => ({
   id: parent, name: 'main', project: parent, parent, isDefault: true, gitBranch: null, withData: true,
   status: 'active', error: null, running: true, domain: `${parent}.localhost`, createdAt: iso(86_400_000 * 12), mergedAt: null,
+  pullRequest: null,
 });
 const findBranch = (parent: string, ref: string) =>
   branches.find(b => b.parent === parent && (b.project === ref || b.name === ref));
@@ -147,7 +156,7 @@ export const platformHostingHandlers: HttpHandler[] = [
     const branch: MockBranch = {
       id: slug, name: input.name, project: slug, parent, isDefault: false, gitBranch: input.gitBranch ?? null,
       withData: Boolean(input.withData), status: 'creating', error: null, running: true, domain: `${slug}.localhost`,
-      createdAt: iso(), mergedAt: null, readyAt: Date.now() + 8000,
+      createdAt: iso(), mergedAt: null, pullRequest: null, readyAt: Date.now() + 8000,
     };
     branches.push(branch);
     return ok(branch);

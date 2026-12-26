@@ -234,6 +234,12 @@
     "handler": "gitUnlink"
   },
   {
+    "method": "GET",
+    "path": "/git/migrations",
+    "guard": "adminOnly",
+    "handler": "gitMigrations"
+  },
+  {
     "method": "POST",
     "path": "/git/sync",
     "guard": "adminOnly",

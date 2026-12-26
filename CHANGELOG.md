@@ -76,6 +76,14 @@ Version**: they no longer move on their own.
 - Fixed: on a Console install, a push to the connected GitHub repository
   deployed nothing: the webhook was registered on the Console's address. Choose
   the repository again (**Database > Migrations > Change**) to register it anew.
+- Changed: a pull request opens a **branch** of the project its repository is
+  mapped to, with that project's schema and the pull request's own migrations.
+  It used to open an empty project, and the shipped Compose file passed none of
+  the settings that turned it on. `PREVIEW_REPOS=owner/repo=project` replaces
+  `PREVIEW_ENABLED` and `PREVIEW_REPO_ALLOWLIST`. Pull requests from forks are
+  refused: the branch runs their SQL.
+- Fixed: merging or rebasing a branch gave its migrations new versions, so the
+  next `db push` or Git deploy of the same files ran them a second time.
 
 ## [1.5.0] - 2026-12-23
 

@@ -273,9 +273,9 @@ get to tell once.
 - **Project Studio**: admin UI for tables, auth, storage, SQL, logs, realtime,
   policies, webhooks, edge functions, settings and connection snippets.
 - **Client SDK**: `@motherbase/client` in `packages/client`.
-- **Preview projects**: one isolated stack per pull request, provisioned from a
-  GitHub webhook and destroyed when the PR closes. See
-  [Preview projects](https://www.motherbase.site/docs/console/preview-projects/).
+- **Branches**: a copy of a project with its own database and URL, created by hand
+  or by a pull request, which brings its migrations and deletes it on close. See
+  [Branches](https://www.motherbase.site/docs/console/branches/).
 - **MCP server**: `motherbase mcp` gives an AI agent your schema, the policy lint,
   the RLS simulator and, with `--write`, real DDL through migrations. See
   [MCP server](https://www.motherbase.site/docs/platform/mcp/).

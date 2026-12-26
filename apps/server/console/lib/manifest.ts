@@ -215,6 +215,18 @@ export interface BranchInfo {
   error?: string;
   createdAt: string;
   mergedAt?: string;
+  /** Set on the branch opened for a pull request (services/preview.service.ts). */
+  pullRequest?: PullRequestInfo;
+}
+
+export interface PullRequestInfo {
+  /** `owner/name`, as GitHub spells it. */
+  repo: string;
+  number: number;
+  /** The commit whose migrations the branch carries. */
+  sha: string;
+  /** Last push: an abandoned pull request is swept this long after it. */
+  pushedAt: string;
 }
 
 export interface ProjectConfig {

@@ -13,7 +13,8 @@ import { Registry } from './services/registry.service';
 import { UpdateService } from './services/update.service';
 import { platformRouter } from './routes/platform.routes';
 import { defaultProbe, proxyRouter } from './routes/proxy.routes';
-import { previewRouter, sweepPreviews } from './routes/preview.routes';
+import { previewRouter } from './routes/preview.routes';
+import { PreviewService } from './services/preview.service';
 import { usersRouter } from './routes/users.routes';
 import { PlatformUsersService } from './services/users.service';
 import { OrgStore } from './services/org-store';
@@ -21,6 +22,7 @@ import { orgsRouter } from './routes/orgs.routes';
 import { ServerBackupService } from './services/server-backup.service';
 import { OrgAiConfigService } from './services/org-ai.service';
 import { LogBuffer } from '../lib/log-buffer';
+import { errorMessage } from '../lib/errors';
 import { DiagnosticsService } from './services/diagnostics.service';
 import { PlatformSettingsService } from './services/settings.service';
 import { ProjectDefaultsStore } from './services/project-defaults.service';
@@ -206,25 +208,15 @@ function mountAuthRoutes(app: Express, { auth, users, accountLinks, audit, logs 
   app.use('/api/platform', accountLinksRouter({ accountLinks, users, limiter: authLimiter, audit, logs }));
 }
 
-function previewConfig(cfg: ConsoleConfig) {
-  return {
-    enabled: cfg.preview.enabled,
-    repoAllowlist: cfg.preview.repoAllowlist,
-    ttlHours: cfg.preview.ttlHours,
-    secret: cfg.preview.secret,
-    githubToken: cfg.preview.githubToken,
-    scheme: cfg.mode === 'dev' ? 'http' as const : 'https' as const,
-    domainSuffix: cfg.domainSuffix,
-  };
-}
-
 function mountApiRoutes(app: Express, services: ConsoleServices): void {
   const { cfg, guard, users, accountLinks, registry, orchestrator, orgs, orgAi, logs, audit } = services;
+  const branches = new BranchService({ registry, orchestrator, admin: new ProjectAdminClient(registry), orgs, logs });
+  const previews = new PreviewService({ branches, registry, config: cfg.preview, scheme: cfg.scheme, logs });
+  schedulePreviewSweep(previews, logs);
   // Mounted before the session-guarded routers: GitHub has no console account,
   // and this router authenticates by signature instead.
-  app.use('/api/preview', previewRouter({ orchestrator, registry, logs, config: previewConfig(cfg) }));
+  app.use('/api/preview', previewRouter({ previews, config: cfg.preview, logs }));
 
-  const branches = new BranchService({ registry, orchestrator, admin: new ProjectAdminClient(registry), orgs, logs });
   const domains = new CustomDomainService(cfg, fsp as any, orchestrator);
   app.use('/api/platform', projectHostingRouter({ branches, domains, registry, requireSession: guard, logs, audit }));
   app.use('/api/platform/users', usersRouter({ users, accountLinks, requireSession: guard, logs, audit }));
@@ -267,20 +259,14 @@ async function mountStudioRoutes(app: Express): Promise<void> {
   });
 }
 
-/**
- * Sweep preview stacks whose teardown webhook never arrived: a failed
- * delivery, a deleted repository, or a PR closed while the console was down.
- * Without this those stacks live forever and the operator finds out through
- * disk usage.
- */
-function schedulePreviewSweep({ cfg, orchestrator, registry, logs }: ConsoleServices): void {
-  if (!cfg.preview.enabled || cfg.preview.ttlHours <= 0) return;
-  const previewDeps = { orchestrator, registry, logs, config: cfg.preview };
-  const timer = setInterval(() => {
-    void sweepPreviews(previewDeps).catch(() => undefined);
-  }, 60 * 60 * 1000);
+/** Look every hour for branches whose pull request went quiet (see PreviewService.sweep). */
+function schedulePreviewSweep(previews: PreviewService, logs: LogBuffer): void {
+  if (!previews.enabled) return;
   // Never hold the process open for a housekeeping timer.
-  timer.unref();
+  setInterval(() => {
+    void previews.sweep().catch(error =>
+      logs.push({ level: 'error', source: 'preview', message: `sweep failed: ${errorMessage(error)}` }));
+  }, 60 * 60 * 1000).unref();
 }
 
 export async function createConsole(overrides?: ConsoleOverrides) {
@@ -300,7 +286,6 @@ export async function createConsole(overrides?: ConsoleOverrides) {
   mountApiRoutes(app, services);
   if (cfg.studioEnabled) await mountStudioRoutes(app);
   else mountStudioOffRoutes(app);
-  schedulePreviewSweep(services);
   return { app, wakeServer: createWakeServer(services.wake) };
 }
 

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { GitBranch, GitMerge, Pause, Play, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { GitBranch, GitMerge, GitPullRequest, Pause, Play, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { Badge, type Tone } from '@/shared/ui/Badge';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Checkbox, Field } from '@/shared/ui/Field';
@@ -64,6 +64,13 @@ function BranchRow({ project, branch, busy, onAction, onDelete, onOpen }: {
             {branch.domain}{branch.gitBranch ? ` · ${branch.gitBranch}` : ''} · {formatRelativeTime(branch.createdAt)}
           </div>
         </button>
+        {branch.pullRequest && (
+          <a href={`https://github.com/${branch.pullRequest.repo}/pull/${branch.pullRequest.number}`} target="_blank" rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[12px]" style={{ color: 'var(--text-dim)' }}
+            title={`Opened by a pull request of ${branch.pullRequest.repo}; deleted when it closes`}>
+            <GitPullRequest size={13} /> #{branch.pullRequest.number}
+          </a>
+        )}
         <div className="ml-auto flex items-center gap-1">
           <button type="button" className="btn btn-ghost" onClick={onOpen} disabled={!ready && !branch.isDefault}>Open</button>
           {!branch.isDefault && (

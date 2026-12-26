@@ -1,0 +1,83 @@
+---
+title: "Branches"
+description: "Copies of a project to try a change on: created by hand, or opened by a pull request and deleted when it closes."
+order: 3
+---
+
+A **branch** is a copy of one project, with its own stack, database, storage and URL, created from Studio (**Branches**, `/p/:id/branches`), the CLI (`motherbase branches …`) or the Console API.
+It is a project of its own, linked back to its parent through its manifest's `branch` record
+(`apps/server/console/services/branch.service.ts`), and its slug is `<parent>-<branch>`.
+
+Schema travels as migration history, as on Supabase: creating a branch replays the parent's applied migrations onto
+it, each under its own version. **With data** copies the whole database instead, through the parent's own backup. Creating and resetting take
+minutes, so they run in the background and the branch's status says where they are; a branch left `creating` or
+`seeding` by a Console that restarted mid-job is reported as failed.
+
+| Action | Endpoint | Capability | What it does |
+|---|---|---|---|
+| List | `GET /api/platform/projects/:id/branches` | `project.read` | The parent first, then its branches oldest first |
+| Create | `POST /api/platform/projects/:id/branches` with `{ name, gitBranch?, withData }` | `project.create` | `gitBranch` is only for reference |
+| Get | `GET /api/platform/projects/:id/branches/:branch` | `project.read` | With the migrations it is ahead and behind |
+| Update | `PATCH /api/platform/projects/:id/branches/:branch` | `settings.write` | |
+| Merge | `POST …/branches/:branch/merge` | `content.write` | Applies the branch's new migrations to the parent. Refused while the parent has migrations the branch lacks: rebase first |
+| Rebase | `POST …/branches/:branch/rebase` | `content.write` | Applies the parent's newer migrations to the branch |
+| Reset | `POST …/branches/:branch/reset` | `runtime.manage` | Recreates the branch from the parent as it is now |
+| Pause / unpause | `POST …/branches/:branch/pause`, `/unpause` | `runtime.manage` | Stops the stack and keeps its data, or starts it again |
+| Delete | `DELETE /api/platform/projects/:id/branches/:branch` | `project.delete` | |
+
+Ahead and behind compare the two migration histories by name and checksum. Each replayed migration is its own
+transaction on the target, so a failure stops the replay with everything before it applied and nothing of the failed
+one. Branches are managed by the Console: a project opened outside it shows **Branches live on the Platform Console**.
+
+## A branch per pull request
+
+A pull request on GitHub can open a branch of your project, with the pull request's own migrations applied, and delete
+it when it closes.
+
+| Pull request event | Effect |
+|--------------------|--------|
+| opened, reopened, ready for review | Creates `<project>-pr-<number>-<repo>` and comments its address |
+| a new push | Applies the migrations the push adds. What reviewers put in the database stays |
+| a push that edits a migration the branch already ran | Cuts the branch again: SQL that ran cannot be edited in place |
+| closed or merged | Deletes the branch and its data |
+| draft | Nothing until it is ready for review |
+
+A migration that fails marks the branch as failed, with the reason in Studio and in a comment. The next push starts it
+again from the project.
+
+### Setup
+
+1. Connect the repository to the project on **Database → Migrations** ([Git migrations](/docs/platform/git-migrations/)).
+   That is where the branch reads the pull request's migrations from. Without it, the branch is a copy of the project
+   as it is.
+2. In `deploy/console/.env` on the server, then run `./setup.sh` again:
+
+   ```bash
+   PREVIEW_GITHUB_SECRET=...        # openssl rand -hex 32
+   PREVIEW_REPOS=acme/app=shop      # owner/repo=project, comma separated
+   PREVIEW_GITHUB_TOKEN=github_pat_...  # optional, to comment on the pull request
+   PREVIEW_TTL_HOURS=72             # optional, see below
+   ```
+
+3. In the repository, **Settings → Webhooks → Add webhook**:
+
+   | Field | Value |
+   |-------|-------|
+   | Payload URL | `https://console.example.com/api/preview/github` |
+   | Content type | `application/json` |
+   | Secret | the `PREVIEW_GITHUB_SECRET` value |
+   | Events | *Let me select individual events* → **Pull requests** |
+
+The receiver answers `404` until both a secret and a repository are set.
+
+### What it refuses
+
+- **A repository that is not in `PREVIEW_REPOS`**, and a delivery whose HMAC signature does not match.
+- **A pull request from a fork.** The branch runs the pull request's SQL on your server, and on a public repository
+  anyone can open one.
+
+### Cost and clean-up
+
+A branch is a whole stack: on the small tier, about 1.25 CPU and 1.3 GB of memory per open pull request. Every hour the
+Console deletes the branches of pull requests nobody pushed to for `PREVIEW_TTL_HOURS` (72 by default, `0` keeps them),
+because a closing webhook can be missed. The next push creates the branch again. Branches made by hand are never swept.

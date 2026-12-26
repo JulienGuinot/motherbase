@@ -342,11 +342,10 @@ Only needed when running the multi-project Platform Console.
 | `ORCHESTRATION_URL` | `http://orchestrator:5501` | Orchestration daemon address |
 | `ORCHESTRATION_SECRET` | — | Shared bearer secret, minimum 32 characters |
 | `ORCHESTRATION_PORT` | `5501` | Port the daemon listens on |
-| `PREVIEW_ENABLED` | `false` | Preview projects per pull request. Needs `PREVIEW_GITHUB_SECRET` set as well, or it stays off |
-| `PREVIEW_GITHUB_SECRET` | empty | Secret the GitHub webhook is signed with |
-| `PREVIEW_GITHUB_TOKEN` | empty | Token used to post the preview URL back on the PR |
-| `PREVIEW_REPO_ALLOWLIST` | empty | Comma-separated `owner/repo` list allowed to open previews |
-| `PREVIEW_TTL_HOURS` | `72` | Hours a preview stack lives before it is reaped |
+| `PREVIEW_GITHUB_SECRET` | empty | Secret the GitHub webhook is signed with. Empty turns [pull request branches](/docs/console/branches/#a-branch-per-pull-request) off |
+| `PREVIEW_GITHUB_TOKEN` | empty | Token used to comment on the pull request |
+| `PREVIEW_REPOS` | empty | Comma-separated `owner/repo=project` whose pull requests open a branch |
+| `PREVIEW_TTL_HOURS` | `72` | Hours without a push before the branch is deleted, `0` to keep it |
 | `DB_PORT` | allocated | Host port for a project's Postgres, assigned by the Console from `54320-54419` and written into the project's `.env.prod`. Not something you set by hand |
 
 `UPDATE_CHECK_URL` may return a GitHub release, `{ "version": "1.2.3" }`, `{ "tags": [...] }`, or a Docker Hub-style `{ "results": [{ "name": "1.2.3" }] }` payload. The Console only checks and displays availability; updates still use the supported setup path. See [Updates](/docs/getting-started/updates).

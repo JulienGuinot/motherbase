@@ -8,6 +8,7 @@ vi.mock('../lib/prisma', () => ({
       findUnique: vi.fn(async () => row.current),
       update: vi.fn(async ({ data }: { data: object }) => (row.current = { ...row.current, ...data })),
     },
+    schemaMigration: { findMany: vi.fn(async () => [{ version: '1', name: 'init' }]) },
   },
 }));
 vi.mock('../helpers/crypto.helper', () => ({
@@ -51,5 +52,22 @@ describe('GitRepoService', () => {
 
     const hook = request.mock.calls.find(([, init]) => init.method === 'POST')!;
     expect(JSON.parse(hook[1].body!).config.url).toBe('https://shop.example.com/api/git/webhook');
+  });
+
+  it('reads what a commit adds without applying it', async () => {
+    Object.assign(row.current!, { owner: 'acme', repo: 'app', migrationsPath: 'migrations' });
+    const { git } = service({
+      'GET /repos/acme/app/contents/migrations?ref=c1': [
+        { name: '2_orders.sql', path: 'migrations/2_orders.sql', type: 'file' },
+        { name: '1_init.sql', path: 'migrations/1_init.sql', type: 'file' },
+      ],
+      'GET /repos/acme/app/contents/migrations/2_orders.sql?ref=c1': { content: 'CREATE TABLE orders ();\n-- @down\nDROP TABLE orders;' },
+    });
+    expect(await git.migrationsAt('Acme/App', 'c1')).toEqual({
+      linked: true,
+      migrations: [{ version: '2', name: 'orders', upSql: 'CREATE TABLE orders ();', downSql: 'DROP TABLE orders;' }],
+    });
+    // The stored token reads one repository: the one the operator chose.
+    expect(await git.migrationsAt('acme/other', 'c1')).toEqual({ linked: false, migrations: [] });
   });
 });

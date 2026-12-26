@@ -27,7 +27,7 @@ content/docs/
                         #   cron, AI assistant, MCP, notifications, webhooks, Git migrations,
                         #   observability, integrations (Vault, Wrappers)
   studio/               # Every Project Studio screen
-  console/              # Platform Console: projects, preview projects and branches, orchestration,
+  console/              # Platform Console: projects, branches, orchestration,
                         #   users, audit, monitoring, proxy, API
   cli/                  # CLI overview, getting started, commands
   packages/             # client, ssr, ui, create-app, ai, contracts, cli internals

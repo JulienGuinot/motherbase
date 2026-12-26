@@ -14,7 +14,7 @@ Responses use `{ success, data }` / `{ success, message }`. Guards are cumulativ
 |---|---|---|---|
 | `ALL` | `/api/auth/*` | rate-limited, `enforcePasswordRotation` | Better Auth (sign-in, sign-out, 2FA verify, session) |
 | `POST` | `/api/platform/login` | rate-limited | Login adapter: relays Better Auth cookies, reports `twoFactor` and `mustChangePassword` |
-| `POST` | `/api/preview/github` | HMAC signature, no session | GitHub pull-request webhook for [preview projects](/docs/console/preview-projects/); off unless `PREVIEW_GITHUB_SECRET` is set |
+| `POST` | `/api/preview/github` | HMAC signature, no session | GitHub webhook that opens a [branch per pull request](/docs/console/branches/#a-branch-per-pull-request); `404` unless `PREVIEW_GITHUB_SECRET` and `PREVIEW_REPOS` are set |
 
 ## Platform
 
@@ -75,7 +75,7 @@ Source: `console/routes/project-hosting.routes.ts`. Each route checks a capabili
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
-| `GET` | `/api/platform/projects/:id/branches` | `project.read` | The project and its branches. See [Branches](/docs/console/preview-projects/#branches) |
+| `GET` | `/api/platform/projects/:id/branches` | `project.read` | The project and its branches. See [Branches](/docs/console/branches/) |
 | `POST` | `/api/platform/projects/:id/branches` | `project.create` | Create, with `{ name, gitBranch?, withData }` |
 | `GET` | `/api/platform/projects/:id/branches/:branch` | `project.read` | One branch, with the migrations it is ahead and behind |
 | `PATCH` | `/api/platform/projects/:id/branches/:branch` | `settings.write` | Update |

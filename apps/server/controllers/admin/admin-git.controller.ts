@@ -1,8 +1,15 @@
 import { before, DELETE, GET, POST, route } from 'awilix-express';
 import { NextFunction, Request, Response } from 'express';
+import { z } from 'zod';
 import IContextContainer from '../../context/icontext-container';
 import { adminOnly } from '../../middlewares/platform-admin.middleware';
 import * as apiResponse from '../../helpers/api-response.helper';
+import { HttpException } from '../../exceptions/http-exception';
+
+const migrationsQuery = z.object({
+  repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
+  ref: z.string().regex(/^[0-9a-f]{40}$/),
+});
 
 /**
  * Connect a GitHub repository to this project, Vercel-style, and import the
@@ -87,6 +94,21 @@ export default class AdminGitController {
   async gitUnlink(_req: Request, res: Response, next: NextFunction) {
     try {
       return apiResponse.successResponseWithData(res, 'Disconnected', await this.di.GitRepoService.unlink());
+    } catch (error: unknown) {
+      return next(error);
+    }
+  }
+
+  /** What a commit would add to this project's migrations. Read by the Console for pull request branches. */
+  @GET()
+  @route('/git/migrations')
+  @before(adminOnly)
+  async gitMigrations(req: Request, res: Response, next: NextFunction) {
+    try {
+      const query = migrationsQuery.safeParse(req.query);
+      if (!query.success) throw new HttpException('repo (owner/name) and ref (a commit) are required', 400);
+      const { repo, ref } = query.data;
+      return apiResponse.successResponseWithData(res, 'OK', await this.di.GitRepoService.migrationsAt(repo, ref));
     } catch (error: unknown) {
       return next(error);
     }

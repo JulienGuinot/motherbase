@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
-import { branchDomain, branchProjectName, effectiveBranchStatus, migrationDiff, type MigrationRecord } from '../console/lib/branches';
+import { branchDomain, branchProjectName, effectiveBranchStatus, migrationDiff, type MigrationRecord, type PullRequestMigration } from '../console/lib/branches';
 import { BranchService } from '../console/services/branch.service';
 import { projectHostingRouter } from '../console/routes/project-hosting.routes';
 import { DEFAULT_LIMITS, type BranchInfo } from '../console/lib/manifest';
 
+const versionOf = (name: string) => String([...name].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 7) % 1e14);
 const migration = (name: string, appliedAt: string, checksum = `sum-${name}`): MigrationRecord => ({
-  id: `id-${name}`, name, upSql: `-- ${name}`, downSql: null, checksum, status: 'applied', appliedAt,
+  id: `id-${name}`, version: versionOf(name), name, upSql: `-- ${name}`, downSql: null, checksum, status: 'applied', appliedAt,
 });
 
 describe('branch naming', () => {
@@ -55,7 +56,7 @@ describe('effectiveBranchStatus', () => {
 });
 
 /** A registry + orchestrator pair backed by one in-memory project list. */
-function fakes(migrations: Record<string, MigrationRecord[]>) {
+function fakes(migrations: Record<string, MigrationRecord[]>, commits: Record<string, PullRequestMigration[]> = {}) {
   const projects = new Map<string, any>([
     ['shop', { name: 'shop', domain: 'shop.example.com', status: 'running', createdAt: '2026-01-01' }],
   ]);
@@ -67,7 +68,10 @@ function fakes(migrations: Record<string, MigrationRecord[]>) {
     create: vi.fn(async (input: any) => {
       projects.set(input.name, { name: input.name, domain: input.domain, status: 'running', createdAt: 'now', branch: input.branch });
     }),
-    destroy: vi.fn(async (name: string) => void projects.delete(name)),
+    destroy: vi.fn(async (name: string) => {
+      projects.delete(name);
+      delete migrations[name];
+    }),
     start: vi.fn(), stop: vi.fn(),
     readConfig: vi.fn(async () => ({ domain: 'shop.example.com', apiImage: 'img', certResolver: 'le' })),
     readLimits: vi.fn(async () => ({ ...DEFAULT_LIMITS })),
@@ -84,10 +88,13 @@ function fakes(migrations: Record<string, MigrationRecord[]>) {
     request: vi.fn(async (project: string, method: string, path: string, body?: any) => {
       calls.push(`${project} ${method} ${path}`);
       if (method === 'GET' && path === '/migrations') return { migrations: migrations[project] ?? [] };
-      if (method === 'POST' && path === '/migrations') {
-        (migrations[project] ??= []).push({ ...migration(body.name, new Date().toISOString()), checksum: `sum-${body.name}` });
-        return { migration: { id: `new-${body.name}` } };
+      if (method === 'POST' && path === '/db/migrations') {
+        if (body.sql === 'BROKEN') throw new Error(`${body.name} failed: syntax error`);
+        const history = (migrations[project] ??= []);
+        history.push({ ...migration(body.name, new Date().toISOString()), version: body.version, upSql: body.sql });
+        return {};
       }
+      if (path.startsWith('/git/migrations?')) return { linked: true, migrations: commits[new URLSearchParams(path.split('?')[1]).get('ref')!] ?? [] };
       if (method === 'POST' && path === '/backups') return { file: { name: body.file } };
       return {};
     }),
@@ -101,14 +108,14 @@ function fakes(migrations: Record<string, MigrationRecord[]>) {
 
 describe('BranchService', () => {
   it('cuts a branch from the parent migration history, not its data', async () => {
-    const { service, orchestrator, calls, settle, projects } = fakes({ shop: [migration('init', '2026-01-01')] });
+    const { service, orchestrator, admin, calls, settle, projects } = fakes({ shop: [migration('init', '2026-01-01')] });
     const created = await service.create('shop', { name: 'dev' });
     expect(created).toMatchObject({ project: 'shop-dev', status: 'creating', domain: 'shop-dev.example.com' });
     await settle();
     expect(projects.get('shop-dev').branch.status).toBe('active');
     expect(orchestrator.create.mock.calls[0][0]).not.toHaveProperty('configEncryptionKey');
-    expect(calls).toContain('shop-dev POST /migrations');
-    expect(calls).toContain('shop-dev POST /migrations/new-init/apply');
+    // Under its own version, so a later `db push` or Git deploy recognises the file.
+    expect(admin.request).toHaveBeenCalledWith('shop-dev', 'POST', '/db/migrations', expect.objectContaining({ version: versionOf('init') }));
     expect(calls.some(c => c.includes('/backups'))).toBe(false);
 
     const list = await service.list('shop');
@@ -140,7 +147,8 @@ describe('BranchService', () => {
     calls.length = 0;
     const merged = await service.merge('shop', 'dev');
     expect(merged.applied).toEqual(['feature']);
-    expect(calls).toEqual(expect.arrayContaining(['shop POST /migrations', 'shop POST /migrations/new-feature/apply']));
+    expect(calls).toContain('shop POST /db/migrations');
+    expect(history.shop.map(m => m.version)).toContain(versionOf('feature'));
   });
 
   it('will not branch a branch, and names the conflict on a duplicate', async () => {
@@ -149,6 +157,60 @@ describe('BranchService', () => {
     await settle();
     await expect(service.create('shop-dev', { name: 'x' })).rejects.toThrow(/itself a branch/);
     await expect(service.create('shop', { name: 'DEV' })).rejects.toThrow(/already exists/);
+  });
+});
+
+describe('the branch of a pull request', () => {
+  const PR = { repo: 'acme/app', number: 42, sha: 'c1', pushedAt: '2026-01-01T00:00:00Z' };
+  const file = (name: string, upSql = `-- ${name}`): PullRequestMigration => ({ version: versionOf(name), name, upSql, downSql: null });
+
+  async function open(commits: Record<string, PullRequestMigration[]>) {
+    const history: Record<string, MigrationRecord[]> = { shop: [migration('init', '2026-01-01')] };
+    const all = fakes(history, commits);
+    await all.service.create('shop', { name: 'dev' }, PR);
+    const names = () => (history['shop-dev'] ?? []).map(m => m.name);
+    const push = async (sha: string) => {
+      await all.service.updatePullRequest('shop-dev', sha);
+      return all.service.settled('shop-dev');
+    };
+    return { ...all, history, names, push, first: await all.service.settled('shop-dev') };
+  }
+
+  it('starts from the parent and adds the migrations of the pull request', async () => {
+    const { names, first, service } = await open({ c1: [file('add_orders')] });
+    expect(names()).toEqual(['init', 'add_orders']);
+    expect(first).toMatchObject({ status: 'active', pullRequest: { repo: 'acme/app', number: 42 } });
+    expect(await service.ofPullRequest('shop', 'acme/app', 42)).toMatchObject({ project: 'shop-dev' });
+    expect(await service.ofPullRequest('shop', 'acme/other', 42)).toBeUndefined();
+  });
+
+  it('applies only what a new commit adds, and what the parent gained meanwhile', async () => {
+    const { names, push, history, orchestrator } = await open({
+      c1: [file('add_orders')],
+      c2: [file('add_orders'), file('add_items')],
+    });
+    history.shop.push(migration('hotfix', '2026-05-01'));
+    expect(await push('c2')).toMatchObject({ status: 'active' });
+    expect(names()).toEqual(['init', 'add_orders', 'hotfix', 'add_items']);
+    // What reviewers put in the database is still there.
+    expect(orchestrator.destroy).not.toHaveBeenCalled();
+  });
+
+  it('is cut again when a migration it already ran was edited', async () => {
+    const { push, history, orchestrator } = await open({
+      c1: [file('add_orders')],
+      c2: [file('add_orders', 'CREATE TABLE orders ()')],
+    });
+    await push('c2');
+    expect(orchestrator.destroy).toHaveBeenCalledWith('shop-dev');
+    expect(history['shop-dev'].map(m => m.upSql)).toEqual(['-- init', 'CREATE TABLE orders ()']);
+  });
+
+  it('says why a commit failed, and recovers on the next one', async () => {
+    const { push, names } = await open({ c1: [], c2: [file('add_orders', 'BROKEN')], c3: [file('add_orders')] });
+    expect(await push('c2')).toMatchObject({ status: 'failed', error: expect.stringMatching(/syntax error/) });
+    expect(await push('c3')).toMatchObject({ status: 'active', error: null });
+    expect(names()).toEqual(['init', 'add_orders']);
   });
 });
 

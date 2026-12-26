@@ -203,7 +203,7 @@ interface ProjectSummary {
 
 - Directories under `PROJECTS_DIR` containing a readable `manifest.json` are projects; anything else is skipped silently.
 - `status` is `running` when `docker ps` shows a container named `<name>-api…`.
-- `branch` is the manifest's branch record, present on [preview branches](/docs/console/preview-projects/#branches) only.
+- `branch` is the manifest's branch record, present on [branches](/docs/console/branches/) only.
 - `docker ps` is sampled for at most 2 s, which collapses the burst of requests one page load makes.
 - `platformToken(name)` reads `PLATFORM_SERVICE_TOKEN` straight out of `.env.prod` — this is what the [proxy](/docs/console/proxy/) presents to the project API.
 - `apiTarget(name)` / `apiTargets(name)` resolve the container's address on the Traefik network via `docker inspect`.

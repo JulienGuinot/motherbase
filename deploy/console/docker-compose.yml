@@ -80,6 +80,11 @@ services:
       PROJECT_REALTIME_DEFAULT: ${PROJECT_REALTIME_DEFAULT:-true}
       PROJECT_MINIO_DEFAULT: ${PROJECT_MINIO_DEFAULT:-true}
       PROJECT_SIZING: ${PROJECT_SIZING:-shared}
+      # A branch per pull request. Off until a secret and a repository are set.
+      PREVIEW_GITHUB_SECRET: ${PREVIEW_GITHUB_SECRET:-}
+      PREVIEW_REPOS: ${PREVIEW_REPOS:-}
+      PREVIEW_GITHUB_TOKEN: ${PREVIEW_GITHUB_TOKEN:-}
+      PREVIEW_TTL_HOURS: ${PREVIEW_TTL_HOURS:-72}
     volumes:
       - /srv/projects:/srv/projects
     networks:

@@ -22,6 +22,8 @@ export interface Branch {
   domain: string;
   createdAt: string;
   mergedAt: string | null;
+  /** The pull request that opened it. */
+  pullRequest: { repo: string; number: number } | null;
 }
 
 export interface BranchDetail extends Branch {

@@ -1,4 +1,5 @@
 import path from 'path';
+import { SLUG_RE } from '../constants/regex.constants';
 import { serverImages } from './lib/release';
 // Shared with config/env.ts so the two configs cannot drift. This module does
 // NOT import config/env.ts: that would validate the project env schema and exit
@@ -36,6 +37,17 @@ const GITHUB_RELEASES = 'https://api.github.com/repos/JulienGuinot/motherbase/re
 function updateChannel(value: string | undefined): string {
   const channel = value?.trim() || GITHUB_RELEASES;
   return /^(off|false|none)$/i.test(channel) ? '' : channel;
+}
+
+/** `acme/app=shop,acme/api=backend`. An entry that names no project is reported and dropped. */
+export function parsePreviewRepos(value = ''): Map<string, string> {
+  const repos = new Map<string, string>();
+  for (const entry of value.split(',').map(part => part.trim()).filter(Boolean)) {
+    const [repo, project] = entry.split('=').map(part => part.trim());
+    if (/^[\w.-]+\/[\w.-]+$/.test(repo) && project && SLUG_RE.test(project)) repos.set(repo.toLowerCase(), project);
+    else console.warn(`PREVIEW_REPOS: ignored "${entry}", expected owner/repo=project`);
+  }
+  return repos;
 }
 
 function resolveAdminPasswordHash(): string {
@@ -107,20 +119,16 @@ export const consoleConfig = {
     // `dedicated` sizes the first project to the server instead of the small tier.
     sizing: process.env.PROJECT_SIZING === 'dedicated' ? 'dedicated' as const : 'shared' as const,
   },
-  // Preview projects: one isolated stack per pull request. Off unless a webhook
-  // secret is configured, because a receiver with no secret verifies nothing.
+  // A branch per pull request (services/preview.service.ts). Off without a
+  // webhook secret, since a receiver with no secret verifies nothing, and
+  // without a repository: an open receiver would let anyone who learns the URL
+  // spend this host's disk.
   preview: {
-    enabled: envFlag('PREVIEW_ENABLED') && Boolean(process.env.PREVIEW_GITHUB_SECRET),
     secret: process.env.PREVIEW_GITHUB_SECRET ?? '',
-    // Needed only to post the "preview ready" comment back on the PR.
+    // Needed only to comment on the pull request.
     githubToken: process.env.PREVIEW_GITHUB_TOKEN ?? '',
-    // `owner/repo`, comma separated. Empty means no repository may provision:
-    // an open receiver would let anyone who learns the URL spend this host's disk.
-    repoAllowlist: (process.env.PREVIEW_REPO_ALLOWLIST ?? '')
-      .split(',')
-      .map(entry => entry.trim())
-      .filter(Boolean),
-    // Sweeps stacks whose teardown webhook never arrived. 0 disables the sweep.
+    repos: parsePreviewRepos(process.env.PREVIEW_REPOS),
+    // Hours without a push before a branch is deleted. 0 keeps them.
     ttlHours: Number(process.env.PREVIEW_TTL_HOURS ?? 72),
   },
 };

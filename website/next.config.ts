@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  async redirects() {
+    return [
+      { source: '/docs/console/preview-projects/', destination: '/docs/console/branches/', permanent: true },
+    ]
+  },
   experimental: {
     // The SDK's realtime module pulls in socket.io-client, which isn't
     // Edge-runtime-safe — middleware needs the Node.js runtime instead.
