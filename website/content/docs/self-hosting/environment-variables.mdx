@@ -67,6 +67,7 @@ Generated values live in `deploy/console/.env`; Compose also supports the option
 | `CONSOLE_STUDIO_ENABLED` | Console | no | `true` | `false` serves the Console API without Studio. Written by [setup](/docs/self-hosting/setup-script/#single-project-server). |
 | `PROJECT_EDGE_RUNTIME_DEFAULT` | Console | no | `true` | Whether a new project runs the edge runtime when its creator does not say. |
 | `PROJECT_REALTIME_DEFAULT` | Console | no | `true` | The same for realtime. |
+| `PROJECT_MINIO_DEFAULT` | Console | no | `true` | The same for MinIO. |
 | `PROJECT_SIZING` | Console | no | `shared` | `dedicated` sizes the first project to the server. |
 | `UPDATE_CHECK_URL` | Console | no | Motherbase's GitHub releases | Where the newest version is read from. `off` checks nothing. |
 | `TRUST_PROXY` | Console | no | Compose defaults to `1` in production | Express trusted proxy setting. |
@@ -129,6 +130,7 @@ Values live in `deploy/traefik/.env`; the generated file starts the dashboard fi
 | `DB_MEM` | Compose | no | `512M` | PostgreSQL memory limit. |
 | `MINIO_CPUS` | Compose | no | `0.25` | MinIO CPU limit. |
 | `MINIO_MEM` | Compose | no | `256M` | MinIO memory limit. |
+| `MINIO_REPLICAS`, `MINIO_PULL_POLICY` | Compose | no | `1`, `missing` | `0` and `never` in a project created without MinIO. |
 
 `deploy/docker-compose.prod.yml` also accepts the following project values:
 
@@ -213,10 +215,11 @@ These are validated by `apps/server/config/env.ts`. Rows already defined in the 
 | `PORT` | API | no | `5001` | forced to `5001` |
 | `DATABASE_URL` | API/Prisma | yes | none | constructed from `POSTGRES_PASSWORD` |
 | `BASE_HOST` | API URL generation | no | `localhost:5001` | set from `PROJECT_DOMAIN` |
-| `STATIC_PATH` | local storage | no | `uploads` | not forwarded |
+| `STATIC_PATH` | local storage | no | `uploads` | forced to `/app/data/files` |
+| `STORAGE_QUOTA_GB` | local storage | no | `0` | set from `DISK_GB` |
 | `USER_PATH` | legacy local user path | no | `users` | not forwarded |
 | `MAX_UPLOAD_MB` | upload ceiling | no | `25` | forwarded from `.env.prod`, default `25` |
-| `STORAGE_DRIVER` | storage service | no | `local` | forced to `s3` |
+| `STORAGE_DRIVER` | storage service | no | `local` | forwarded from `.env.prod`, default `s3` |
 | `S3_ENDPOINT` | S3 driver | no | empty | forced to `http://minio:9000` |
 | `S3_ACCESS_KEY_ID` | S3 driver | no | empty | set from `MINIO_ROOT_USER` |
 | `S3_SECRET_ACCESS_KEY` | S3 driver | no | empty | set from `MINIO_ROOT_PASSWORD` |

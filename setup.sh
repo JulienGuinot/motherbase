@@ -147,7 +147,7 @@ SMTP_HOST="" SMTP_PORT="587" SMTP_USER="" SMTP_PASS="" SMTP_FROM=""
 # Single-project choices, persisted to deploy/console/.env. Empty means "keep what
 # is there", so an update never turns back on what the install turned off.
 CONSOLE_STUDIO_ENABLED="${CONSOLE_STUDIO_ENABLED:-}" PROJECT_SIZING="${PROJECT_SIZING:-}"
-PROJECT_EDGE_RUNTIME_DEFAULT="${PROJECT_EDGE_RUNTIME_DEFAULT:-}" PROJECT_REALTIME_DEFAULT="${PROJECT_REALTIME_DEFAULT:-}"
+PROJECT_EDGE_RUNTIME_DEFAULT="${PROJECT_EDGE_RUNTIME_DEFAULT:-}" PROJECT_REALTIME_DEFAULT="${PROJECT_REALTIME_DEFAULT:-}" PROJECT_MINIO_DEFAULT="${PROJECT_MINIO_DEFAULT:-}"
 DNS_CHALLENGE_PROVIDER="" GODADDY_API_KEY="" GODADDY_API_SECRET="" CERT_RESOLVER="letsencrypt"
 FB_PROJECT_ID="" FB_CLIENT_EMAIL="" FB_PRIVATE_KEY=""
 APNS_KEY="" APNS_KEY_ID="" APNS_TEAM_ID="" APNS_BUNDLE_ID="" APNS_PRODUCTION="true"
@@ -532,10 +532,11 @@ collect_local() {
 
 # ── Collect: VPS mode ───────────────────────────────────────────────────────────
 # ask_service "Prompt" varname: yes/no stored as true/false. The default is the
-# env var, then what a previous run stored, then no.
+# env var, then what a previous run stored, then the third argument (no).
 ask_service() {
-  local prompt="$1" var="$2" default="n" current yn
+  local prompt="$1" var="$2" unset="${3:-false}" default="n" current yn
   current="${!var:-$(get_env_file deploy/console/.env "$var")}"
+  current="${current:-$unset}"
   if [ "$current" = "true" ]; then default="y"; fi
   ask_yn "$prompt" "$default" yn
   if [ "$yn" = "y" ]; then printf -v "$var" '%s' true; else printf -v "$var" '%s' false; fi
@@ -556,16 +557,18 @@ collect_project_count() {
   if [ "$count" = "many" ]; then
     # Coming back from a single-project install: undo what it stored.
     if [ "$previous" = "dedicated" ]; then
-      CONSOLE_STUDIO_ENABLED=true PROJECT_EDGE_RUNTIME_DEFAULT=true PROJECT_REALTIME_DEFAULT=true PROJECT_SIZING=shared
+      CONSOLE_STUDIO_ENABLED=true PROJECT_EDGE_RUNTIME_DEFAULT=true PROJECT_REALTIME_DEFAULT=true PROJECT_MINIO_DEFAULT=true PROJECT_SIZING=shared
     fi
     return 0
   fi
 
   section "Single project"
-  printf '  %sEverything can be turned back on later.%s\n' "$DIM" "$RST"
+  printf '  %sEverything can be turned back on later, except MinIO for a project already created.%s\n' "$DIM" "$RST"
   ask_service "Run Studio, the web interface? (without it: CLI only)" CONSOLE_STUDIO_ENABLED
   ask_service "Run edge functions? (one more container)"              PROJECT_EDGE_RUNTIME_DEFAULT
   ask_service "Run realtime? (websockets, live changes)"              PROJECT_REALTIME_DEFAULT
+  # Yes unless told otherwise: it is the one choice a project cannot take back.
+  ask_service "Run MinIO? (without it: the API stores files itself)"  PROJECT_MINIO_DEFAULT true
   PROJECT_SIZING="dedicated"
 }
 
@@ -879,7 +882,7 @@ ensure_console_env() {
 
 persist_project_choices() {
   local envf="$1" key
-  for key in CONSOLE_STUDIO_ENABLED PROJECT_EDGE_RUNTIME_DEFAULT PROJECT_REALTIME_DEFAULT PROJECT_SIZING; do
+  for key in CONSOLE_STUDIO_ENABLED PROJECT_EDGE_RUNTIME_DEFAULT PROJECT_REALTIME_DEFAULT PROJECT_MINIO_DEFAULT PROJECT_SIZING; do
     set_env_file "$envf" "$key" "${!key}"
   done
 }

@@ -24,7 +24,8 @@ export default function CreateProject() {
     void provisioning.provision({
       name: blueprint.name,
       domain: blueprint.effectiveDomain || undefined,
-      storageDomain: blueprint.storageDomain.trim() || undefined,
+      storageDomain: (blueprint.minio && blueprint.storageDomain.trim()) || undefined,
+      minio: blueprint.minio,
       corsOrigins: blueprint.corsOrigins.trim() || undefined,
       orgId: activeOrgId ?? undefined,
       import: supabase.payload,

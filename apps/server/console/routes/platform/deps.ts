@@ -40,7 +40,7 @@ export interface PlatformDeps {
     apiImage?: string;
     certResolver?: string;
     traefikNetwork?: string;
-    newProjects?: { sizing: 'dedicated' | 'shared' };
+    newProjects?: { sizing: 'dedicated' | 'shared'; minio?: boolean };
     alertWebhookUrl?: string;
     alertCpuThreshold?: string;
     alertMemThreshold?: string;

@@ -150,6 +150,16 @@ export function RuntimeServicesSection({ pid }: { pid: string }) {
         />
       </SettingRow>
       <SettingRow
+        label="File storage"
+        hint={options?.minio === false
+          ? "Files are on the API's own volume, and the API serves them. Chosen when the project was created."
+          : 'Files are in this project’s own MinIO container. Chosen when the project was created.'}
+      >
+        <span className="text-[13px]" style={{ color: 'var(--text)' }}>
+          {options ? (options.minio ? 'MinIO' : 'API volume') : '…'}
+        </span>
+      </SettingRow>
+      <SettingRow
         label="Auto-pause"
         hint="Stops the project when it receives no request for this long. The next request starts it again, and waits a few seconds for it. No cron job, scheduled function or backup runs meanwhile."
       >

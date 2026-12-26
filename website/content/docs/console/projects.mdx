@@ -103,13 +103,14 @@ Every action for a given project is **serialized through a per-project queue** (
 
 ## Runtime options
 
-Three per-project switches, under **Project Settings → General → Services** in the Console, with
+What a project runs, under **Project Settings → General → Services** in the Console, with
 `motherbase projects runtime <id>`, and at `/api/platform/projects/:id/runtime-options`. All are stored in the project's `.env.prod`.
 
 | Field | Env var | Default | Effect |
 |---|---|---|---|
 | `edgeRuntime` | `EDGE_RUNTIME_REPLICAS` (`1` / `0`) | `true` | Whether the stack runs the `edge-runtime` container |
 | `realtime` | `REALTIME_ENABLED` | `true` | Whether the API accepts websockets and delivers change events |
+| `minio` | `MINIO_REPLICAS`, `MINIO_PULL_POLICY`, `STORAGE_DRIVER` | `true` | Whether files live in the project's own MinIO. Set at creation, read-only after |
 | `autoPauseMinutes` | `AUTO_PAUSE_MINUTES` | `0` (never) | Stop the stack after this long without a request. `0`, or 5 minutes to 30 days |
 
 **Edge runtime.** Compose scales the service from `EDGE_RUNTIME_REPLICAS`, so turning it off
@@ -125,7 +126,23 @@ websocket clients get a `connect_error` naming the reason and
 `POST /realtime/v1/api/broadcast` answers `503`.
 
 A server set up for [one project](/docs/self-hosting/setup-script/#single-project-server)
-can make `false` the default of the first two for new projects.
+can make `false` the default of the first three for new projects.
+
+### Without MinIO
+
+A project created with `minio: false` (**Advanced → Run MinIO for file storage** in the form,
+`motherbase projects create <name> --minio off`) runs no `minio` container and never downloads
+its image. The API writes files to its own `api_data` volume and serves them from the project's
+domain. Buckets, policies, signed URLs, resumable uploads, the S3 protocol, image transforms and
+offsite backups work the same way.
+
+It saves a container and 256 MB. The trade is that every byte then goes through the API process,
+where MinIO would have sent a signed download itself, so keep MinIO for large or heavily
+downloaded files.
+
+The choice cannot be changed afterwards: the files stay where they were written. To move, create
+another project, restore a backup into it and copy the files, for example with `rclone` between
+the two projects' [S3 endpoints](/docs/platform/storage/). A preview branch follows its parent.
 
 **Auto-pause.** Once a minute the Console looks at each running project that set a delay and
 runs `stop` on the ones idle for longer. A project is in use when any of these is more recent

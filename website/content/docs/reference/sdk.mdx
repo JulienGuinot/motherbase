@@ -935,14 +935,10 @@ against the bucket quota and the signature is bound to that exact length, which 
 what stops a signed URL from becoming an unbounded write. `uploadToSignedUrl` PUTs
 the bytes and then finalises server-side; the object only becomes readable after
 the finalise, so a PUT that lands with a failed finalise leaves a reservation to
-expire rather than a half-visible object. The `local` driver has no presigned
-uploads.
+expire rather than a half-visible object.
 
 <Note>
-`expiresAt` is `null` when nothing actually expires: a **public** object's URL is permanent,
-and a **private** object under the `local` storage driver resolves to the authenticated
-streaming endpoint, which is bound to the session rather than to a clock and so cannot be
-handed to a third party at all. Check `expiresAt` rather than assuming `expiresIn` applied.
+`expiresAt` is `null` when nothing expires: a **public** object's URL is permanent.
 </Note>
 
 ## Realtime
@@ -1251,7 +1247,7 @@ feature breaks the test and forces the table to be regenerated.
 | Surface | Status | Notes |
 | --- | --- | --- |
 | `storage.createBucket/getBucket/listBuckets/updateBucket/emptyBucket/deleteBucket` | Partial | All six are on the client and every one needs a secret project API key, which is the same rule Supabase applies to bucket administration. With a publishable key they resolve with a 401 rather than a partial answer. deleteBucket refuses a bucket that still holds objects unless force is passed, so one unqualified call cannot destroy the files in it. |
-| `storage.from(b).createSignedUrl(path, expiresIn)` | Partial | expiresIn is read, in seconds, and validated from 1 second to 7 days (the AWS SigV4 ceiling); a longer lifetime is refused rather than quietly clamped. It resolves to &#123; signedUrl, expiresAt &#125;, and expiresAt is null when nothing actually expires: a public object URL is permanent, and a private object on the local driver resolves to the authenticated streaming endpoint, which is bound to the session rather than to a clock. |
+| `storage.from(b).createSignedUrl(path, expiresIn)` | Partial | expiresIn is read, in seconds, and validated from 1 second to 7 days (the AWS SigV4 ceiling); a longer lifetime is refused rather than quietly clamped. It resolves to &#123; signedUrl, expiresAt &#125;, and expiresAt is null when nothing actually expires: a public object URL is permanent. |
 | `storage.from(b).createSignedUrls(paths, expiresIn)` | Supported | Signs each key and reports per entry, so a missing object yields one entry carrying an error instead of failing the batch. There is no batch endpoint behind it: it is one request per key. |
 | `storage.from(b).download(path)` | Supported | Resolves a Blob, addressed by the key the object was uploaded under. A file id is still accepted. |
 | `storage.from(b).getPublicUrl(path)` | Supported | Synchronous, returns &#123; data: &#123; publicUrl &#125; &#125; built from the client base URL. |
@@ -1259,7 +1255,7 @@ feature breaks the test and forces the table to be regenerated.
 | `storage.from(b).list(prefix, options)` | Supported | Lists objects under a prefix in the Supabase response shape (name, id, created_at, updated_at, metadata), with limit, offset, search and sortBy. Keys come back relative to the bucket. |
 | `storage.from(b).move(from, to) / .copy(from, to)` | Supported | Both work within one bucket. The bytes stream through the upload path, so bucket quota, the size guard and the mime allowlist apply to a copy exactly as to a fresh upload. move deletes the source only once the copy has landed. |
 | `storage.from(b).remove([path])` | Supported | Addressed by the key the object was uploaded under, as in supabase-js, and reported per entry. A bare file id still resolves, exactly as it does for download. |
-| `storage.from(b).createSignedUploadUrl(path) / .uploadToSignedUrl(path, token, file)` | Partial | Both exist and land the object at the key you asked for, but createSignedUploadUrl needs the byte size and content type up front: the upload is reserved against the bucket quota and the signature is bound to that exact length, which is what stops a signed URL becoming an unbounded write. Requires the S3 driver; the local driver has no presigned uploads. |
+| `storage.from(b).createSignedUploadUrl(path) / .uploadToSignedUrl(path, token, file)` | Partial | Both exist and land the object at the key you asked for, but createSignedUploadUrl needs the byte size and content type up front: the upload is reserved against the bucket quota and the signature is bound to that exact length, which is what stops a signed URL becoming an unbounded write. |
 | `storage.from(b).download(path, { transform })` | Supported | Also getPublicUrl and createSignedUrl with &#123; transform &#125;, served by /storage/v1/render/image with Supabase limits. Without format, WebP is negotiated from Accept. |
 | `storage.from(b).update(path, file)` | Supported | upload with upsert forced on, exactly as in supabase-js. |
 | `storage.from(b).upload(path, file, options)` | Supported | The key is the one you passed. avatars/&#123;uid&#125;/pic.png style paths round trip through upload, download, remove and the signed URL. The file id keeps working everywhere a path does. |

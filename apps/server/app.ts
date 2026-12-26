@@ -274,6 +274,7 @@ app.use(createCookieOriginGuard(loadCorsSettings));
 registerStorageProtocolRoutes(app, {
   resumable: () => container.resolve('ResumableUploadService'),
   s3: () => container.resolve('S3ProtocolService'),
+  storage: () => container.resolve('StorageService'),
 });
 
 // An edge function reads its own body, of any type, once its caller is let in

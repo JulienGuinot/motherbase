@@ -139,7 +139,7 @@ describe('single-project choices', () => {
     const script = [
       'set -euo pipefail',
       'BOLD= DIM= RST= ASSUME_YES=0 SINGLE_PROJECT=0',
-      'CONSOLE_STUDIO_ENABLED= PROJECT_EDGE_RUNTIME_DEFAULT= PROJECT_REALTIME_DEFAULT= PROJECT_SIZING=',
+      'CONSOLE_STUDIO_ENABLED= PROJECT_EDGE_RUNTIME_DEFAULT= PROJECT_REALTIME_DEFAULT= PROJECT_MINIO_DEFAULT= PROJECT_SIZING=',
       'warn(){ :; }',
       vars,
       ...functions.map(name => name === 'section' ? 'section(){ :; }' : bashFunction(name)),
@@ -152,7 +152,7 @@ describe('single-project choices', () => {
     fs.rmSync(work, { recursive: true, force: true });
     return written ? Object.fromEntries(written.split('\n').map(line => line.split('='))) : {};
   }
-  const lean = { CONSOLE_STUDIO_ENABLED: 'false', PROJECT_EDGE_RUNTIME_DEFAULT: 'false', PROJECT_REALTIME_DEFAULT: 'false', PROJECT_SIZING: 'dedicated' };
+  const lean = { CONSOLE_STUDIO_ENABLED: 'false', PROJECT_EDGE_RUNTIME_DEFAULT: 'false', PROJECT_REALTIME_DEFAULT: 'false', PROJECT_MINIO_DEFAULT: 'true', PROJECT_SIZING: 'dedicated' };
   const asFile = (values: Record<string, string>) => Object.entries(values).map(([k, v]) => `${k}=${v}\n`).join('');
 
   it('writes nothing for several projects, which is the default', () => {
@@ -160,8 +160,8 @@ describe('single-project choices', () => {
     expect(consoleEnvAfter({ vars: 'ASSUME_YES=1' })).toEqual({});
   });
 
-  it('stores one answer per service, off unless asked for', () => {
-    expect(consoleEnvAfter({ answers: 'one\n\ny\n\n' })).toEqual({ ...lean, PROJECT_EDGE_RUNTIME_DEFAULT: 'true' });
+  it('stores one answer per service, off unless asked for, except MinIO', () => {
+    expect(consoleEnvAfter({ answers: 'one\n\ny\n\nn\n' })).toEqual({ ...lean, PROJECT_EDGE_RUNTIME_DEFAULT: 'true', PROJECT_MINIO_DEFAULT: 'false' });
     expect(consoleEnvAfter({ vars: 'ASSUME_YES=1 SINGLE_PROJECT=1' })).toEqual(lean);
   });
 
@@ -169,7 +169,7 @@ describe('single-project choices', () => {
     const stored = { ...lean, PROJECT_REALTIME_DEFAULT: 'true' };
     expect(consoleEnvAfter({ stored: asFile(stored), vars: 'ASSUME_YES=1 SINGLE_PROJECT=1' })).toEqual(stored);
     expect(consoleEnvAfter({ stored: asFile(stored), answers: 'many\n' })).toEqual({
-      CONSOLE_STUDIO_ENABLED: 'true', PROJECT_EDGE_RUNTIME_DEFAULT: 'true', PROJECT_REALTIME_DEFAULT: 'true', PROJECT_SIZING: 'shared',
+      CONSOLE_STUDIO_ENABLED: 'true', PROJECT_EDGE_RUNTIME_DEFAULT: 'true', PROJECT_REALTIME_DEFAULT: 'true', PROJECT_MINIO_DEFAULT: 'true', PROJECT_SIZING: 'shared',
     });
   });
 });

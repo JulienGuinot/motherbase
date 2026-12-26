@@ -201,7 +201,7 @@ export default class FileController {
     }
   }
 
-  // Presigned PUT URL for direct client-to-storage upload (S3 driver only).
+  // Presigned PUT URL for direct client-to-storage upload .
   @POST()
   @route('/presign')
   @before(storageAuth)
@@ -253,8 +253,7 @@ export default class FileController {
     }
   }
 
-  // Authenticated streaming of a private object (used by the local driver, which
-  // has no presigned URLs). Access control is enforced in StorageService.
+  // Authenticated streaming of a private object. Access control is enforced in StorageService.
   @GET()
   @route('/:id/raw')
   @before(storageAuth)

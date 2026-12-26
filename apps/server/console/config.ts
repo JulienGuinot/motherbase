@@ -110,6 +110,7 @@ export const consoleConfig = {
   newProjects: {
     edgeRuntime: envEnabled('PROJECT_EDGE_RUNTIME_DEFAULT'),
     realtime: envEnabled('PROJECT_REALTIME_DEFAULT'),
+    minio: envEnabled('PROJECT_MINIO_DEFAULT'),
     // `dedicated` sizes the first project to the server instead of the small tier.
     sizing: process.env.PROJECT_SIZING === 'dedicated' ? 'dedicated' as const : 'shared' as const,
   },

@@ -61,6 +61,8 @@ stack's internals: the sidecar is on it and so is `api`, while `db` and `minio` 
 function has no route to Postgres or object storage even before its `fetch` guard refuses a
 private address. See [edge runtime](/docs/architecture/edge-runtime/).
 
+A project [created without MinIO](/docs/console/projects/#without-minio) runs neither `minio` nor `minio-init`.
+
 Resource defaults are `0.5` CPU and `512M` for `db` and `api`, `0.25` CPU and `256M` for `minio`, and `0.5` CPU and `768M` for `edge-runtime`. All externally routed services expose only container ports through Traefik.
 
 One port is published, by an overlay rather than by this file:

@@ -13,7 +13,8 @@ type Fsx = Pick<ConsoleFs, 'readdir' | 'readFile'>;
 export interface ProjectSummary {
   name: string;
   domain: string;
-  storageDomain: string;
+  /** Absent for a project that runs without MinIO. */
+  storageDomain?: string;
   createdAt: string;
   status: 'running' | 'stopped';
   /** Stopped by auto-pause: the next request starts it again. */
@@ -101,7 +102,8 @@ export class Registry {
         out.push({
           name: m.name,
           domain: m.domain,
-          storageDomain: m.storageDomain,
+          // Without MinIO, files are served from the project's own domain.
+          ...(m.runtime?.minio === false ? {} : { storageDomain: m.storageDomain }),
           createdAt: m.createdAt,
           status: isUp ? 'running' : 'stopped',
           ...(!isUp && m.pausedAt ? { paused: true as const } : {}),
@@ -139,7 +141,7 @@ export class Registry {
       // The rule Traefik itself reads, see lib/custom-domains.
       const custom = [...value('API_HOST_RULE').matchAll(/Host\(`([^`]+)`\)/g)].map(match => match[1]);
       for (const host of [value('PROJECT_DOMAIN'), ...custom]) if (host) hosts.set(host, { project, kind: 'api' });
-      const storage = value('STORAGE_DOMAIN');
+      const storage = value('MINIO_REPLICAS') === '0' ? '' : value('STORAGE_DOMAIN');
       if (storage) hosts.set(storage, { project, kind: 'storage' });
     }
     return hosts;

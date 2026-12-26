@@ -122,6 +122,7 @@ Email one-time codes use Better Auth's `emailOTP` defaults, which no variable ch
 |----------|---------|-------------|
 | `STORAGE_DRIVER` | `local` | `local` or `s3` |
 | `STATIC_PATH` | `uploads` | Local storage root directory |
+| `STORAGE_QUOTA_GB` | `0` (none) | Ceiling on all stored files with the `local` driver. An upload past it is a `413`. Console projects set it to their disk quota |
 | `USER_PATH` | `users` | Legacy user-scoped subdirectory |
 | `MAX_UPLOAD_MB` | `25` | Max multipart upload size in MB |
 | `MAX_BACKUP_UPLOAD_MB` | `2048` | Separate ceiling for uploading a backup file into `BACKUP_DIR`. A database dump is routinely far larger than a tenant upload, and raising `MAX_UPLOAD_MB` to fit one would widen the surface on every public upload route |
@@ -165,7 +166,7 @@ Logical buckets are configured in Project Studio and map onto the physical publi
 
 The Supabase importer writes a temporary dump file under `BACKUP_DIR` and removes it after the import.
 
-Offsite upload happens only when `STORAGE_DRIVER=s3` **and** offsite is enabled. See [backups and restore](/docs/self-hosting/backups-and-restore/).
+Offsite upload needs a destination of its own (`BACKUP_S3_*`), or `STORAGE_DRIVER=s3` with a store that is not on this server. See [backups and restore](/docs/self-hosting/backups-and-restore/).
 
 ---
 
@@ -334,6 +335,7 @@ Only needed when running the multi-project Platform Console.
 | `CONSOLE_STUDIO_ENABLED` | `true` | Serve Studio. `false` leaves the API alone, for the CLI |
 | `PROJECT_EDGE_RUNTIME_DEFAULT` | `true` | Whether new projects run the edge runtime |
 | `PROJECT_REALTIME_DEFAULT` | `true` | Whether new projects run realtime |
+| `PROJECT_MINIO_DEFAULT` | `true` | Whether new projects run MinIO, or keep files on the API's volume |
 | `PROJECT_SIZING` | `shared` | `dedicated` sizes the first project to the server |
 | `PLATFORM_DOMAIN_SUFFIX` | dev: `localhost` | Base domain new project hostnames are derived from |
 | `API_IMAGE` | `motherbase-api:<version>-<commit>` | API image new projects start on and existing ones are updated to. `EDGE_RUNTIME_IMAGE` and `POSTGRES_IMAGE` go with it |

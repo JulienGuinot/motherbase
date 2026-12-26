@@ -450,9 +450,8 @@ Presigning creates a **reservation**, not a finished file. The full flow is thre
 A reservation that is never finalized is swept by the expired-reservation job, which
 deletes the orphaned object. Skip step 3 and the file never becomes readable.
 
-<Warning>
-Presigned uploads require `STORAGE_DRIVER=s3`. With the default `local` driver the endpoint returns `400 Presigned uploads are not supported with the local storage driver` — upload through `POST /api/files` instead. See [storage pipeline](/docs/architecture/storage-pipeline/).
-</Warning>
+With `STORAGE_DRIVER=s3` the URL points at the store. With `local` it points at the API itself,
+which holds the upload to the same size and lifetime. See [storage pipeline](/docs/architecture/storage-pipeline/).
 
 ---
 

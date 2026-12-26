@@ -41,6 +41,8 @@ function registerSessionRoutes(r: Router, deps: PlatformDeps): void {
     ok(res, {
       mode: deps.cfg.mode,
       domainSuffix: deps.cfg.domainSuffix,
+      // What the new-project form starts from (see PROJECT_MINIO_DEFAULT).
+      newProjects: { minio: deps.cfg.newProjects?.minio !== false },
       // Absent means off: an older console that predates the flag must not have
       // the studio assume a surface it cannot serve.
       features: (deps.cfg as { features?: { billing?: boolean } }).features ?? { billing: false },

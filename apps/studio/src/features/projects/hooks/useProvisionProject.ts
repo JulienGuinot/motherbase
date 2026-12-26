@@ -25,6 +25,7 @@ export interface ProvisionInput {
   domain?: string;
   storageDomain?: string;
   corsOrigins?: string;
+  minio?: boolean;
   orgId?: string;
   /** Supabase import, run inside the new container once its API answers. */
   import?: SupabaseImportBody;
@@ -61,6 +62,7 @@ export function useProvisionProject() {
         domain: input.domain,
         storageDomain: input.storageDomain,
         corsOrigins: input.corsOrigins,
+        minio: input.minio,
         orgId: input.orgId,
       });
 

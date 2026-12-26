@@ -12,6 +12,7 @@
 // the note on `info.description`.
 import { HTTP_ROUTES } from '@motherbase/contracts';
 import { env } from './env';
+import { publicBaseUrl } from '../lib/public-url';
 import { APP_NAME } from '../constants/app.constants';
 
 const bearer = [{ bearerAuth: [] }];
@@ -24,7 +25,7 @@ export const openapiSpec = {
     description:
       'Core HTTP surface: auth, files, devices and notifications. Dynamic table routes under /rest/v1 depend on the tables in each project, and the admin API under /api/admin is documented separately.',
   },
-  servers: [{ url: `http://${env.BASE_HOST}` }],
+  servers: [{ url: publicBaseUrl() }],
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -126,7 +127,7 @@ export const openapiSpec = {
     },
     '/api/files/presign': {
       post: {
-        summary: 'Reserve quota and get a size-bound presigned upload URL (S3 driver)',
+        summary: 'Reserve quota and get a size-bound presigned upload URL',
         security: bearer,
         requestBody: {
           required: true,
@@ -134,7 +135,7 @@ export const openapiSpec = {
         },
         responses: {
           '200': { description: 'Pending file reservation and upload URL' },
-          '400': { description: 'Invalid size, or STORAGE_DRIVER=local (presigned uploads need the S3 driver)' },
+          '400': { description: 'Invalid size' },
           '413': { description: 'File or bucket quota exceeded' },
         },
       },

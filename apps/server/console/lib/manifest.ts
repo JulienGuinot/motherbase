@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 // Per-project resource quotas. cpu/mem are enforced by docker compose
 // `deploy.resources.limits` via the env vars emitted below; disk is enforced as a
-// MinIO bucket quota by `minio-init` and metered against all the project's volumes.
+// MinIO bucket quota by `minio-init` (by the API itself without MinIO) and metered against all the project's volumes.
 // The same values are surfaced back to the console for usage-vs-quota metering.
 // cpus are fractional cores, mem is in MiB, disk in GiB.
 export interface ResourceLimits {
@@ -108,16 +108,25 @@ export interface RuntimeOptions {
   edgeRuntime: boolean;
   /** Whether the API accepts websockets and delivers change events. */
   realtime: boolean;
+  /**
+   * Whether files live in the project's own MinIO. Without it the API keeps
+   * them on its own volume, and one container fewer runs. Chosen at creation:
+   * turning it over later would leave the existing files behind.
+   */
+  minio: boolean;
   /** Stop the stack after this many minutes without a request. 0 = never. */
   autoPauseMinutes: number;
 }
 
 // The defaults are "as before": a project that predates the switches, or one
-// created without them, keeps its edge runtime and realtime, and is never stopped.
-export const DEFAULT_RUNTIME_OPTIONS: RuntimeOptions = { edgeRuntime: true, realtime: true, autoPauseMinutes: 0 };
+// created without them, keeps its edge runtime, realtime and MinIO, and is never stopped.
+export const DEFAULT_RUNTIME_OPTIONS: RuntimeOptions = { edgeRuntime: true, realtime: true, minio: true, autoPauseMinutes: 0 };
 
 const EDGE_REPLICAS_ENV = 'EDGE_RUNTIME_REPLICAS';
 const REALTIME_ENV = 'REALTIME_ENABLED';
+const MINIO_REPLICAS_ENV = 'MINIO_REPLICAS';
+const MINIO_PULL_ENV = 'MINIO_PULL_POLICY';
+const STORAGE_DRIVER_ENV = 'STORAGE_DRIVER';
 const AUTO_PAUSE_ENV = 'AUTO_PAUSE_MINUTES';
 // Shorter than this and a project is stopped between two page loads of the
 // person using it; longer than 30 days is "never" with extra steps.
@@ -138,6 +147,9 @@ export function runtimeOptionsToEnv(o: RuntimeOptions): Record<string, string> {
   return {
     [EDGE_REPLICAS_ENV]: o.edgeRuntime ? '1' : '0',
     [REALTIME_ENV]: String(o.realtime),
+    [MINIO_REPLICAS_ENV]: o.minio ? '1' : '0',
+    [MINIO_PULL_ENV]: o.minio ? 'missing' : 'never',
+    [STORAGE_DRIVER_ENV]: o.minio ? 's3' : 'local',
     [AUTO_PAUSE_ENV]: String(o.autoPauseMinutes),
   };
 }
@@ -149,16 +161,18 @@ export function parseRuntimeOptions(env: string): RuntimeOptions {
   return {
     edgeRuntime: value(EDGE_REPLICAS_ENV) !== '0',
     realtime: value(REALTIME_ENV) !== 'false',
+    minio: value(MINIO_REPLICAS_ENV) !== '0',
     autoPauseMinutes: Number.isInteger(minutes) && minutes >= AUTO_PAUSE_MIN_MINUTES ? minutes : 0,
   };
 }
 
-/**
- * The quota usage is measured against: a project with its edge runtime turned
- * off runs no edge container, so the edge limits it keeps for later count as 0.
- */
-export function meteredLimits(limits: ResourceLimits, options: Pick<RuntimeOptions, 'edgeRuntime'>): ResourceLimits {
-  return options.edgeRuntime ? limits : { ...limits, edgeCpus: 0, edgeMemMb: 0 };
+/** The quota usage is measured against: the limits of a container the project does not run count as 0. */
+export function meteredLimits(limits: ResourceLimits, options: Pick<RuntimeOptions, 'edgeRuntime' | 'minio'>): ResourceLimits {
+  return {
+    ...limits,
+    ...(options.edgeRuntime ? {} : { edgeCpus: 0, edgeMemMb: 0 }),
+    ...(options.minio ? {} : { minioCpus: 0, minioMemMb: 0 }),
+  };
 }
 
 export interface CreateProjectInput {
@@ -167,6 +181,8 @@ export interface CreateProjectInput {
   edgeRuntime?: boolean;
   /** Turn realtime off in the new project. Defaults to the install's choice. */
   realtime?: boolean;
+  /** Keep files on the API's own volume instead of running MinIO. Defaults to the install's choice. */
+  minio?: boolean;
   /** Host port for this project's PostgreSQL. Allocate with `allocateDbPort`. */
   dbPort?: number;
   domain?: string;
@@ -359,7 +375,7 @@ export interface BuildOptions {
   certResolver?: string;
   apiImage?: string;
   /** The install's defaults for a project that does not choose (see setup.sh). */
-  runtimeDefaults?: Pick<RuntimeOptions, 'edgeRuntime' | 'realtime'>;
+  runtimeDefaults?: Partial<RuntimeOptions>;
 }
 
 export function resolveProjectConfig(input: CreateProjectInput, opts: BuildOptions = {}): ProjectConfig {
@@ -401,6 +417,7 @@ export function buildManifest(
       ...runtimeDefaults,
       edgeRuntime: (input.edgeRuntime ?? runtimeDefaults.edgeRuntime) !== false,
       realtime: (input.realtime ?? runtimeDefaults.realtime) !== false,
+      minio: (input.minio ?? runtimeDefaults.minio) !== false,
     },
     ...(input.dbPort === undefined ? {} : { dbPort: input.dbPort }),
     ...(input.branch ? { branch: input.branch } : {}),

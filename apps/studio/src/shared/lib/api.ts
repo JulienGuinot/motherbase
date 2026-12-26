@@ -198,6 +198,8 @@ export interface CreateProjectInput {
   domain?: string;
   storageDomain?: string;
   corsOrigins?: string;
+  /** false keeps files on the API's volume instead of running MinIO. */
+  minio?: boolean;
   orgId?: string;
 }
 
@@ -226,7 +228,7 @@ export const platform = {
   info: () =>
     api
       .get('/platform/info')
-      .then(r => r.data.data as { mode: string; domainSuffix: string; features?: { billing?: boolean } }),
+      .then(r => r.data.data as { mode: string; domainSuffix: string; newProjects?: { minio: boolean }; features?: { billing?: boolean } }),
   version: () =>
     api.get('/platform/version').then(
       r =>
@@ -514,6 +516,8 @@ export interface ProjectRuntimeOptions {
   edgeRuntime: boolean;
   /** Whether the project's API accepts websockets and delivers change events. */
   realtime: boolean;
+  /** Whether files live in the project's own MinIO. Set at creation. */
+  minio: boolean;
   /** Stop the project after this many minutes without a request. 0 = never. */
   autoPauseMinutes: number;
 }

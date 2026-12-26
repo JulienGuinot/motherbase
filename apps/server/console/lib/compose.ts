@@ -1,4 +1,6 @@
 import path from 'path';
+import { parseEnv } from './env-file';
+import { releaseTag } from './release';
 
 export interface ComposeCtx {
   composeFile: string;
@@ -24,10 +26,20 @@ function overlayFor(composeFile: string): string {
 
 export type ComposeAction = 'up' | 'stop' | 'start' | 'restart' | 'down' | 'pull' | 'rebuild' | 'logs';
 
-const REMOTE_IMAGE_SERVICES = ['minio', 'minio-init'] as const;
-
-export interface ComposeOptions {
-  pullApi?: boolean;
+/**
+ * The services of a project whose image comes from a registry, given its
+ * `.env.prod`. api, db and edge-runtime are built and tagged by setup.sh, so
+ * pulling them would query a registry where those images intentionally do not
+ * exist, unless the operator pinned an API image of their own. May be empty,
+ * and `compose pull` with no service means all of them: do not run it then.
+ */
+export function registryServices(envText: string): string[] {
+  const env = parseEnv(envText);
+  const apiImage = env.get('API_IMAGE');
+  return [
+    ...(env.get('MINIO_REPLICAS') === '0' ? [] : ['minio', 'minio-init']),
+    ...(apiImage && releaseTag(apiImage) === null ? ['api'] : []),
+  ];
 }
 
 export function composeContextArgs(ctx: ComposeCtx): string[] {
@@ -44,7 +56,7 @@ export function composeContextArgs(ctx: ComposeCtx): string[] {
   ];
 }
 
-export function composeArgs(ctx: ComposeCtx, action: ComposeAction, options: ComposeOptions = {}): string[] {
+export function composeArgs(ctx: ComposeCtx, action: ComposeAction, services: string[] = []): string[] {
   const base = composeContextArgs(ctx);
   switch (action) {
     case 'up':
@@ -58,9 +70,7 @@ export function composeArgs(ctx: ComposeCtx, action: ComposeAction, options: Com
     case 'start':
       return [...base, 'up', '-d', '--remove-orphans'];
     case 'pull':
-      // api/db are built and tagged locally by setup.sh. Pulling the whole stack
-      // makes Compose query a registry where those images intentionally do not exist.
-      return [...base, 'pull', ...REMOTE_IMAGE_SERVICES, ...(options.pullApi ? ['api'] : [])];
+      return [...base, 'pull', ...services];
     case 'rebuild':
       return [...base, 'up', '--build', '-d', '--remove-orphans'];
     case 'logs':

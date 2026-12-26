@@ -22,7 +22,7 @@
 | `projects update` | `motherbase projects update <id>` | Move a project to this server's release, after backing it up |
 | `projects rollback` | `motherbase projects rollback <id>` | Put a project back on the release it ran before its last update |
 | `projects list` | `motherbase projects list` | List all projects on the console |
-| `projects create` | `motherbase projects create <name> [--domain <domain>] [--edge-functions on\|off] [--realtime on\|off]` | Create a new project |
+| `projects create` | `motherbase projects create <name> [--domain <domain>] [--edge-functions on\|off] [--realtime on\|off] [--minio on\|off]` | Create a new project |
 | `projects delete` | `motherbase projects delete <id> --confirm <name>` | Delete a project (requires --confirm <name>) |
 | `projects logs` | `motherbase projects logs <id> [-f]` | Show recent logs for a project |
 | `projects info` | `motherbase projects info <id>` | Show project details and DNS checks |

@@ -49,6 +49,13 @@ Version**: they no longer move on their own.
   to hear only the REST API: an `rpc()` function, a trigger, a cron job, the SQL
   editor and a direct connection were silent. A webhook on `*` receives more
   than before.
+- MinIO is optional. A project created with **Run MinIO for file storage** off
+  (`projects create --minio off`) keeps its files on the API's volume: one
+  container and 256 MB less, and no download of its image.
+- The `local` storage driver signs download and upload URLs, enforces a quota
+  (`STORAGE_QUOTA_GB`), and answers `https` URLs in production.
+- Fixed: the S3 endpoint shown in Storage and signed image URLs were `http` on a
+  project served over `https`.
 - Invite Console users by email: they choose their own password from a link. The
   sign-in page has a **Forgot your password?**. Without a mail server, the link
   is shown to the owner to pass on.

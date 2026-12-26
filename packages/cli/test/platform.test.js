@@ -186,6 +186,9 @@ test('projects runtime reads without flags and patches only what is named', asyn
   assert.strictEqual(calls[1].url, 'http://console.test/api/platform/projects/shop/runtime-options');
   assert.deepStrictEqual(JSON.parse(calls[1].body), { edgeRuntime: false, realtime: true });
   await assert.rejects(runtime.run(ctx, ['shop'], { realtime: 'yes' }), /must be on or off/);
+  await assert.rejects(runtime.run(ctx, ['shop'], { minio: 'off' }), /when the project is created/);
+  await quiet(() => registry.projects.subcommands.create.run(ctx, ['shop'], { minio: 'off' }));
+  assert.deepStrictEqual(JSON.parse(calls[2].body), { name: 'shop', minio: false });
 });
 
 test('login replaces a temporary password before storing the session', async () => {

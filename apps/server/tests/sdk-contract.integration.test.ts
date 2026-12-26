@@ -1392,7 +1392,7 @@ describe('Storage', () => {
       section: 'Storage',
       surface: 'storage.from(b).createSignedUrl(path, expiresIn)',
       status: 'partial',
-      note: 'expiresIn is read, in seconds, and validated from 1 second to 7 days (the AWS SigV4 ceiling); a longer lifetime is refused rather than quietly clamped. It resolves to { signedUrl, expiresAt }, and expiresAt is null when nothing actually expires: a public object URL is permanent, and a private object on the local driver resolves to the authenticated streaming endpoint, which is bound to the session rather than to a clock.',
+      note: 'expiresIn is read, in seconds, and validated from 1 second to 7 days (the AWS SigV4 ceiling); a longer lifetime is refused rather than quietly clamped. It resolves to { signedUrl, expiresAt }, and expiresAt is null when nothing actually expires: a public object URL is permanent.',
     },
     async () => {
       const client = await authedClient();
@@ -1556,7 +1556,7 @@ describe('Storage', () => {
       section: 'Storage',
       surface: 'storage.from(b).createSignedUploadUrl(path) / .uploadToSignedUrl(path, token, file)',
       status: 'partial',
-      note: "Both exist and land the object at the key you asked for, but createSignedUploadUrl needs the byte size and content type up front: the upload is reserved against the bucket quota and the signature is bound to that exact length, which is what stops a signed URL becoming an unbounded write. Requires the S3 driver; the local driver has no presigned uploads.",
+      note: "Both exist and land the object at the key you asked for, but createSignedUploadUrl needs the byte size and content type up front: the upload is reserved against the bucket quota and the signature is bound to that exact length, which is what stops a signed URL becoming an unbounded write.",
     },
     async () => {
       const client = await authedClient();
@@ -1564,7 +1564,7 @@ describe('Storage', () => {
       const body = new Blob(['signed-upload']);
       const signed = await bucket.createSignedUploadUrl('signed-up.txt', { size: body.size, contentType: 'text/plain' });
       if (signed.error) {
-        // Local driver: no presigned uploads, and that is the documented limit.
+        // This harness has no storage behind it; local-object-url covers the round trip.
         expect(signed.data).toBeNull();
         return;
       }

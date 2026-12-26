@@ -18,12 +18,16 @@ export function useProjectBlueprint() {
   const [domainTouched, setDomainTouched] = useState(false);
   const [storageDomain, setStorageDomain] = useState('');
   const [corsOrigins, setCorsOrigins] = useState('');
+  const [minio, setMinio] = useState(true);
   const [info, setInfo] = useState({ mode: 'prod', domainSuffix: '' });
 
   useEffect(() => {
     platform
       .info()
-      .then(i => setInfo({ mode: i.mode, domainSuffix: i.domainSuffix ?? '' }))
+      .then(i => {
+        setInfo({ mode: i.mode, domainSuffix: i.domainSuffix ?? '' });
+        setMinio(i.newProjects?.minio ?? true);
+      })
       .catch(() => setInfo({ mode: 'prod', domainSuffix: '' }));
   }, []);
 
@@ -37,7 +41,8 @@ export function useProjectBlueprint() {
   const baseSuffix = effectiveDomain.includes('.')
     ? effectiveDomain.slice(effectiveDomain.indexOf('.') + 1)
     : '';
-  const effectiveStorage =
+  // Without MinIO there is no storage route: the API domain serves the files.
+  const effectiveStorage = !minio ? effectiveDomain :
     storageDomain.trim() || (effectiveDomain && baseSuffix ? `${name}-storage.${baseSuffix}` : '');
 
   return {
@@ -56,6 +61,8 @@ export function useProjectBlueprint() {
     storageDomain,
     setStorageDomain,
     effectiveStorage,
+    minio,
+    setMinio,
     corsOrigins,
     setCorsOrigins,
     dev,

@@ -35,6 +35,9 @@ const ROUTING_FIELDS: ConfigField[] = [
   { key: 'corsOrigins', label: 'Allowed browser origins', hint: 'Press Enter after each origin. Leave empty only when the backend policy permits it.', placeholder: 'https://app.example.com', mono: true, listItemError: originError },
 ];
 
+/** Routes to the MinIO container, which lead nowhere in a project that runs without it. */
+const MINIO_ROUTES: ConfigKey[] = ['storageDomain', 'minioConsoleDomain'];
+
 const RUNTIME_FIELDS: ConfigField[] = [
   { key: 'apiImage', label: 'API image', hint: 'Container image and tag used by this project.', placeholder: 'ghcr.io/acme/api:1.2.0', mono: true },
   { key: 'certResolver', label: 'Certificate resolver', hint: 'Traefik resolver used to issue TLS certificates.', placeholder: 'letsencrypt', mono: true },
@@ -55,6 +58,11 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: ProjectSetti
     queryFn: () => platform.projectConfig(project),
     retry: false,
   });
+
+  const optionsQ = useQuery({ queryKey: ['platform-runtime-options', project], queryFn: () => platform.projectRuntimeOptions(project) });
+  const routingFields = optionsQ.data?.minio === false
+    ? ROUTING_FIELDS.filter(({ key }) => !MINIO_ROUTES.includes(key))
+    : ROUTING_FIELDS;
 
   const form = configQ.data ? { ...configQ.data, ...edits } : undefined;
   const changedKeys = form && configQ.data
@@ -160,7 +168,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: ProjectSetti
                 <h2 id="project-routing-title" className="text-[13px]" style={{ fontWeight: 600 }}>Routing</h2>
                 <p className="mt-1 text-[12px]" style={{ color: 'var(--text-mute)' }}>Domains and origins exposed by the project stack.</p>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">{renderFields(ROUTING_FIELDS)}</div>
+              <div className="grid gap-4 sm:grid-cols-2">{renderFields(routingFields)}</div>
             </section>
 
             <section className="space-y-4 border-t pt-5 hairline" aria-labelledby="project-runtime-title">

@@ -12,8 +12,14 @@ Source: `apps/server/services/storage`. Two drivers behind one interface, plus a
 
 | Driver | File | Notes |
 |---|---|---|
-| Local filesystem | `local.driver.ts` | `STORAGE_DRIVER=local`. `getSignedUploadUrl()` is not supported — presign is an S3-only flow |
+| Local filesystem | `local.driver.ts` | `STORAGE_DRIVER=local`. Development, and [projects without MinIO](/docs/console/projects/#without-minio) |
 | S3-compatible | `s3.driver.ts` | MinIO, AWS S3, Cloudflare R2. Presigned GET/PUT via `@aws-sdk/s3-request-presigner` |
+
+The local driver has no server of its own, so the API serves its signed URLs at
+`/storage/v1/local/<bucket>/<key>` (`local-object-url.ts`). An HMAC covers the method, the object,
+the expiry and, for an upload, the exact size; an upload URL stops working once its object is
+finalized. Any origin may use one, without cookies, as with S3. `STORAGE_QUOTA_GB` caps what the
+driver stores, which MinIO does through its bucket quotas.
 
 Common surface: `put`, `delete`, `getObject`, `headObject`, `getSignedDownloadUrl`, `getSignedUploadUrl`.
 

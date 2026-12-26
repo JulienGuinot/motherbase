@@ -194,9 +194,10 @@ export class BranchService {
 
   private async provision(slug: string, domain: string, info: BranchInfo): Promise<void> {
     const { parent } = info;
-    const [config, limits] = await Promise.all([
+    const [config, limits, minioReplicas] = await Promise.all([
       this.deps.orchestrator.readConfig(parent),
       this.deps.orchestrator.readLimits(parent),
+      this.deps.orchestrator.readEnvVar(parent, 'MINIO_REPLICAS'),
     ]);
     const configEncryptionKey = info.withData
       ? await this.deps.orchestrator.readEnvVar(parent, 'CONFIG_ENCRYPTION_KEY')
@@ -208,6 +209,7 @@ export class BranchService {
       apiImage: config.apiImage,
       certResolver: config.certResolver,
       limits,
+      minio: minioReplicas !== '0',
       branch: info,
       ...(configEncryptionKey ? { configEncryptionKey } : {}),
       // A copy that lives a few days needs no nightly dumps.

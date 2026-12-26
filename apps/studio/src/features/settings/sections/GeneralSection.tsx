@@ -31,6 +31,12 @@ export function GeneralSection() {
     enabled: !!pid,
     retry: false,
   });
+  // Same key as the Runtime section below.
+  const optionsQ = useQuery({
+    queryKey: ['platform-runtime-options', pid],
+    queryFn: () => platform.projectRuntimeOptions(pid!),
+    enabled: !!pid,
+  });
 
   if (!pid) {
     return (
@@ -62,7 +68,9 @@ export function GeneralSection() {
           bodyClassName="space-y-3"
         >
           <SettingRow label="API domain"><Mono>{configQ.data.domain}</Mono></SettingRow>
-          <SettingRow label="Storage domain"><Mono>{configQ.data.storageDomain}</Mono></SettingRow>
+          {optionsQ.data?.minio !== false && (
+            <SettingRow label="Storage domain"><Mono>{configQ.data.storageDomain}</Mono></SettingRow>
+          )}
           <SettingRow label="API image"><Mono>{configQ.data.apiImage}</Mono></SettingRow>
           <SettingRow label="Certificate resolver"><Mono>{configQ.data.certResolver}</Mono></SettingRow>
         </Section>

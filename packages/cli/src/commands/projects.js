@@ -86,10 +86,12 @@ const subcommands = {
   },
   create: {
     summary: 'Create a new project',
-    usage: 'motherbase projects create <name> [--domain <domain>] [--edge-functions on|off] [--realtime on|off]',
+    usage: 'motherbase projects create <name> [--domain <domain>] [--edge-functions on|off] [--realtime on|off] [--minio on|off]',
     async run(ctx, args, flags) {
       const name = requireArg(args[0], 'name');
       const body = { name, ...runtimeFlags(flags) };
+      // Only here: it cannot be changed once the project holds files.
+      if (flags.minio !== undefined) body.minio = parseSwitch(flags, 'minio');
       if (flags.domain) body.domain = flags.domain;
       const data = await api.consoleRequest(ctx, 'POST', '/projects', { body });
       output(ctx, data, (d, ui) => ui.success(`Created project ${name}${d && d.domain ? ` at ${d.domain}` : ''}`));
@@ -172,6 +174,7 @@ const subcommands = {
     usage: 'motherbase projects runtime <id> [--edge-functions on|off] [--realtime on|off] [--auto-pause minutes]',
     async run(ctx, args, flags) {
       const id = requireArg(args[0], 'id');
+      if (flags.minio !== undefined) throw new CliError('--minio is chosen when the project is created: motherbase projects create <id> --minio on|off');
       const body = runtimeFlags(flags);
       if (flags['auto-pause'] !== undefined) body.autoPauseMinutes = Number(flags['auto-pause']);
       const method = Object.keys(body).length ? 'PATCH' : 'GET';

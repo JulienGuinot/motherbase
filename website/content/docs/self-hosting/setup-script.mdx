@@ -87,7 +87,7 @@ VPS mode asks for:
 
 1. Required base domain, Console domain, and required Let's Encrypt email.
 2. Console admin email and password. Leaving the password empty generates one.
-3. Projects on this server: `many` (the default) or `one`. With `one`, whether to run Studio, edge functions and realtime; each defaults to no.
+3. Projects on this server: `many` (the default) or `one`. With `one`, whether to run Studio, edge functions and realtime, which default to no, and MinIO, which defaults to yes.
 4. For a base domain with at least two dots, whether to configure DNS-01. The implemented provider prompt is GoDaddy and asks for its API key and secret.
 
 Additional prompts can appear:
@@ -108,6 +108,7 @@ Answering `one`, or passing `--single-project`, fits the install to a server tha
 | `CONSOLE_STUDIO_ENABLED` | your answer | `false`: the Console serves its API only and never loads Studio. Everything goes through the [CLI](/docs/cli/overview/). |
 | `PROJECT_EDGE_RUNTIME_DEFAULT` | your answer | `false`: a new project starts without the `edge-runtime` container. |
 | `PROJECT_REALTIME_DEFAULT` | your answer | `false`: a new project refuses websockets and queues no change event. |
+| `PROJECT_MINIO_DEFAULT` | your answer | `false`: a new project keeps its files [on the API's volume](/docs/console/projects/#without-minio) and runs no `minio` container. |
 | `PROJECT_SIZING` | `dedicated` | The first project is [sized to the server](/docs/console/projects/#resource-limits) instead of the small tier. |
 
 The Console itself stays: the CLI signs in through it, and it creates, updates and monitors the project. Setup ends by printing the commands to run from your own machine:
@@ -120,7 +121,7 @@ npx @motherbase/cli link my-app
 
 If setup generated the admin password, `login` asks for a new one first.
 
-Unattended, the three services are off unless named:
+Unattended, Studio, edge functions and realtime are off unless named, and MinIO is on:
 
 ```bash
 PROJECT_REALTIME_DEFAULT=true DOMAIN=example.com ACME_EMAIL=you@example.com \

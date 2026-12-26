@@ -1,9 +1,8 @@
 import path from 'path';
 import { promises as fs } from 'fs';
-import { composeArgs } from '../lib/compose';
+import { composeArgs, registryServices } from '../lib/compose';
 import { resolveContainerName } from '../lib/docker';
 import type { ExecFn } from '../lib/ports';
-import { releaseTag } from '../lib/release';
 import {
   assertProjectSlug,
   PROJECT_SLUG_RE,
@@ -49,10 +48,11 @@ export class DockerOrchestrationRuntime implements OrchestrationRuntimeApi {
     return this.serialize(slug, async () => {
       await this.assertProjectOwned(slug);
       if (STARTS_STACK.has(action)) await this.ensureTraefikNetwork();
-      const pullApi = action === 'pull' && (await this.runsRegistryApi(slug));
+      const services = action === 'pull' ? registryServices(await fs.readFile(this.context(slug).envFile, 'utf8')) : [];
+      if (action === 'pull' && !services.length) return { stdout: '', stderr: '' };
       const result = await this.exec(
         'docker',
-        composeArgs(this.context(slug), action, { pullApi }),
+        composeArgs(this.context(slug), action, services),
         { cwd: path.dirname(this.config.composeFile) },
       );
       if (STARTS_STACK.has(action)) await this.ensureProjectNetwork(slug);
@@ -154,12 +154,6 @@ export class DockerOrchestrationRuntime implements OrchestrationRuntimeApi {
   }
 
   /** Whether the project's API image comes from a registry rather than from setup.sh. */
-  private async runsRegistryApi(project: string): Promise<boolean> {
-    const env = await fs.readFile(this.context(project).envFile, 'utf8');
-    const image = /^API_IMAGE=(.+)$/m.exec(env)?.[1].trim();
-    return image !== undefined && releaseTag(image) === null;
-  }
-
   private context(project: string) {
     return {
       composeFile: this.config.composeFile,

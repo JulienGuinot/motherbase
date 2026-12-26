@@ -193,6 +193,9 @@ const envSchema = z.object({
 
   // STORAGE_DRIVER selects where uploads go.
   STORAGE_DRIVER: z.enum(['local', 's3']).optional().default('local'),
+  // Ceiling on stored files with the local driver, in GB. 0 = none. With S3 the
+  // store enforces its own (deploy/docker-compose.prod.yml sets MinIO's).
+  STORAGE_QUOTA_GB: z.coerce.number().min(0).optional().default(0),
   S3_ENDPOINT: z.string().optional().default(''),
   S3_REGION: z.string().optional().default('us-east-1'),
   S3_ACCESS_KEY_ID: z.string().optional().default(''),

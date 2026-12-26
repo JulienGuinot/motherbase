@@ -1,7 +1,8 @@
 import path from 'path';
 import { SLUG_RE } from '../../constants/regex.constants';
 import { errorMessage } from '../../lib/errors';
-import { composeArgs, composeContextArgs, ComposeAction } from '../lib/compose';
+import { composeArgs, composeContextArgs, registryServices, ComposeAction } from '../lib/compose';
+import { parseEnv, rewriteEnv } from '../lib/env-file';
 import {
   buildManifest,
   renderEnvProd,
@@ -28,7 +29,7 @@ import {
 } from '../lib/manifest';
 import { LogBuffer } from '../../lib/log-buffer';
 import type { ConsoleFs, ExecFn } from '../lib/ports';
-import { imagesBeside, projectImages, releaseTag, serverImages, type ProjectImages } from '../lib/release';
+import { imagesBeside, projectImages, serverImages, type ProjectImages } from '../lib/release';
 
 
 const SHELL_SERVICES = new Set(['api', 'db', 'minio', 'minio-init']);
@@ -39,41 +40,11 @@ function quoteArg(arg: string): string {
 
 type Fsx = Pick<ConsoleFs, 'mkdir' | 'writeFile' | 'chmod'> & Partial<Pick<ConsoleFs, 'readFile' | 'readdir' | 'rm'>>;
 
-function parseEnv(env: string): Map<string, string> {
-  const values = new Map<string, string>();
-  for (const line of env.split('\n')) {
-    const separator = line.indexOf('=');
-    if (separator > 0) values.set(line.slice(0, separator), line.slice(separator + 1).trim());
-  }
-  return values;
-}
-
-function rewriteEnv(env: string, vars: Record<string, string>): string {
-  const seen = new Set<string>();
-  const trailingBlank = env.endsWith('\n');
-  const lines = env.split('\n').map(line => {
-    const separator = line.indexOf('=');
-    if (separator <= 0) return line;
-    const key = line.slice(0, separator);
-    if (!(key in vars)) return line;
-    seen.add(key);
-    return `${key}=${vars[key]}`;
-  });
-  const missing = Object.entries(vars)
-    .filter(([key]) => !seen.has(key))
-    .map(([key, value]) => `${key}=${value}`);
-  if (missing.length) {
-    if (trailingBlank && lines[lines.length - 1] === '') lines.splice(lines.length - 1, 0, ...missing);
-    else lines.push(...missing);
-  }
-  return lines.join('\n');
-}
-
 export class Orchestrator {
   private readonly projectQueues = new Map<string, Promise<void>>();
 
   constructor(
-    private cfg: { composeFile: string; projectsDir: string; scheme?: 'http' | 'https'; domainSuffix?: string; traefikNetwork?: string; certResolver?: string; apiImage?: string; images?: ProjectImages; newProjects?: Pick<RuntimeOptions, 'edgeRuntime' | 'realtime'> },
+    private cfg: { composeFile: string; projectsDir: string; scheme?: 'http' | 'https'; domainSuffix?: string; traefikNetwork?: string; certResolver?: string; apiImage?: string; images?: ProjectImages; newProjects?: Partial<RuntimeOptions> },
     private fsx: Fsx,
     private exec: ExecFn,
     private gen?: SecretGen,
@@ -159,8 +130,9 @@ export class Orchestrator {
     const shouldLog = action !== 'logs';
     if (shouldLog) this.logs?.push({ level: 'info', source: 'console', message: `${action} project ${name}` });
     try {
-      const pullApi = action === 'pull' && releaseTag((await this.readImages(name)).API_IMAGE) === null;
-      const result = await this.exec('docker', composeArgs(this.ctx(name), action, { pullApi }), { cwd: path.dirname(this.cfg.composeFile) });
+      const services = action === 'pull' ? registryServices(await this.fsx.readFile?.(this.envFile(name), 'utf8') ?? '') : [];
+      if (action === 'pull' && !services.length) return { stdout: '', stderr: '' };
+      const result = await this.exec('docker', composeArgs(this.ctx(name), action, services), { cwd: path.dirname(this.cfg.composeFile) });
       const detail = [result.stdout, result.stderr].filter(Boolean).join('\n').trim();
       if (shouldLog) this.logs?.push({ level: 'info', source: 'console', message: `${action} project ${name} completed${detail ? `\n${detail}` : ''}` });
       return result;

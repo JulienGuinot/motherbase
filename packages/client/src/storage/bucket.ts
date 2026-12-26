@@ -167,11 +167,7 @@ export class StorageBucket {
      * maximum 7 days: the AWS SigV4 ceiling; anything outside that is a `400`).
      *
      * `expiresAt` reports when the URL actually stops working, and is `null` when
-     * nothing expires: a public object's URL is permanent, and a private object on
-     * the `local` storage driver resolves to the authenticated streaming endpoint,
-     * which is bound to the session rather than to a clock and so cannot be handed
-     * to a third party at all. Check it rather than assuming `expiresIn` applied,
-     * that assumption is exactly what this used to get wrong, silently.
+     * nothing expires: a public object's URL is permanent.
      */
     async createSignedUrl(
         path: string,
@@ -274,8 +270,6 @@ export class StorageBucket {
      * the upload is reserved against the bucket quota and the signature is bound
      * to that exact length, which is what stops a signed URL from becoming an
      * unbounded write. Pair it with `uploadToSignedUrl`.
-     *
-     * Requires the S3 driver; the local driver has no presigned uploads.
      */
     createSignedUploadUrl(
         path: string,

@@ -4,6 +4,7 @@ import * as uuid from 'uuid';
 import path from 'path';
 import { createHash } from 'crypto';
 import type { Readable } from 'stream';
+import type { Request, Response } from 'express';
 import { FileStatus, FileVisibility, File as FileModel } from '@prisma/client';
 import type { StorageRemoveContract } from '@motherbase/contracts';
 import BaseContext from '../../context/base-context';
@@ -18,6 +19,7 @@ import { UploadReservationStore } from './upload-reservation.store';
 import { exactSizeStream } from './sized-stream';
 import { logActivity } from '../../lib/activity-log';
 import { errorMessage } from '../../lib/errors';
+import { handleLocalObject } from './local-object-url';
 import { signUploadToken, verifyUploadToken } from './upload-token';
 import { assertWithinLimits, effectiveUploadLimits, parseMimeList, type UploadLimits } from './upload-limits';
 
@@ -155,7 +157,6 @@ export class StorageService extends BaseContext {
   // download policy never exposes private objects.
   private publicBucket = StorageService.sanitizeBucket(env.S3_PUBLIC_BUCKET || 'public');
   private privateBucket = StorageService.sanitizeBucket(env.S3_BUCKET || 'uploads');
-  private isLocal = env.STORAGE_DRIVER !== 's3';
 
   constructor(di: IContextContainer) {
     super(di);
@@ -177,10 +178,6 @@ export class StorageService extends BaseContext {
    */
   private bucketFor(visibility: FileVisibility): string {
     return visibility === FileVisibility.public ? this.publicBucket : this.privateBucket;
-  }
-
-  private baseHost(): string {
-    return env.BASE_HOST.startsWith('http') ? env.BASE_HOST : `http://${env.BASE_HOST}`;
   }
 
   private buildKey(filename: string, prefix?: string, objectKey?: string) {
@@ -258,8 +255,24 @@ export class StorageService extends BaseContext {
     return effectiveUploadLimits({ maxBytes, allowedMimeTypes }, bucket);
   }
 
+  /** The project's disk quota. MinIO enforces its own; without it, nothing else would. */
+  private async assertDiskAllows(size: number): Promise<void> {
+    if (env.STORAGE_DRIVER === 's3' || !env.STORAGE_QUOTA_GB) return;
+    const { _sum } = await this.di.prisma.file.aggregate({ _sum: { size: true } });
+    if (Number(_sum.size ?? 0) + size > env.STORAGE_QUOTA_GB * 1024 ** 3) {
+      throw new HttpException(`Project storage quota exceeded (${env.STORAGE_QUOTA_GB} GB)`, 413);
+    }
+  }
+
+  /** Serve a URL signed by the local driver. With S3, the store answers its own. */
+  async serveSignedObject(req: Request, res: Response): Promise<void> {
+    await handleLocalObject(req, res, { driver: this.driver, prisma: this.di.prisma });
+  }
+
   private async enforceUploadLimits(rawSize: unknown, mime?: string, bucketSlug?: string): Promise<number> {
-    return assertWithinLimits(await this.uploadLimitsFor(bucketSlug), rawSize, mime);
+    const size = assertWithinLimits(await this.uploadLimitsFor(bucketSlug), rawSize, mime);
+    await this.assertDiskAllows(size);
+    return size;
   }
 
   async upload({
@@ -441,7 +454,7 @@ export class StorageService extends BaseContext {
     if (candidate.bucketId) await this.reservations.assertFits(candidate.bucketId, size);
   }
 
-  /** Reserve quota and issue a size-bound PUT URL for direct S3 upload. */
+  /** Reserve quota and issue a size-bound PUT URL for a direct upload. */
   async presignUpload({
     ownerId,
     filename,
@@ -540,16 +553,11 @@ export class StorageService extends BaseContext {
     return this.reservations.cleanupExpired(file => this.driver.delete(file.bucket, file.key), now);
   }
 
-  /**
-   * Resolve a usable URL for a file: a public URL for public objects, an S3
-   * presigned URL for private objects on S3, and an authenticated streaming
-   * endpoint for private objects on the local driver (never a static URL).
-   */
+  /** A usable URL for a file: permanent for a public object, signed and time-limited for a private one. */
   private async urlFor(file: FileModel, expiresInSec: number = DOWNLOAD_URL_TTL): Promise<string> {
     if (file.visibility === FileVisibility.public) {
       return file.url ?? this.driver.publicUrl(file.bucket, file.key);
     }
-    if (this.isLocal) return `${this.baseHost()}/api/files/${file.id}/raw`;
     return this.driver.getSignedDownloadUrl(file.bucket, file.key, expiresInSec);
   }
 
@@ -557,11 +565,8 @@ export class StorageService extends BaseContext {
    * A download URL together with when it stops working, so a caller that asked
    * for a lifetime can tell whether it actually got one.
    *
-   * Only an S3 presign expires. A public object's URL is permanent, and a
-   * private object on the local driver resolves to the authenticated streaming
-   * endpoint, not time-limited, but useless to anyone without the session, so
-   * it cannot be handed to a third party the way a signed URL can. Both report
-   * `expiresAt: null` rather than pretending the requested lifetime applied.
+   * A public object's URL is permanent, so it reports `expiresAt: null` rather
+   * than pretending the requested lifetime applied.
    */
   private async describeUrl(
     file: FileModel,
@@ -569,7 +574,7 @@ export class StorageService extends BaseContext {
   ): Promise<{ url: string; expiresAt: Date | null }> {
     const ttl = expiresInSec ?? DOWNLOAD_URL_TTL;
     const url = await this.urlFor(file, ttl);
-    const isSigned = file.visibility !== FileVisibility.public && !this.isLocal;
+    const isSigned = file.visibility !== FileVisibility.public;
     return { url, expiresAt: isSigned ? new Date(Date.now() + ttl * 1000) : null };
   }
 
@@ -942,9 +947,6 @@ export class StorageService extends BaseContext {
     if (file.visibility === FileVisibility.public) {
       return file.url ?? this.driver.publicUrl(file.bucket, file.key);
     }
-    // Local private objects aren't statically served; stream them through the
-    // admin-gated raw endpoint instead of leaking a public URL.
-    if (this.isLocal) return `${this.baseHost()}/api/admin/storage/files/${file.id}/raw`;
     return this.driver.getSignedDownloadUrl(file.bucket, file.key, DOWNLOAD_URL_TTL);
   }
 
