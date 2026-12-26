@@ -38,10 +38,10 @@ Each cycle: dump, prune local to `retention`, and — when offsite is on — upl
 ## What a backup is
 
 ```bash
-pg_dump --dbname <DATABASE_URL> --format=plain --no-owner --no-privileges --file <BACKUP_DIR>/motherbase-db-<timestamp>.sql
+pg_dump --dbname <DATABASE_URL> --format=plain --no-owner --file <BACKUP_DIR>/motherbase-db-<timestamp>.sql
 ```
 
-Plain SQL, no owner or privilege statements, so it restores cleanly into a database owned by a different role. `PG_BIN_DIR` tells the server where `pg_dump` / `psql` live when they are not on `PATH` (common on native Windows/macOS dev machines).
+Plain SQL without ownership, so it restores into a database owned by a different role. Privileges are kept: the data API depends on the `anon` and `authenticated` grants. `PG_BIN_DIR` tells the server where `pg_dump` / `psql` live when they are not on `PATH` (common on native Windows/macOS dev machines).
 
 ## Offsite
 
@@ -56,15 +56,15 @@ POST /api/admin/backups/restore   { file: "…​.sql", confirm: "RESTORE" }
 POST /api/admin/backups/restore   { key:  "…​.sql", confirm: "RESTORE" }   # offsite
 ```
 
-Without `confirm: "RESTORE"` the API returns `400 Restore requires confirm=RESTORE`. The restore itself is:
+Without `confirm: "RESTORE"` the API returns `400 Restore requires confirm=RESTORE`. The restore then:
 
-```bash
-psql <DATABASE_URL> --set ON_ERROR_STOP=1 --file <backup>
-```
+1. takes a dump of the current database, `motherbase-before-restore-<timestamp>.sql`, so you can come back. If the database is too damaged to dump, the restore goes on without it and the response says `safetyBackup: null`;
+2. empties the database (every schema, extension, publication and event trigger) and loads the dump, in **one transaction**. A dump that fails on any line changes nothing;
+3. applies the platform migrations the dump predates, as every boot does.
 
-<Warning>
-`ON_ERROR_STOP=1` means the restore aborts at the first failing statement rather than half-applying a dump. It still runs **into the live database** — take a fresh backup first, and prefer restoring into a clone when you are unsure of the dump's provenance.
-</Warning>
+What was created after the backup is gone afterwards: the database is the backup, not a merge of the two.
+
+A `.sql` that is not a dump of a whole project (it does not create `public._prisma_migrations`) never empties anything. It is loaded on top of what is there, also in one transaction.
 
 ## Project export
 

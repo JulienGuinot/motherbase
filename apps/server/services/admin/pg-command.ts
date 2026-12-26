@@ -52,7 +52,7 @@ export function toLibpqUrl(url: string): string {
  */
 function resolveTool(command: string): string {
   const dir = process.env.PG_BIN_DIR?.trim();
-  if (dir) return path.join(dir, command);
+  if (dir && !path.isAbsolute(command)) return path.join(dir, command);
   return command;
 }
 
@@ -64,9 +64,13 @@ function resolveTool(command: string): string {
  * argument list) so a connection string passed as an argument (e.g. --dbname
  * <url>) can never leak into a thrown error or log line.
  */
-export function runCommand(command: string, args: string[]): Promise<CommandResult> {
+export function runCommand(
+  command: string,
+  args: string[],
+  extraEnv: Record<string, string> = {}
+): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(resolveTool(command), args, { windowsHide: true });
+    const child = spawn(resolveTool(command), args, { windowsHide: true, env: { ...process.env, ...extraEnv } });
     const stdout: string[] = [];
     const stderr: string[] = [];
 

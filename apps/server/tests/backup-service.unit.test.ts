@@ -110,7 +110,7 @@ describe('BackupService remote-op gating', () => {
     });
     vi.spyOn(svc, 'restoreDatabase').mockImplementation(async () => {
       order.push('restore');
-      return { stdout: '', stderr: '' };
+      return { stdout: '', stderr: '', safetyBackup: null };
     });
 
     await svc.restoreFromRemote({ key: 'remote.sql', confirm: 'RESTORE' });
@@ -283,6 +283,7 @@ describe('BackupService restore portability', () => {
     const svc = new BackupService({} as any);
     vi.spyOn(svc as any, 'resolveInsideRoot').mockReturnValue(dump);
     vi.spyOn(svc as any, 'assertReadable').mockResolvedValue(undefined);
+    vi.spyOn(svc as any, 'backupBeforeRestore').mockResolvedValue(null);
     const run = vi.spyOn(svc as any, 'run').mockResolvedValue({ stdout: '', stderr: '' });
 
     await svc.restoreDatabase({ file: 'x.sql', confirm: 'RESTORE' });

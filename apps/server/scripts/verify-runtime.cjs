@@ -65,6 +65,14 @@ async function main() {
       WHERE finished_at IS NOT NULL`)).rows[0].count,
     (await source.query(`SELECT count(*)::int AS count FROM public._prisma_migrations
       WHERE finished_at IS NOT NULL`)).rows[0].count);
+
+    // Again, over the database it just filled and that has changed since: the
+    // case an operator is in when they press Restore.
+    await restored.query(`DELETE FROM public.restore_probe;
+      CREATE TABLE public.restore_later (id text REFERENCES public.restore_probe (id));`);
+    await backups.restoreDatabase({ file: dump.file.name, confirm: 'RESTORE' });
+    assert.equal((await restored.query('SELECT count(*)::int AS count FROM public.restore_probe')).rows[0].count, 1);
+    assert.equal((await restored.query(`SELECT to_regclass('public.restore_later') AS found`)).rows[0].found, null);
   } finally {
     env.DATABASE_URL = sourceUrl.toString();
     s3.destroy();

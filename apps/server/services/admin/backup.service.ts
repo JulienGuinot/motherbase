@@ -2,15 +2,19 @@ import { createReadStream, createWriteStream } from 'fs';
 import fs from 'fs/promises';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
+import os from 'os';
 import path from 'path';
 import { FileStatus } from '@prisma/client';
 import BaseContext from '../../context/base-context';
 import { env } from '../../config/env';
 import { logActivity } from '../../lib/activity-log';
+import { errorMessage } from '../../lib/errors';
 import { HttpException } from '../../exceptions/http-exception';
 import { BackupRemote, RemoteBackup } from './backup-remote';
 import { runCommand, toLibpqUrl, type CommandResult } from './pg-command';
 import { neutralizeUnsupportedSettings, PORTABLE_DUMP_SETTINGS } from './dump-compat';
+import { applyPlatformMigrations } from './platform-migrations';
+import { inspectDump, removeInnerTransactions, RESET_DATABASE_SQL, type DumpContents } from './restore-reset';
 import { invalidateSigningKeys, revokeAccessTokens } from '../../auth/access-tokens';
 import { readTar, tarStream, type TarStreamEntry } from './tar-writer';
 
@@ -56,6 +60,24 @@ export interface BackupResult {
   file: BackupFile;
   stdout: string;
   stderr: string;
+}
+
+export interface RestoreResult extends CommandResult {
+  /** Dump of the database as it was just before, or null when it could not be taken. */
+  safetyBackup: string | null;
+}
+
+/** pg_dump writes its settings in the first lines; 64 KiB is far past them. */
+const DUMP_HEAD_BYTES = 64 * 1024;
+
+async function readHead(file: string): Promise<Buffer> {
+  const handle = await fs.open(file, 'r');
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(DUMP_HEAD_BYTES), 0, DUMP_HEAD_BYTES, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
 }
 
 function timestamp(): string {
@@ -144,7 +166,7 @@ export class BackupService extends BaseContext {
    * Restore from an offsite backup: download it locally, then restore.
    * Never auto-restores: always requires confirm === 'RESTORE'.
    */
-  async restoreFromRemote(input: { key: string; confirm?: string }): Promise<CommandResult> {
+  async restoreFromRemote(input: { key: string; confirm?: string }): Promise<RestoreResult> {
     if (input.confirm !== 'RESTORE') throw new HttpException('Restore requires confirm=RESTORE', 400);
     if (!input.key?.trim()) throw new HttpException('key is required', 400);
     if (!classifyBackup(input.key).restorable) {
@@ -193,7 +215,14 @@ export class BackupService extends BaseContext {
     return { file: await this.describe(file), ...result };
   }
 
-  async restoreDatabase(input: { file: string; confirm?: string }): Promise<CommandResult> {
+  /**
+   * Replace the project's database with a dump, or leave it untouched.
+   *
+   * The reset and the load are one transaction, so a dump that fails on its
+   * last line changes nothing. A dump of the current state is taken first: the
+   * transaction covers a failed restore, not the wrong file restored perfectly.
+   */
+  async restoreDatabase(input: { file: string; confirm?: string }): Promise<RestoreResult> {
     if (input.confirm !== 'RESTORE') throw new HttpException('Restore requires confirm=RESTORE', 400);
     // Second line of defence behind the console only offering Restore on a
     // restorable row: this endpoint is reachable directly, and handing psql a
@@ -210,15 +239,61 @@ export class BackupService extends BaseContext {
     }
     const file = this.resolveInsideRoot(input.file);
     await this.assertReadable(file);
-    await this.makeDumpPortable(file);
+    const contents = await this.prepareDump(file);
+    const safetyBackup = await this.backupBeforeRestore();
     try {
-      return await this.run('psql', ['--dbname', toLibpqUrl(env.DATABASE_URL), '--set', 'ON_ERROR_STOP=1', '--file', file]);
+      const result = await this.loadDump(file, env.DATABASE_URL, { replace: contents.project });
+      if (contents.project) await this.migrate();
+      return { ...result, safetyBackup };
     } finally {
-      // Users, sessions and signing keys may all be other rows now, and a
-      // restore that failed halfway replaced some of them: nothing this process
-      // remembers about access tokens describes the database any more.
+      // Users, sessions and signing keys may all be other rows now: nothing
+      // this process remembers about access tokens describes the database any more.
       invalidateSigningKeys();
       revokeAccessTokens();
+      // Every type and table has a new oid. Pooled connections still hold plans
+      // for the old ones; they reopen on the next query.
+      await this.di.prisma?.$disconnect();
+    }
+  }
+
+  /** Make a dump loadable by this Postgres, in one transaction, and say what it holds. */
+  private async prepareDump(file: string): Promise<DumpContents> {
+    await this.makeDumpPortable(file);
+    const contents = await inspectDump(file);
+    if (contents.largeObjects) await removeInnerTransactions(file);
+    return contents;
+  }
+
+  /** `replace` empties the target first, inside the transaction that refills it. */
+  private async loadDump(file: string, databaseUrl: string, { replace }: { replace: boolean }): Promise<CommandResult> {
+    const load = ['--dbname', toLibpqUrl(databaseUrl), '--set', 'ON_ERROR_STOP=1', '--single-transaction'];
+    if (!replace) return this.run('psql', [...load, '--file', file]);
+
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mb-restore-'));
+    try {
+      const reset = path.join(dir, 'reset.sql');
+      await fs.writeFile(reset, RESET_DATABASE_SQL, 'utf8');
+      return await this.run('psql', [...load, '--file', reset, '--file', file]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  /** Overridable seam: tests have no migrations to run. */
+  protected migrate(): Promise<void> {
+    return applyPlatformMigrations();
+  }
+
+  /**
+   * Best effort: a database too damaged to dump is one somebody is trying to
+   * restore, and refusing would take away the only way out.
+   */
+  private async backupBeforeRestore(): Promise<string | null> {
+    try {
+      return (await this.backupDatabase(`motherbase-before-restore-${timestamp()}.sql`)).file.name;
+    } catch (error) {
+      logActivity('warn', 'job', `[backup] restoring without a safety backup: ${errorMessage(error)}`);
+      return null;
     }
   }
 
@@ -238,18 +313,23 @@ export class BackupService extends BaseContext {
    * paths get it. The directives only restate server defaults, so commenting
    * the unknown ones out changes nothing about what the dump builds.
    *
-   * ponytail: reads the dump into memory, like the Supabase import path it
-   * borrows from. Stream the preamble instead if a dump ever outgrows the heap.
+   * Only the head of the file is read: a dump larger than the longest string
+   * Node can hold is still restorable.
    */
   private async makeDumpPortable(file: string): Promise<void> {
-    const sql = await fs.readFile(file, 'utf8');
+    const head = await readHead(file);
     // The portable list, not the target's own pg_settings: the restore target
     // may be another host entirely (cloneStaging), so there is no one catalog
     // to ask. Erring towards commenting out is safe for these directives.
-    const { sql: rewritten, stripped } = neutralizeUnsupportedSettings(sql, name =>
+    const { sql: rewritten, stripped } = neutralizeUnsupportedSettings(head.toString('latin1'), name =>
       PORTABLE_DUMP_SETTINGS.has(name)
     );
-    if (stripped.length) await fs.writeFile(file, rewritten, 'utf8');
+    if (!stripped.length) return;
+    const portable = `${file}.portable`;
+    const rest = createReadStream(file, { start: head.length });
+    await fs.writeFile(portable, rewritten, 'latin1');
+    await pipeline(rest, createWriteStream(portable, { flags: 'a' }));
+    await fs.rename(portable, file);
   }
 
   /**
@@ -398,15 +478,8 @@ export class BackupService extends BaseContext {
     if (input.confirm !== 'CLONE') throw new HttpException('Clone requires confirm=CLONE', 400);
     if (!input.targetDatabaseUrl?.trim()) throw new HttpException('targetDatabaseUrl is required', 400);
     const backup = await this.backupDatabase(`motherbase-clone-${timestamp()}.sql`);
-    await this.makeDumpPortable(backup.file.path);
-    const restore = await this.run('psql', [
-      '--dbname',
-      toLibpqUrl(input.targetDatabaseUrl),
-      '--set',
-      'ON_ERROR_STOP=1',
-      '--file',
-      backup.file.path,
-    ]);
+    await this.prepareDump(backup.file.path);
+    const restore = await this.loadDump(backup.file.path, input.targetDatabaseUrl, { replace: true });
     return { backup: backup.file, ...restore };
   }
 

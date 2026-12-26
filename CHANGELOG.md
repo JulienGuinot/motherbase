@@ -9,6 +9,14 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
+## [Unreleased]
+
+- Fixed: restoring a backup over the project it came from. It stopped at
+  `schema "auth" already exists` and changed nothing. A restore now empties the
+  database and loads the dump in one transaction, works with dumps already
+  taken, and saves the current database first. The staging clone had the same
+  defect.
+
 ## [1.5.0] - 2026-12-23
 
 Update the Console and the projects together: on a project that runs an older
