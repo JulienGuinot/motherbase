@@ -2,8 +2,7 @@ import dns from 'dns';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
 
-// Custom domains and vanity subdomains: extra hostnames a project's API
-// answers on. Pure where it can be: the Traefik rule, the DNS verdict and the
+// Custom domains: extra hostnames a project's API answers on. Pure where it can be: the Traefik rule, the DNS verdict and the
 // validation are all testable without a resolver or a stack.
 
 /** The TXT record that proves the requester controls the hostname. */
@@ -29,6 +28,7 @@ export interface CustomHostname {
   activatedAt?: string;
 }
 
+/** A second name under the platform domain. No longer offered; existing ones keep working. */
 export interface VanitySubdomain {
   subdomain: string;
   hostname: string;
@@ -48,13 +48,6 @@ export const hostnameSchema = z
   .toLowerCase()
   .max(253, 'hostname is too long')
   .refine(value => value.split('.').length >= 2 && value.split('.').every(label => LABEL_RE.test(label)), 'must be a valid hostname, e.g. api.example.com');
-
-export const subdomainSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .regex(LABEL_RE, 'must be one DNS label: letters, digits and dashes')
-  .min(3, 'must be at least 3 characters');
 
 /**
  * The Traefik router rule for every hostname the API answers on, the project's

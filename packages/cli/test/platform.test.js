@@ -57,14 +57,12 @@ test('branches switch relinks the directory to the branch project', async () => 
   assert.strictEqual(config.readLink(ctx.cwd).projectId, 'shop-dev');
 });
 
-test('domains and vanity subdomains use the Supabase flag names', async () => {
+test('domains uses the Supabase flag names', async () => {
   const { fetch, calls } = mockFetch([{ data: { projectDomain: 'shop.x', customHostname: null } }]);
   global.fetch = fetch;
   await run('domains', 'create', [], { 'custom-hostname': 'api.shop.io' });
-  await run('vanity-subdomains', 'activate', [], { 'desired-subdomain': 'shop' });
   assert.strictEqual(calls[0].url, 'http://console.test/api/platform/projects/shop/custom-hostname');
   assert.deepStrictEqual(JSON.parse(calls[0].body), { hostname: 'api.shop.io' });
-  assert.deepStrictEqual(JSON.parse(calls[1].body), { subdomain: 'shop' });
 });
 
 test('network-restrictions update splits repeated CIDRs by family', async () => {

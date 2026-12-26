@@ -90,10 +90,7 @@ Source: `console/routes/project-hosting.routes.ts`. Each route checks a capabili
 | `POST` | `/api/platform/projects/:id/custom-hostname/reverify` | `settings.write` | Check the records again (`verified` once they resolve) |
 | `POST` | `/api/platform/projects/:id/custom-hostname/activate` | `settings.write` | Serve the API on it. `409` until verified |
 | `DELETE` | `/api/platform/projects/:id/custom-hostname` | `settings.write` | Remove it |
-| `GET` | `/api/platform/projects/:id/vanity-subdomain` | `project.read` | The active vanity subdomain |
-| `POST` | `/api/platform/projects/:id/vanity-subdomain/check-availability` | `project.read` | Whether `<name>.<platform domain>` is free |
-| `POST` | `/api/platform/projects/:id/vanity-subdomain` | `settings.write` | Serve the API on it as well |
-| `DELETE` | `/api/platform/projects/:id/vanity-subdomain` | `settings.write` | Remove it |
+| `DELETE` | `/api/platform/projects/:id/vanity-subdomain` | `settings.write` | Remove a vanity subdomain. They are no longer offered; an existing one keeps working |
 
 Domain state lives next to the project's manifest in `custom-domains.json`. What reaches Traefik is one variable,
 `API_HOST_RULE` in the project's `.env.prod`, rewritten only on activate and delete, the calls that recreate the API

@@ -30,7 +30,7 @@ Table `audit_event` has an autoincrement `seq`, a unique `id`, and indexes on `a
 ## What is recorded
 
 - **Logins**, in every outcome: `authenticated`, `invalid_credentials`, `disabled`, `second_factor_required`, `authentication_error`.
-- **Mutations** through the platform, project-hosting (branches, custom hostnames, vanity subdomains), users, orgs
+- **Mutations** through the platform, project-hosting (branches, custom hostnames), users, orgs
   and proxy routers.
 
 Action names in use: `auth.login`, `account.password.change`, `platform.settings.update`, `project.create`,

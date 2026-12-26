@@ -21,7 +21,6 @@ const registry = {
   projects: require('./projects'),
   branches: require('./branches'),
   domains: require('./domains').domains,
-  'vanity-subdomains': require('./domains').vanitySubdomains,
 
   // ── Local self-host (docker compose) ───────────────────────────────────────
   init: local.init,
@@ -74,7 +73,7 @@ const registry = {
 // Grouping used only to render a tidy top-level help listing.
 const groups = [
   { title: 'Connection', names: ['login', 'logout', 'whoami', 'link', 'unlink', 'status'] },
-  { title: 'Orgs & projects (Console)', names: ['orgs', 'projects', 'branches', 'domains', 'vanity-subdomains'] },
+  { title: 'Orgs & projects (Console)', names: ['orgs', 'projects', 'branches', 'domains'] },
   { title: 'Local self-host', names: ['init', 'start', 'stop', 'deploy', 'logs'] },
   { title: 'Database', names: ['db', 'backups', 'migrations', 'migration', 'import', 'test', 'postgres-config'] },
   { title: 'Resources', names: ['rls', 'users', 'storage', 'functions', 'secrets', 'keys', 'realtime', 'webhooks', 'cron', 'queues', 'vault', 'wrappers', 'config', 'inspect', 'snippets', 'network-restrictions', 'ssl-enforcement'] },

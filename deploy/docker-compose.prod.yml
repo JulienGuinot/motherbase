@@ -322,8 +322,8 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=traefik_proxy
-      # API_HOST_RULE is written by the Console when a custom domain or vanity
-      # subdomain is activated: `Host(a) || Host(b)`. Every router below uses
+      # API_HOST_RULE is written by the Console when a custom domain
+      # is activated: `Host(a) || Host(b)`. Every router below uses
       # it, so the deny router covers the extra hostnames too, and the cert
       # resolver requests a certificate for each of them.
       - traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.rule=${API_HOST_RULE:-Host(`${PROJECT_DOMAIN}`)}

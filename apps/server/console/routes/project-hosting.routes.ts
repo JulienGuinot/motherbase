@@ -23,7 +23,7 @@ interface Deps {
 const safe = (value: string | undefined) => (value && /^[a-zA-Z0-9_.-]{1,128}$/.test(value) ? value : 'unknown');
 
 /**
- * Branching, custom domains and vanity subdomains: the Supabase "hosting"
+ * Branching and custom domains: the Supabase "hosting"
  * surfaces that act on a project's stack from the outside.
  *
  * Mounted on /api/platform next to platformRouter, so every middleware is
@@ -103,14 +103,7 @@ export function projectHostingRouter(deps: Deps): Router {
   r.delete('/projects/:id/custom-hostname', guard('settings.write', 'project.domain.delete'),
     handle('delete custom hostname', req => domains.remove(req.params.id)));
 
-  // ── Vanity subdomain ───────────────────────────────────────────────────────
-
-  r.get('/projects/:id/vanity-subdomain', guard('project.read', 'project.vanity.read'),
-    handle('read vanity subdomain', req => domains.get(req.params.id)));
-  r.post('/projects/:id/vanity-subdomain/check-availability', guard('project.read', 'project.vanity.check'),
-    handle('check vanity subdomain', req => domains.checkVanity(req.params.id, req.body ?? {})));
-  r.post('/projects/:id/vanity-subdomain', guard('settings.write', 'project.vanity.activate'),
-    handle('activate vanity subdomain', req => domains.activateVanity(req.params.id, req.body ?? {})));
+  // Vanity subdomains are no longer offered; one that exists can still be removed.
   r.delete('/projects/:id/vanity-subdomain', guard('settings.write', 'project.vanity.delete'),
     handle('delete vanity subdomain', req => domains.removeVanity(req.params.id)));
 

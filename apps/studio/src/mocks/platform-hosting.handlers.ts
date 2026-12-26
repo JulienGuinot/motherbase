@@ -98,7 +98,6 @@ function domainView(id: string) {
       ],
     },
     vanitySubdomain: state.vanitySubdomain,
-    vanitySuffix: 'motherbase.localhost',
   };
 }
 
@@ -186,7 +185,6 @@ export const platformHostingHandlers: HttpHandler[] = [
   }),
 
   http.get('/api/platform/projects/:id/custom-hostname', ({ params }) => ok(domainView(String(params.id)))),
-  http.get('/api/platform/projects/:id/vanity-subdomain', ({ params }) => ok(domainView(String(params.id)))),
   http.post('/api/platform/projects/:id/custom-hostname', async ({ params, request }) => {
     const id = String(params.id);
     const { hostname } = await body(request);
@@ -218,16 +216,6 @@ export const platformHostingHandlers: HttpHandler[] = [
   }),
   http.delete('/api/platform/projects/:id/custom-hostname', ({ params }) => {
     domainsOf(String(params.id)).customHostname = null;
-    return ok(domainView(String(params.id)));
-  }),
-  http.post('/api/platform/projects/:id/vanity-subdomain/check-availability', async ({ request }) => {
-    const { subdomain } = await body(request);
-    return ok({ subdomain, hostname: `${subdomain}.motherbase.localhost`, available: subdomain !== 'taken' });
-  }),
-  http.post('/api/platform/projects/:id/vanity-subdomain', async ({ params, request }) => {
-    const { subdomain } = await body(request);
-    if (subdomain === 'taken') return refuse(409, 'taken.motherbase.localhost is taken');
-    domainsOf(String(params.id)).vanitySubdomain = { subdomain, hostname: `${subdomain}.motherbase.localhost`, activatedAt: iso() };
     return ok(domainView(String(params.id)));
   }),
   http.delete('/api/platform/projects/:id/vanity-subdomain', ({ params }) => {

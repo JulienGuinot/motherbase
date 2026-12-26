@@ -1,7 +1,7 @@
 import { api } from '@/shared/lib/api';
 
 // Console routes that act on a project's stack from the outside: preview
-// branches, custom domains and vanity subdomains
+// branches and custom domains
 // (apps/server/console/routes/project-hosting.routes.ts).
 
 export type BranchStatus = 'creating' | 'seeding' | 'active' | 'failed';
@@ -69,9 +69,8 @@ export interface CustomHostname {
 export interface ProjectDomains {
   projectDomain: string;
   customHostname: CustomHostname | null;
+  /** No longer offered: only a project that already had one reports it. */
   vanitySubdomain: { subdomain: string; hostname: string; activatedAt: string } | null;
-  /** The platform domain vanity subdomains live under; null when unset. */
-  vanitySuffix: string | null;
 }
 
 export const domainsApi = {
@@ -81,11 +80,5 @@ export const domainsApi = {
   reverify: (id: string) => api.post(projectPath(id, '/custom-hostname/reverify')).then(r => r.data.data as ProjectDomains),
   activate: (id: string) => api.post(projectPath(id, '/custom-hostname/activate')).then(r => r.data.data as ProjectDomains),
   remove: (id: string) => api.delete(projectPath(id, '/custom-hostname')).then(r => r.data.data as ProjectDomains),
-  checkVanity: (id: string, subdomain: string) =>
-    api
-      .post(projectPath(id, '/vanity-subdomain/check-availability'), { subdomain })
-      .then(r => r.data.data as { subdomain: string; hostname: string; available: boolean }),
-  activateVanity: (id: string, subdomain: string) =>
-    api.post(projectPath(id, '/vanity-subdomain'), { subdomain }).then(r => r.data.data as ProjectDomains),
   removeVanity: (id: string) => api.delete(projectPath(id, '/vanity-subdomain')).then(r => r.data.data as ProjectDomains),
 };

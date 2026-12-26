@@ -84,6 +84,8 @@ Version**: they no longer move on their own.
   refused: the branch runs their SQL.
 - Fixed: merging or rebasing a branch gave its migrations new versions, so the
   next `db push` or Git deploy of the same files ran them a second time.
+- Removed: vanity subdomains, a second name under the platform domain. Change
+  the project's domain, or add a custom one. One that is active keeps working.
 
 ## [1.5.0] - 2026-12-23
 

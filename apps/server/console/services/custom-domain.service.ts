@@ -8,7 +8,6 @@ import {
   hostnameSchema,
   newVerificationToken,
   requiredRecords,
-  subdomainSchema,
   systemResolver,
   verifyCustomHostname,
   type ProjectDomains,
@@ -25,9 +24,6 @@ interface OrchestratorLike {
 
 const FILE = 'custom-domains.json';
 
-/** Labels under the platform suffix that belong to the platform itself, never to a project's vanity name. */
-const RESERVED_SUBDOMAINS = new Set(['console', 'traefik', 'api', 'www', 'admin', 'app', 'studio', 'minio', 'storage', 'mail', 'status']);
-
 function parse<T>(schema: z.ZodType<T, unknown>, value: unknown, field: string): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new HttpError(400, `${field} ${result.error.issues[0]?.message ?? 'is invalid'}`);
@@ -35,7 +31,7 @@ function parse<T>(schema: z.ZodType<T, unknown>, value: unknown, field: string):
 }
 
 /**
- * Custom domains (Supabase's custom hostname) and vanity subdomains.
+ * Custom domains (Supabase's custom hostname).
  *
  * State lives next to the project's manifest in `custom-domains.json`. What
  * reaches Traefik is one variable, API_HOST_RULE in `.env.prod`, rewritten
@@ -98,7 +94,6 @@ export class CustomDomainService {
         ? { ...custom, requiredRecords: requiredRecords(custom.hostname, domain, custom.verificationToken) }
         : null,
       vanitySubdomain: domains.vanitySubdomain ?? null,
-      vanitySuffix: this.cfg.domainSuffix || null,
     };
   }
 
@@ -109,7 +104,7 @@ export class CustomDomainService {
     const { domain } = await this.orchestrator.readConfig(project);
     if (hostname === domain) throw new HttpError(400, 'that is already the project domain');
     if (this.cfg.domainSuffix && hostname.endsWith(`.${this.cfg.domainSuffix}`)) {
-      throw new HttpError(400, `hostnames under ${this.cfg.domainSuffix} are vanity subdomains; use those instead`);
+      throw new HttpError(400, `names under ${this.cfg.domainSuffix} belong to the platform; change the project domain in its settings instead`);
     }
     const domains = await this.read(project);
     if (domains.customHostname?.status === 'active') {
@@ -168,34 +163,7 @@ export class CustomDomainService {
 
   // ── Vanity subdomain ───────────────────────────────────────────────────────
 
-  private vanityHostname(input: unknown): { subdomain: string; hostname: string } {
-    if (!this.cfg.domainSuffix) throw new HttpError(400, 'vanity subdomains need PLATFORM_DOMAIN_SUFFIX to be set');
-    const subdomain = parse(subdomainSchema, input, 'subdomain');
-    if (RESERVED_SUBDOMAINS.has(subdomain)) throw new HttpError(400, `subdomain ${subdomain} is reserved`);
-    return { subdomain, hostname: `${subdomain}.${this.cfg.domainSuffix}` };
-  }
-
-  /**
-   * Free unless another project answers on it. A project's own `<name>-storage`
-   * style hosts are generated from project names, which the SLUG check at
-   * project creation already keeps unique, so the domain list is enough.
-   */
-  async checkVanity(project: string, input: { subdomain?: unknown }) {
-    const { subdomain, hostname } = this.vanityHostname(input.subdomain);
-    const available = !(await this.takenElsewhere(project)).has(hostname);
-    return { subdomain, hostname, available };
-  }
-
-  async activateVanity(project: string, input: { subdomain?: unknown }) {
-    const { subdomain, hostname, available } = await this.checkVanity(project, input);
-    if (!available) throw new HttpError(409, `${hostname} is taken`);
-    const domains = await this.read(project);
-    domains.vanitySubdomain = { subdomain, hostname, activatedAt: new Date().toISOString() };
-    await this.apply(project, domains);
-    await this.write(project, domains);
-    return this.get(project);
-  }
-
+  /** They can no longer be added. One that is active keeps serving until it is removed. */
   async removeVanity(project: string) {
     const domains = await this.read(project);
     if (!domains.vanitySubdomain) throw new HttpError(404, 'no vanity subdomain configured');

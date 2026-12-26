@@ -5,7 +5,7 @@
 // `main.js` already builds every help screen from `registry` + `groups`, so the
 // terminal could never disagree with the code. The published CLI reference
 // could, and did: thirteen whole groups (`orgs`, `branches`, `domains`,
-// `vanity-subdomains`, `backups`, `test`, `postgres-config`, `queues`, `vault`,
+// `backups`, `test`, `postgres-config`, `queues`, `vault`,
 // `wrappers`, `network-restrictions`, `ssl-enforcement`, `snippets`) existed in
 // `motherbase --help` and not in the reference, so the documented CLI was a
 // strict subset of the shipped one.
