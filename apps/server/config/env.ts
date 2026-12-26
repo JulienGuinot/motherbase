@@ -118,7 +118,7 @@ const envSchema = z.object({
   EDGE_RUNTIME_CALLBACK_URL: z.string().url().optional().default('http://api:5001'),
   // On by default: storing a secret has no other purpose than being readable
   // by a function, and off-by-default made every Console-installed integration
-  // (Stripe, Resend, Twilio, see config/integrations-registry.ts) fail with
+  // (Stripe, Resend, see config/integrations-registry.ts) fail with
   // `env.X === undefined` and no error. Set to false to withhold secrets from
   // functions; Shield reports when it is on, and escalates to critical in
   // combination with EDGE_PUBLIC_INVOKE_ENABLED.

@@ -4,13 +4,11 @@ import { getErrorMessage } from '@/shared/lib/errors';
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2 } from 'lucide-react';
-import { SearchField } from '@/shared/ui/SearchField';
 import { projectsApi } from '@/features/projects/api/projects.api';
 import { useIntegrations } from '@/features/projects/hooks/useProjects';
 import { useToast } from '@/shared/lib/toast';
 import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
 import { BrandLogo } from '@/shared/ui/BrandLogo';
-import { EmptyState } from '@/shared/ui/EmptyState';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { IntegrationDrawer } from '@/features/projects/components/IntegrationDrawer';
 import { IntegrationConnectModal as ConnectModal } from '@/features/projects/components/IntegrationConnectModal';
@@ -18,8 +16,6 @@ import { GitRepoCard } from '@/features/database/components/GitRepoCard';
 import { CATEGORY_LABELS } from '@/features/projects/integrations.constants';
 import type { Integration } from '@/features/projects/types';
 import { confirmDialog } from '@/shared/ui/ConfirmDialog';
-
-const ALL = 'all';
 
 /** One tile in the catalogue. */
 function IntegrationTile({ integration, onOpen }: { integration: Integration; onOpen: () => void }) {
@@ -75,34 +71,16 @@ export default function Integrations() {
   const qc = useQueryClient();
   const [connecting, setConnecting] = useState<Integration | null>(null);
   const [selected, setSelected] = useState<Integration | null>(null);
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<string>(ALL);
 
   const listQ = useIntegrations();
   const integrations = useMemo(() => listQ.data ?? [], [listQ.data]);
-  const connected = useMemo(() => integrations.filter(i => i.connected), [integrations]);
+  const connected = integrations.filter(i => i.connected).length;
 
   // Keep the open drawer in sync after connect/disconnect refetches.
   const selectedLive = useMemo(
     () => (selected ? integrations.find(i => i.key === selected.key) ?? selected : null),
     [selected, integrations],
   );
-
-  // Only the categories the catalogue actually has, so the filter never offers
-  // a tab that yields nothing.
-  const categories = useMemo(
-    () => Array.from(new Set(integrations.map(i => i.category))).sort(),
-    [integrations],
-  );
-
-  const results = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return integrations.filter(
-      i =>
-        (category === ALL || i.category === category) &&
-        (!needle || i.name.toLowerCase().includes(needle) || i.description.toLowerCase().includes(needle)),
-    );
-  }, [integrations, category, query]);
 
   // Installing one template from the drawer is the same connect call with a
   // single route and no secrets: keys already stored are left untouched.
@@ -126,26 +104,6 @@ export default function Integrations() {
     onError: e => toast.push({ kind: 'error', title: 'Disconnect failed', message: getErrorMessage(e) }),
   });
 
-  const filterPill = (value: string, label: string) => {
-    const active = category === value;
-    return (
-      <button
-        key={value}
-        onClick={() => setCategory(value)}
-        aria-pressed={active}
-        className="border px-3 py-1.5 text-[12px] transition-colors"
-        style={{
-          borderRadius: 'var(--radius-sm)',
-          background: active ? 'var(--surface-2)' : 'transparent',
-          borderColor: active ? 'var(--accent)' : 'var(--border)',
-          color: active ? 'var(--text)' : 'var(--text-mute)',
-        }}
-      >
-        {label}
-      </button>
-    );
-  };
-
   return (
     <PageShell>
       <PageHeader
@@ -153,23 +111,11 @@ export default function Integrations() {
         subtitle="Connect a third-party service and its prebuilt edge functions are installed with it. Keys are stored as project secrets."
         actions={
           <span className="chip">
-            <CheckCircle2 size={11} style={{ color: 'var(--green)' }} /> {connected.length} of {integrations.length}{' '}
+            <CheckCircle2 size={11} style={{ color: 'var(--green)' }} /> {connected} of {integrations.length}{' '}
             connected
           </span>
         }
       />
-
-      {/* Catalogue controls: search first, then the category row, the shape
-          every app store uses and the thing this page was missing at twenty-one
-          providers. */}
-      <div className="space-y-3">
-        <SearchField value={query} onChange={setQuery} label="Search integrations" placeholder="Search integrations…" className="w-full" />
-
-        <div className="flex flex-wrap gap-2">
-          {filterPill(ALL, `All · ${integrations.length}`)}
-          {categories.map(key => filterPill(key, CATEGORY_LABELS[key] ?? key))}
-        </div>
-      </div>
 
       {listQ.isLoading && (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -179,48 +125,11 @@ export default function Integrations() {
         </div>
       )}
 
-      {/* What is already wired up, before the catalogue of what is not. */}
-      {!listQ.isLoading && connected.length > 0 && category === ALL && !query && (
-        <div className="space-y-3">
-          <div className="label">Installed</div>
-          <div className="grid gap-3 rise-stagger sm:grid-cols-2 xl:grid-cols-3">
-            {connected.map(integration => (
-              <IntegrationTile
-                key={integration.key}
-                integration={integration}
-                onOpen={() => setSelected(integration)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
       {!listQ.isLoading && (
-        <div className="space-y-3">
-          <div className="label">
-            {category === ALL && !query ? 'Browse' : `${results.length} result${results.length === 1 ? '' : 's'}`}
-          </div>
-
-          {results.length === 0 ? (
-            <div className="card">
-              <EmptyState
-                size="md"
-                mascot="integrations"
-                title="No integration matches"
-                description="Try another name, or clear the category filter."
-              />
-            </div>
-          ) : (
-            <div className="grid gap-3 rise-stagger sm:grid-cols-2 xl:grid-cols-3">
-              {(category === ALL && !query ? results.filter(i => !i.connected) : results).map(integration => (
-                <IntegrationTile
-                  key={integration.key}
-                  integration={integration}
-                  onOpen={() => setSelected(integration)}
-                />
-              ))}
-            </div>
-          )}
+        <div className="grid gap-3 rise-stagger sm:grid-cols-2 xl:grid-cols-3">
+          {integrations.map(integration => (
+            <IntegrationTile key={integration.key} integration={integration} onOpen={() => setSelected(integration)} />
+          ))}
         </div>
       )}
 

@@ -16,7 +16,7 @@ function registryKeys(): string[] {
 
 describe('provider artwork', () => {
   it('reads the catalogue', () => {
-    expect(registryKeys().length).toBeGreaterThan(10);
+    expect(registryKeys()).toContain('stripe');
   });
 
   // The catalogue and the artwork are two sides of one contract and live in

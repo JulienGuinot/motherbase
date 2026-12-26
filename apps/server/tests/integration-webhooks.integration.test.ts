@@ -1,10 +1,12 @@
 import { createHmac } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { getIntegration } from '../config/integrations-registry';
 import { runInSandbox } from '../services/admin/edge-sandbox';
 
 /**
- * The catalogue's webhook receivers, run in the real isolate against signatures
+ * The webhook receivers of the catalogue and of the docs' recipes page, run in the real isolate against signatures
  * computed the way each provider documents them.
  *
  * A unit test can only prove the template mentions `safeEqual`. These prove the
@@ -18,6 +20,22 @@ function template(integrationKey: string, route: string): string {
   const fn = getIntegration(integrationKey)?.functions.find(f => f.route === route);
   if (!fn) throw new Error(`No template ${integrationKey}/${route}`);
   return fn.code;
+}
+
+const RECIPES = readFileSync(
+  join(__dirname, '../../../website/content/docs/platform/edge-function-recipes.mdx'),
+  'utf8',
+);
+
+/** A receiver as the docs tell people to assemble it: the helpers, then the recipe. */
+function recipe(name: string): string {
+  return ['webhook helpers', name]
+    .map(title => {
+      const block = RECIPES.split(`\`\`\`js title="${title}"\n`)[1]?.split('\n```')[0];
+      if (!block) throw new Error(`No recipe ${title}`);
+      return block;
+    })
+    .join('\n\n');
 }
 
 const post = (
@@ -105,7 +123,7 @@ describe('github-webhook', () => {
 });
 
 describe('shopify-webhook', () => {
-  const code = template('shopify', 'shopify-webhook');
+  const code = recipe('shopify-webhook');
   const secret = 'shopify_secret';
   const body = JSON.stringify({ name: '#1001', total_price: '42.00', email: 'a@b.c' });
 
@@ -161,7 +179,7 @@ describe('slack-events', () => {
 });
 
 describe('telegram-webhook', () => {
-  const code = template('telegram', 'telegram-webhook');
+  const code = recipe('telegram-webhook');
   const body = JSON.stringify({ update_id: 7, message: { chat: { id: 1 }, text: 'hi' } });
 
   it('accepts the registered secret token', async () => {
@@ -180,7 +198,7 @@ describe('telegram-webhook', () => {
 });
 
 describe('twilio-inbound', () => {
-  const code = template('twilio', 'twilio-inbound');
+  const code = recipe('twilio-inbound');
   const token = 'twilio_auth_token';
   const url = 'https://api.example.test/functions/v1/twilio-inbound';
   const form = 'Body=hello&From=%2B15550001111&To=%2B15550002222';
@@ -214,7 +232,7 @@ describe('twilio-inbound', () => {
 });
 
 describe('linear-webhook', () => {
-  const code = template('linear', 'linear-webhook');
+  const code = recipe('linear-webhook');
   const secret = 'linear_secret';
 
   it('accepts a signed payload inside the timestamp window', async () => {
@@ -238,7 +256,7 @@ describe('linear-webhook', () => {
 });
 
 describe('calendly-webhook', () => {
-  const code = template('calendly', 'calendly-webhook');
+  const code = recipe('calendly-webhook');
   const secret = 'calendly_key';
   const body = JSON.stringify({ event: 'invitee.created', payload: { email: 'a@b.c' } });
 

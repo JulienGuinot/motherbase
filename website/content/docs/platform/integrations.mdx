@@ -11,26 +11,15 @@ The Integrations tab is a static catalogue (`apps/server/config/integrations-reg
 | Key | Category | What it gives you |
 |---|---|---|
 | `stripe` | payments | Query customers, receive Stripe webhooks |
-| `shopify` | payments | Read orders from a store |
-| `calendly` | scheduling | List scheduled events, receive booking webhooks |
-| `airtable` | data | Read records from a base |
-| `notion` | data | Query a Notion database |
-| `posthog` | data | Send product analytics events from the backend |
-| `algolia` | data | Search and index records |
-| `hubspot` | data | Read and create CRM contacts |
 | `slack` | messaging | Post messages to a channel via incoming webhook |
-| `discord` | messaging | Post messages to a channel via webhook |
-| `twilio` | messaging | Send SMS |
-| `telegram` | messaging | Send messages from a bot, receive updates |
 | `resend` | email | Transactional email through Resend |
-| `sendgrid` | email | Transactional email through SendGrid |
-| `postmark` | email | Transactional email through Postmark |
 | `openai` | ai | Call chat completions from an edge function |
 | `anthropic` | ai | Call Claude from an edge function |
 | `github` | devtools | List repo issues, receive repo webhooks |
-| `linear` | devtools | Query and create Linear issues |
-| `sentry` | devtools | Read unresolved issues from a project |
-| `cloudflare` | devtools | Purge the CDN cache for a zone |
+
+For anything else (Twilio, Telegram, Discord, Shopify, Linear, Notion, HubSpot, Algolia…), the
+[recipes](/docs/platform/edge-function-recipes/) have the same functions to paste. A function installed from an entry that
+has since left the catalogue is an ordinary edge function: it and its secrets stay, and are managed under Edge Functions.
 
 ## Shape of an integration
 
@@ -39,7 +28,7 @@ interface Integration {
   key: string
   name: string
   description: string
-  category: 'payments'|'scheduling'|'data'|'messaging'|'email'|'ai'|'devtools'
+  category: 'payments'|'messaging'|'email'|'ai'|'devtools'
   docsUrl: string
   secrets: { name: string; label: string; placeholder: string; optional?: boolean }[]
   functions: {

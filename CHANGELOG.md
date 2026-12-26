@@ -90,6 +90,10 @@ Version**: they no longer move on their own.
   that nothing could put there. A server made with it can still be dropped.
 - Studio: enumerated types, roles, column privileges and publications are under
   **Database > Advanced**.
+- The integration catalogue is down to Stripe, Slack, Resend, GitHub, OpenAI and
+  Anthropic. The fifteen others are recipes to paste, in the docs under **Edge
+  function recipes**. Functions already installed from them keep running, with
+  their secrets, and are managed under Edge Functions.
 
 ## [1.5.0] - 2026-12-23
 
