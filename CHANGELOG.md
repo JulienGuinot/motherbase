@@ -101,6 +101,9 @@ Version**: they no longer move on their own.
   `db backup`, `db backups` and `db restore`, `functions download` replaces
   `functions pull`, and `migration` replaces `migrations`. The old names still
   run, say the new one on stderr, and are out of the help and the reference.
+- SDK: `client.db` is frozen. It stays supported; new query features go to
+  `from()` only. `realtime.watchTable()`, already deprecated, goes in the next
+  major version.
 
 ## [1.5.0] - 2026-12-23
 

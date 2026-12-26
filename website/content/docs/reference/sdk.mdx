@@ -209,7 +209,8 @@ preference ignores it. It is a safety net, not a guarantee — keep the filter r
 
 `client.db.<table>` offers familiar Prisma-style methods over the **same REST API** as
 `client.from()`. It does not install Prisma or connect directly to PostgreSQL.
-Both styles obey the caller's RLS policies.
+Both styles obey the caller's RLS policies. `client.db` is frozen: it stays supported, and new query
+features go to `from()` only, so prefer `from()` for new code.
 
 ```ts
 const products = await client.db.products.findMany({

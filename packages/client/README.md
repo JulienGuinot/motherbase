@@ -239,6 +239,7 @@ client.rpc(fn, args, { get, head, count })
 // The same tables, Prisma-style. Sends the same requests as from(), but throws
 // on failure instead of resolving { data, error }. Operators: equals not in gt
 // gte lt lte contains startsWith endsWith. Embedded relations and or() stay on from().
+// Frozen: it keeps working, and new query features go to from() only.
 client.db.posts.findMany({ where: { published: true, views: { gt: 100 } }, select: { id: true, title: true },
   orderBy: { created_at: 'desc' }, take: 20, skip: 40 })
 client.db.posts.findFirst({ where: { id } })               // row | null

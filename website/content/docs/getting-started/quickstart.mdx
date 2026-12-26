@@ -188,7 +188,7 @@ Two guard rails that differ from a bare PostgREST setup: an `update()` or `delet
 without a filter is refused with a `400`, and an unbounded `select()` returns at most
 1000 rows. The full filter and modifier list is in the [SDK reference](/docs/reference/sdk/#query-builder).
 
-Prefer Prisma-style calls? `client.db.notes.findMany({ where: { owner_id: userId } })` goes
+Prisma-style calls work too: `client.db.notes.findMany({ where: { owner_id: userId } })` goes
 through the same REST API and RLS policies. See [Query your data](/docs/platform/database/#query-your-data).
 
 ## 7. Get changes live
