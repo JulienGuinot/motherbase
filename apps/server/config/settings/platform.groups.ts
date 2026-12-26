@@ -537,7 +537,7 @@ export const gitGithub: GroupDef = {
       label: 'Authorization callback URL',
       type: 'text',
       placeholder: 'https://your-domain.example/studio/git/callback',
-      help: 'The Studio page GitHub returns the browser to. Its origin is also where the push webhook is delivered.',
+      help: 'The Studio page GitHub returns the browser to.',
     },
   ],
   schema: z.object({

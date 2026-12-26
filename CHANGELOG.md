@@ -73,6 +73,9 @@ Version**: they no longer move on their own.
   that were stopped.
 - Removed: the Billing page of Studio and `CONSOLE_BILLING_ENABLED`. It was off
   by default and billed nothing.
+- Fixed: on a Console install, a push to the connected GitHub repository
+  deployed nothing: the webhook was registered on the Console's address. Choose
+  the repository again (**Database > Migrations > Change**) to register it anew.
 
 ## [1.5.0] - 2026-12-23
 

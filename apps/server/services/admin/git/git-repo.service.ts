@@ -5,6 +5,7 @@ import { encryptSecret, decryptSecret, isEncryptionConfigured } from '../../../h
 import { logActivity } from '../../../lib/activity-log';
 import { errorMessage } from '../../../lib/errors';
 import prisma from '../../../lib/prisma';
+import { publicBaseUrl } from '../../../lib/public-url';
 import { safeEqual } from '../../../lib/safe-equal';
 import { verifyHubSignature } from '../../../lib/webhook-signature';
 import { GitHubApi, authorizeUrl, type GitHubRepo } from './github-api';
@@ -158,7 +159,7 @@ export class GitRepoService extends BaseContext {
     }
 
     const secret = randomBytes(32).toString('hex');
-    const webhookId = await this.api.createWebhook(token, owner, repo, await this.webhookUrl(), secret);
+    const webhookId = await this.api.createWebhook(token, owner, repo, this.webhookUrl(), secret);
 
     await prisma.gitRepoLink.update({
       where: { id: LINK_ID },
@@ -335,10 +336,9 @@ export class GitRepoService extends BaseContext {
     return config;
   }
 
-  /** Same origin as the callback the operator registered, see the settings group. */
-  private async webhookUrl(): Promise<string> {
-    const { callbackUrl } = await this.config();
-    return new URL('/api/git/webhook', callbackUrl).toString();
+  /** This project's own address. The OAuth callback is the Console's, which has no such route. */
+  private webhookUrl(): string {
+    return `${publicBaseUrl()}/api/git/webhook`;
   }
 
   private requireEncryption(): void {

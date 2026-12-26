@@ -41,9 +41,9 @@ application code.
 3. **Connect GitHub**, authorize, then **Choose a repository** and set the branch and the
    directory holding the migrations.
 
-Connecting installs a push webhook on the repository, pointed at `/api/git/webhook` on the same
-origin as the callback URL. That URL has to be reachable from GitHub: on a machine GitHub
-cannot reach, the connection still works and **Deploy now** still deploys, but pushes will not.
+Connecting installs a push webhook on the repository, pointed at `/api/git/webhook` on the project's
+own domain. That URL has to be reachable from GitHub: on a machine GitHub cannot reach, the
+connection still works and **Deploy now** still deploys, but pushes will not.
 
 ### Endpoints
 
