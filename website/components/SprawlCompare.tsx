@@ -15,7 +15,7 @@ export default function SprawlCompare() {
         <span className={styles.accent}>Motherbase</span>
       </div>
 
-      <div className="hairline-themed">
+      <div className={`${styles.art} hairline-themed`}>
         <CustomFigure
           name="sprawl"
           value={projects}

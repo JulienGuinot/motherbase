@@ -45,17 +45,16 @@
   .plate:is([data-i='7'], [data-i='3']) { justify-self: end; }
 }
 
-/* Phone: the octopus on top, six plates hanging under it. */
+/* Phone: the octopus on top, six small plates hanging under it. */
 @media (max-width: 759px) {
   .stage {
     --plate: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas:
-      'core core'
-      's0 s1'
-      's2 s3'
-      's4 s5';
-    gap: 34px 12px;
+      'core core core'
+      's0 s1 s2'
+      's3 s4 s5';
+    gap: 28px 10px;
     --scatter: 0.3;
   }
   .plate[data-tier='2'],
@@ -226,6 +225,9 @@
 
 @media (max-width: 759px) {
   .mascot { zoom: 0.83; }
+  /* a third of a phone has room for the name alone */
+  .readout { justify-content: center; }
+  .caption { display: none; }
 }
 
 @media (min-width: 1700px) and (min-height: 1000px) {

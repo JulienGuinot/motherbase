@@ -23,15 +23,23 @@ const FIGURES: Record<string, { figure: ReactNode; caption: string }> = {
   },
 }
 
-/** The SDK snippets, with the figure for the open tab beside them. Lays out as two cells of the parent grid. */
+/** The SDK snippets, with the figure for the open tab beside them. Lays out as the cells of the parent .home-split; children is its head. */
 export default function SdkTabsClient({ tabs, children }: { tabs: Tab[]; children: ReactNode }) {
   const [active, setActive] = useState(0)
   const current = FIGURES[tabs[active].label]
 
   return (
     <>
-      <div>
-        {children}
+      {children}
+
+      {current && (
+        <figure className="home-figure">
+          <div key={active} className="hairline-themed anim-fade-in">{current.figure}</div>
+          <figcaption>{current.caption}</figcaption>
+        </figure>
+      )}
+
+      <div className="home-split__body">
         <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', maxWidth: 640, overflow: 'hidden', background: 'var(--surface)', boxShadow: 'var(--shadow-sm)' }}>
           <div style={{
             display: 'flex',
@@ -70,13 +78,6 @@ export default function SdkTabsClient({ tabs, children }: { tabs: Tab[]; childre
           <CodeSnippet html={tabs[active].html} showCopy={false} />
         </div>
       </div>
-
-      {current && (
-        <figure className="home-figure">
-          <div key={active} className="hairline-themed anim-fade-in">{current.figure}</div>
-          <figcaption>{current.caption}</figcaption>
-        </figure>
-      )}
     </>
   )
 }

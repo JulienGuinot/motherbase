@@ -18,8 +18,11 @@
   }
   .figure {
     order: -1;
-    max-width: 300px;
   }
+}
+
+@media (min-width: 641px) and (max-width: 860px) {
+  .layout > .figure { max-width: 300px; }
 }
 
 .terminal {

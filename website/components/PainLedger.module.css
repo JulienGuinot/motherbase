@@ -138,8 +138,11 @@
   }
   .figure {
     position: static;
-    max-width: 360px;
   }
+}
+
+@media (min-width: 641px) and (max-width: 900px) {
+  .wrap > .figure { max-width: 360px; }
 }
 
 /* Pain over fix: the fix keeps its accent label so the two halves stay apart */

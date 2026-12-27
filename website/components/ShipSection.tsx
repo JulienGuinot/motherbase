@@ -12,22 +12,22 @@ const FACTS = [
 export default function ShipSection() {
   return (
     <section className="home-section home-section--alt">
-      <FadeIn className="home-section__inner home-split">
+      <FadeIn className="home-section__inner home-split home-split--figure-first">
+        <div className="section-head">
+          <h2 className="section-title">Ship one idea. Make room for the next.</h2>
+          <p className="section-lede">
+            Give each idea its own backend without building the plumbing again. Your projects stay separate; your setup stays simple.
+          </p>
+        </div>
+
         <figure className="home-figure">
           <div className="hairline-themed">
             <Slow intensity={0.6} label="Crates riding a conveyor belt through a gate" />
           </div>
-          <figcaption>Hover to slow the clock. Nothing stops shipping.</figcaption>
+          <figcaption><span className="hover-only">Hover to slow the clock. </span>Nothing stops shipping.</figcaption>
         </figure>
 
-        <div>
-          <div className="section-head">
-            <h2 className="section-title">Ship one idea. Make room for the next.</h2>
-            <p className="section-lede">
-              Give each idea its own backend without building the plumbing again. Your projects stay separate; your setup stays simple.
-            </p>
-          </div>
-
+        <div className="home-split__body">
           <dl className={styles.facts}>
             {FACTS.map((f) => (
               <div key={f.label} className={styles.fact}>

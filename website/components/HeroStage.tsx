@@ -47,13 +47,11 @@ const POSES = [IDLE_POSE, ...new Set(SERVICES.map((s) => s.pose))]
 
 type Tentacle = { d: string; i: number }
 
-/** A tentacle from the octopus to a plate's nearest edge, leaving the body toward it. */
-function tentacle(core: DOMRect, plate: DOMRect, origin: DOMRect): string {
+/** A tentacle from the octopus to a plate's nearest edge, leaving the body toward it: the top edge when plates hang below, else a side. */
+function tentacle(core: DOMRect, plate: DOMRect, origin: DOMRect, below: boolean): string {
   const cx = core.left + core.width / 2 - origin.left
   const cy = core.top + core.height / 2 - origin.top
   const px = plate.left - origin.left, py = plate.top - origin.top
-  // straight under the octopus (the phone layout): arrive from above; otherwise from the side
-  const below = plate.top > core.bottom && plate.left < core.right && plate.right > core.left
   const left = plate.right < core.left + core.width / 2
 
   // end on the plate's edge that faces the octopus
@@ -119,11 +117,11 @@ export default function HeroStage() {
     if (!root) return
     const measure = () => {
       const o = root.getBoundingClientRect(), c = core.current!.getBoundingClientRect()
-      const next: Tentacle[] = []
-      plates.current.forEach((el, i) => {
-        if (el && el.offsetParent !== null) next.push({ i, d: tentacle(c, el.getBoundingClientRect(), o) })
-      })
-      setTentacles(next)
+      const shown = plates.current.flatMap((el, i) =>
+        el && el.offsetParent !== null ? [{ i, rect: el.getBoundingClientRect() }] : [])
+      // the phone layout: every plate hangs under the octopus
+      const below = shown.every(({ rect }) => rect.top > c.bottom)
+      setTentacles(shown.map(({ i, rect }) => ({ i, d: tentacle(c, rect, o, below) })))
     }
     measure()
     const ro = new ResizeObserver(measure)

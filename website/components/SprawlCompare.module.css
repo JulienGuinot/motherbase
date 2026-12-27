@@ -36,3 +36,8 @@
   font-family: var(--font-mono);
   font-size: 13px;
 }
+
+/* Take back the air the drawing leaves around itself in its 5:4 box */
+@media (max-width: 640px) {
+  .art { margin-block: -24px -12px; }
+}

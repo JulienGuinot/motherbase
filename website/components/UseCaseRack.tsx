@@ -33,13 +33,16 @@ export default function UseCaseRack({ items }: { items: UseCase[] }) {
         ))}
       </ol>
 
-      <div className={`${styles.figure} hairline-themed`}>
-        <CustomFigure
-          name="rack"
-          value={active}
-          label="One VPS as a server rack with one unit per project; the selected project's unit slides out"
-        />
-      </div>
+      <figure className={`${styles.figure} home-figure`}>
+        <div className="hairline-themed">
+          <CustomFigure
+            name="rack"
+            value={active}
+            label="One VPS as a server rack with one unit per project; the selected project's unit slides out"
+          />
+        </div>
+        <figcaption>One VPS. One unit per project.</figcaption>
+      </figure>
     </div>
   )
 }

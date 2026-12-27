@@ -196,14 +196,24 @@ body {
   color: var(--accent);
   font-weight: 500;
 }
-/* Copy beside a figure; stacks on narrow screens */
+/* A section head and its body beside a figure. Stacked, the figure sits between
+   the two: children come in that order, head, figure, body. */
 .home-split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-  gap: 48px;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
 }
-.home-split > * { min-width: 0; }
+.home-split > .home-figure { margin-bottom: 28px; }
+@media (min-width: 736px) {
+  .home-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: 'head figure' 'body figure';
+    column-gap: 48px;
+  }
+  .home-split--figure-first { grid-template-areas: 'figure head' 'figure body'; }
+  .home-split > .section-head { grid-area: head; align-self: end; }
+  .home-split > .home-split__body { grid-area: body; }
+  .home-split > .home-figure { grid-area: figure; align-self: center; margin-bottom: 0; }
+}
 /* A Hairline figure beside section copy, with its one-line caption */
 .home-figure {
   width: 100%;
@@ -217,6 +227,31 @@ body {
   font-family: var(--font-mono);
   font-size: 11px;
   text-align: center;
+}
+/* Phone: the figure is a small strip, caption on the text's left edge and
+   drawing on the right, instead of a full-width plate between copy and content. */
+@media (max-width: 640px) {
+  .section-head { margin-bottom: 20px; }
+  .home-figure {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 168px;
+    gap: 16px;
+    align-items: center;
+    max-width: none;
+  }
+  .home-figure figcaption {
+    order: -1;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: left;
+  }
+  /* The drawings leave air above and below in their 5:4 box: take it back */
+  .home-figure > .hairline-themed { margin-block: -10px; }
+}
+/* Instructions that only make sense with a pointer that hovers */
+@media (hover: none) {
+  .hover-only { display: none; }
 }
 
 .mono { font-family: var(--font-mono); }

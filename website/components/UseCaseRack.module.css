@@ -65,10 +65,10 @@
   line-height: 1.6;
 }
 
-.figure {
-  width: 100%;
-  max-width: 540px;
-  justify-self: center;
+/* The drawing speaks for itself until the phone strip needs a left half */
+@media (min-width: 641px) {
+  .wrap > .figure { max-width: 540px; }
+  .figure figcaption { display: none; }
 }
 
 @media (max-width: 900px) {
@@ -78,6 +78,9 @@
   }
   .figure {
     order: -1;
-    max-width: 360px;
   }
+}
+
+@media (min-width: 641px) and (max-width: 900px) {
+  .wrap > .figure { max-width: 360px; }
 }
