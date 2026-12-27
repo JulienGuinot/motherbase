@@ -1,6 +1,6 @@
 import path from 'path';
 import { promises as fs } from 'fs';
-import { composeArgs } from '../lib/compose';
+import { composeArgs, registryServices } from '../lib/compose';
 import { resolveContainerName } from '../lib/docker';
 import type { ExecFn } from '../lib/ports';
 import {
@@ -21,7 +21,6 @@ export interface OrchestrationRuntimeConfig {
   composeFile: string;
   projectsDir: string;
   traefikNetwork: string;
-  apiImage?: string;
 }
 
 export interface OrchestrationRuntimeApi {
@@ -49,10 +48,11 @@ export class DockerOrchestrationRuntime implements OrchestrationRuntimeApi {
     return this.serialize(slug, async () => {
       await this.assertProjectOwned(slug);
       if (STARTS_STACK.has(action)) await this.ensureTraefikNetwork();
-      const pullApi = action === 'pull' && Boolean(this.config.apiImage?.includes('@sha256:'));
+      const services = action === 'pull' ? registryServices(await fs.readFile(this.context(slug).envFile, 'utf8')) : [];
+      if (action === 'pull' && !services.length) return { stdout: '', stderr: '' };
       const result = await this.exec(
         'docker',
-        composeArgs(this.context(slug), action, { pullApi }),
+        composeArgs(this.context(slug), action, services),
         { cwd: path.dirname(this.config.composeFile) },
       );
       if (STARTS_STACK.has(action)) await this.ensureProjectNetwork(slug);
@@ -153,6 +153,7 @@ export class DockerOrchestrationRuntime implements OrchestrationRuntimeApi {
     if (manifest.name !== project) throw new Error('project manifest ownership mismatch');
   }
 
+  /** Whether the project's API image comes from a registry rather than from setup.sh. */
   private context(project: string) {
     return {
       composeFile: this.config.composeFile,

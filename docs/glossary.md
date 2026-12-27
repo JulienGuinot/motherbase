@@ -8,7 +8,7 @@ below are binding: use them in code, comments, docs, and UI copy.
 
 | Term | What it is | Backend | Served at |
 |---|---|---|---|
-| **Platform Console** | Multi-project control plane. Create, start, update, back up, and tear down project stacks. Orgs, team, billing, fleet logs. | `apps/server/console/` (its own Node process) | `console.example.com/studio` |
+| **Platform Console** | Multi-project control plane. Create, start, update, back up, and tear down project stacks. Orgs, team, fleet logs. | `apps/server/console/` (its own Node process) | `console.example.com/studio` |
 | **Project Studio** | Single-project workspace. Tables, SQL, auth, storage, edge functions, logs for one project. | that project's API server, `apps/server/app.ts`, reached through the Console's admin proxy | `console.example.com/studio/p/<project>` |
 
 A project's API image carries no UI: the Console is always present and is the

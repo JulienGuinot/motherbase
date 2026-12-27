@@ -1,132 +1,214 @@
-import { SLUG_RE } from '../../constants/regex.constants';
+import { errorMessage } from '../../lib/errors';
+import type { LogBuffer } from '../../lib/log-buffer';
+import type { BranchInfo } from '../lib/manifest';
+import type { BranchService, BranchView } from './branch.service';
 
-// Preview projects: one isolated stack per pull request, torn down when the PR
-// closes.
-//
-// This is the differentiator that costs the least, because the hard part is
-// already built: provisioning an isolated project from a Compose file is what
-// the Console does. What was missing is the four lines of glue between a GitHub
-// webhook and `orchestrator.create` / `orchestrator.destroy`.
-//
-// Everything that decides *what* to do lives here as pure functions over the
-// event payload, so the routing layer only verifies a signature and calls in.
+/**
+ * A branch per pull request: opened with the pull request, brought up to date
+ * on every push, deleted when it closes.
+ *
+ * What an event means is decided by `decide`, a pure function over the payload;
+ * the branch itself (stack, schema, migrations) is `BranchService`'s.
+ */
 
 export interface PreviewConfig {
-  enabled: boolean;
-  /** `owner/repo` entries allowed to provision. Empty means none: fail closed. */
-  repoAllowlist: string[];
-  /** Hours after which an untouched preview is swept, 0 to never sweep. */
+  /** Webhook secret. Empty turns the whole feature off. */
+  secret: string;
+  /** Repository (`owner/name`, lower case) to the project its pull requests branch. */
+  repos: ReadonlyMap<string, string>;
+  /** Used only to comment on the pull request. */
+  githubToken: string;
+  /** Hours without a push after which a branch is deleted, 0 to never. */
   ttlHours: number;
 }
 
 export type PreviewDecision =
-  | { action: 'create'; project: string; pr: number; repo: string; branch: string }
-  | { action: 'destroy'; project: string; pr: number; repo: string }
+  | { action: 'open'; parent: string; repo: string; pr: number; sha: string; gitBranch: string }
+  | { action: 'close'; parent: string; repo: string; pr: number }
   | { action: 'ignore'; reason: string };
 
-/** GitHub `pull_request` actions that mean "the code changed, rebuild". */
-const BUILD_ACTIONS = new Set(['opened', 'reopened', 'synchronize', 'ready_for_review']);
-const TEARDOWN_ACTIONS = new Set(['closed']);
+/** GitHub `pull_request` actions that mean "the code changed". */
+const OPEN_ACTIONS = new Set(['opened', 'reopened', 'synchronize', 'ready_for_review']);
 
-/**
- * Project name for a pull request.
- *
- * It has to be a DNS label (it becomes a subdomain) and stable across events for
- * the same PR, so a `synchronize` updates the stack it created rather than
- * provisioning a second one. Derived from the repository name and the PR number,
- * both of which are immutable for the life of the PR. The branch name is not,
- * so it is deliberately not part of this.
- */
-export function previewProjectName(repo: string, pr: number): string {
-  const shortRepo = String(repo).split('/').pop() ?? repo;
-  const slug = shortRepo
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    // A DNS label is 63 characters. Reserve room for the `pr-<n>-` prefix.
-    .slice(0, 40) || 'repo';
-  return `pr-${pr}-${slug}`;
+/** The fields of a `pull_request` delivery this reads. All optional: it is outside input. */
+interface PullRequestEvent {
+  action?: unknown;
+  repository?: { full_name?: unknown };
+  pull_request?: {
+    number?: unknown;
+    draft?: unknown;
+    head?: { ref?: unknown; sha?: unknown; repo?: { full_name?: unknown } | null };
+  };
 }
 
-/** True when this name was produced by `previewProjectName`, i.e. is disposable. */
-export function isPreviewProject(name: string): boolean {
-  return /^pr-\d+-[a-z0-9-]+$/.test(String(name));
-}
-
-/**
- * What a `pull_request` webhook should cause.
- *
- * Draft pull requests are ignored until they are marked ready: provisioning a
- * database for every work-in-progress push is how this feature turns into a
- * surprise hosting bill.
- */
-export function decide(event: any, config: PreviewConfig): PreviewDecision {
-  if (!config.enabled) return { action: 'ignore', reason: 'previews are disabled' };
-
+/** What a `pull_request` webhook should cause. */
+export function decide(event: PullRequestEvent, repos: PreviewConfig['repos']): PreviewDecision {
+  const ignore = (reason: string): PreviewDecision => ({ action: 'ignore', reason });
   const action = String(event?.action ?? '');
-  const pr = Number(event?.pull_request?.number ?? event?.number);
   const repo = String(event?.repository?.full_name ?? '');
-  const branch = String(event?.pull_request?.head?.ref ?? '');
+  const pull = event?.pull_request;
+  const pr = Number(pull?.number);
+  if (!repo || !Number.isInteger(pr) || pr <= 0) return ignore('payload is not a pull_request event');
 
-  if (!repo || !Number.isInteger(pr) || pr <= 0) {
-    return { action: 'ignore', reason: 'payload is not a pull_request event' };
-  }
-  // Fail closed. An empty allowlist provisioning for anyone would let any
-  // repository that learns the URL spend this host's disk.
-  if (!config.repoAllowlist.includes(repo)) {
-    return { action: 'ignore', reason: `repository ${repo} is not allowlisted` };
-  }
+  const parent = repos.get(repo.toLowerCase());
+  if (!parent) return ignore(`repository ${repo} is not in PREVIEW_REPOS`);
 
-  const project = previewProjectName(repo, pr);
-  // Belt and braces: the name is generated, but it is about to be joined onto a
-  // filesystem path and a subdomain.
-  if (!SLUG_RE.test(project)) return { action: 'ignore', reason: 'derived project name is invalid' };
-
-  if (TEARDOWN_ACTIONS.has(action)) return { action: 'destroy', project, pr, repo };
-  if (!BUILD_ACTIONS.has(action)) return { action: 'ignore', reason: `action ${action} needs no change` };
-  if (event?.pull_request?.draft && action !== 'ready_for_review') {
-    return { action: 'ignore', reason: 'pull request is a draft' };
-  }
-  return { action: 'create', project, pr, repo, branch };
+  if (action === 'closed') return { action: 'close', parent, repo, pr };
+  if (!OPEN_ACTIONS.has(action)) return ignore(`action ${action} needs no change`);
+  // The branch runs the pull request's SQL. On a public repository anyone can
+  // open one from a fork, so only branches of the repository itself qualify.
+  if (pull?.head?.repo?.full_name !== repo) return ignore('pull request comes from a fork');
+  // A database for every work-in-progress push is a surprise hosting bill.
+  if (pull.draft) return ignore('pull request is a draft');
+  const sha = String(pull.head.sha ?? '');
+  if (!/^[0-9a-f]{40}$/.test(sha)) return ignore('payload has no head commit');
+  return { action: 'open', parent, repo, pr, sha, gitBranch: String(pull.head.ref ?? '').slice(0, 255) };
 }
 
 /**
- * Preview projects whose last event is older than the TTL.
- *
- * The sweeper exists because a teardown can be missed: a webhook delivery fails,
- * a repository is deleted, someone closes a PR while the console is down. Without
- * it those stacks live forever and the operator finds out through disk usage.
+ * Branch name of a pull request. Two repositories can branch the same project,
+ * so the number alone would clash. The git branch is not part of it: it can be
+ * renamed while the pull request is open.
  */
-export function expiredPreviews(
-  projects: Array<{ name: string; createdAt?: string }>,
-  config: PreviewConfig,
-  now: Date = new Date(),
-): string[] {
-  if (!config.ttlHours || config.ttlHours <= 0) return [];
-  const cutoff = now.getTime() - config.ttlHours * 3600_000;
-  return projects
-    .filter(project => isPreviewProject(project.name))
-    .filter(project => {
-      const created = Date.parse(project.createdAt ?? '');
-      // An unparseable timestamp is not evidence of expiry. Leaving the stack up
-      // costs disk; destroying someone's database on a bad date string does not
-      // have an equivalent undo.
-      return Number.isFinite(created) && created < cutoff;
-    })
-    .map(project => project.name);
+export function pullRequestBranchName(repo: string, pr: number): string {
+  return `pr-${pr}-${repo.split('/').pop()!.slice(0, 40)}`;
 }
 
-/** The comment posted back on the pull request. */
-export function previewComment(project: string, url: string): string {
+/**
+ * Branches of pull requests nobody pushed to for `ttlHours`. A closing webhook
+ * can be missed (a failed delivery, a deleted repository, the Console down), and
+ * the operator would find out through disk usage.
+ */
+export function expiredPreviews<T extends { branch?: BranchInfo }>(projects: T[], ttlHours: number, now = Date.now()): T[] {
+  if (!(ttlHours > 0)) return [];
+  return projects.filter(({ branch }) => {
+    // An unreadable date is no evidence of expiry: keeping a stack costs disk,
+    // deleting a database on a bad date string has no undo.
+    const pushed = Date.parse(branch?.pullRequest?.pushedAt ?? '');
+    return Number.isFinite(pushed) && pushed < now - ttlHours * 3_600_000;
+  });
+}
+
+export function previewComment(branch: BranchView, scheme: 'http' | 'https'): string {
+  if (branch.status !== 'active') {
+    return [
+      '### Preview branch failed',
+      '',
+      `\`${branch.project}\` could not be brought to this commit:`,
+      '',
+      '```',
+      branch.error ?? 'unknown error',
+      '```',
+      '',
+      'The next push starts it again from the project it was cut from.',
+    ].join('\n');
+  }
   return [
-    `### Preview ready`,
-    ``,
-    `| | |`,
-    `|---|---|`,
-    `| API | ${url} |`,
-    `| Project | \`${project}\` |`,
-    ``,
-    `This stack has its own database and storage. It is destroyed when this pull request closes.`,
+    '### Preview branch ready',
+    '',
+    `| API | ${scheme}://${branch.domain} |`,
+    '|---|---|',
+    `| Branch | \`${branch.project}\`, of \`${branch.parent}\` |`,
+    '',
+    'It has its own database and storage, and is deleted when this pull request closes.',
   ].join('\n');
+}
+
+interface Deps {
+  branches: Pick<BranchService, 'create' | 'ofPullRequest' | 'updatePullRequest' | 'settled' | 'remove'>;
+  registry: { list(): Promise<Array<{ name: string; branch?: BranchInfo }>> };
+  config: PreviewConfig;
+  scheme: 'http' | 'https';
+  logs?: LogBuffer;
+  fetchImpl?: typeof fetch;
+}
+
+export class PreviewService {
+  /** The last step queued for each pull request. */
+  private queue = new Map<string, Promise<void>>();
+
+  constructor(private deps: Deps) {}
+
+  get enabled(): boolean {
+    return Boolean(this.deps.config.secret) && this.deps.config.repos.size > 0;
+  }
+
+  private log(level: 'info' | 'error', message: string) {
+    this.deps.logs?.push({ level, source: 'preview', message });
+  }
+
+  /**
+   * Carry out a decision. Events of one pull request run one after the other: a
+   * push that lands while the branch is being created, or a close right after
+   * it, has to find a branch that is ready.
+   */
+  handle(decision: Exclude<PreviewDecision, { action: 'ignore' }>): Promise<void> {
+    const key = `${decision.repo}#${decision.pr}`;
+    const step = (this.queue.get(key) ?? Promise.resolve())
+      .then(() => (decision.action === 'close' ? this.close(decision) : this.open(decision)))
+      .catch(error => this.log('error', `${decision.action} ${key} failed: ${errorMessage(error)}`))
+      .finally(() => {
+        if (this.queue.get(key) === step) this.queue.delete(key);
+      });
+    this.queue.set(key, step);
+    return step;
+  }
+
+  private async open({ parent, repo, pr, sha, gitBranch }: Extract<PreviewDecision, { action: 'open' }>): Promise<void> {
+    const existing = await this.deps.branches.ofPullRequest(parent, repo, pr);
+    this.log('info', `${existing ? 'updating' : 'creating'} the branch of ${repo}#${pr}`);
+    if (existing) {
+      await this.deps.branches.updatePullRequest(existing.project, sha);
+    }
+    const slug = existing?.project ?? (await this.deps.branches.create(
+      parent,
+      { name: pullRequestBranchName(repo, pr), gitBranch },
+      { repo, number: pr, sha, pushedAt: new Date().toISOString() },
+    )).project;
+    const branch = await this.deps.branches.settled(slug);
+    // One comment to say where it is, and one each time a push breaks it.
+    if (branch && (!existing || branch.status !== 'active')) await this.comment(repo, pr, previewComment(branch, this.deps.scheme));
+  }
+
+  private async close({ parent, repo, pr }: Extract<PreviewDecision, { action: 'close' }>): Promise<void> {
+    const branch = await this.deps.branches.ofPullRequest(parent, repo, pr);
+    if (!branch) return;
+    this.log('info', `deleting the branch of ${repo}#${pr}`);
+    await this.deps.branches.remove(parent, branch.project);
+  }
+
+  /** Delete the branches whose pull request went quiet; returns their project names. */
+  async sweep(): Promise<string[]> {
+    const removed: string[] = [];
+    for (const { name, branch } of expiredPreviews(await this.deps.registry.list(), this.deps.config.ttlHours)) {
+      try {
+        this.log('info', `deleting ${name}: no push for ${this.deps.config.ttlHours} h`);
+        await this.deps.branches.remove(branch!.parent, name);
+        removed.push(name);
+      } catch (error) {
+        this.log('error', `could not delete ${name}: ${errorMessage(error)}`);
+      }
+    }
+    return removed;
+  }
+
+  /** A courtesy: failing to post one must not fail the branch that is already up. */
+  private async comment(repo: string, pr: number, body: string): Promise<void> {
+    const { githubToken } = this.deps.config;
+    if (!githubToken) return;
+    try {
+      const response = await (this.deps.fetchImpl ?? fetch)(`https://api.github.com/repos/${repo}/issues/${pr}/comments`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${githubToken}`,
+          accept: 'application/vnd.github+json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ body }),
+      });
+      if (!response.ok) this.log('error', `could not comment on ${repo}#${pr}: GitHub answered ${response.status}`);
+    } catch (error) {
+      this.log('error', `could not comment on ${repo}#${pr}: ${errorMessage(error)}`);
+    }
+  }
 }

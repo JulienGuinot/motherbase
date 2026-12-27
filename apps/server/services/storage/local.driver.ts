@@ -3,17 +3,19 @@ import fs from 'fs/promises';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { pipeline } from 'stream/promises';
-import { ByteRange, IStorageDriver, ObjectData, ObjectMetadata, PutObjectInput, encodeObjectPath } from './storage.types';
+import { ByteRange, IStorageDriver, ObjectData, ObjectMetadata, PutObjectInput, SignedUploadInput, encodeObjectPath } from './storage.types';
 import { HttpException } from '../../exceptions/http-exception';
 import { env } from '../../config/env';
 import { logActivity } from '../../lib/activity-log';
 import { errorMessage } from '../../lib/errors';
+import { publicBaseUrl } from '../../lib/public-url';
+import { localObjectUrl } from './local-object-url';
 
 /**
- * Filesystem driver for local development. Objects live under
- * `<STATIC_PATH>/<bucket>/<key>`. Only the public bucket is exposed by the
- * static middleware in app.ts; private objects are streamed through an
- * authenticated endpoint, never via a guessable public URL.
+ * Filesystem driver: development, and projects that run without MinIO. Objects
+ * live under `<STATIC_PATH>/<bucket>/<key>`. Only the public bucket is exposed by
+ * the static middleware in app.ts; private objects are reached through signed
+ * URLs the API serves itself (local-object-url.ts), never a guessable one.
  */
 export class LocalStorageDriver implements IStorageDriver {
   private readonly root: string;
@@ -76,17 +78,16 @@ export class LocalStorageDriver implements IStorageDriver {
     return { contentLength: stat.size };
   }
 
-  async getSignedDownloadUrl(bucket: string, key: string): Promise<string> {
-    return this.publicUrl(bucket, key);
+  async getSignedDownloadUrl(bucket: string, key: string, expiresInSec: number): Promise<string> {
+    return localObjectUrl({ method: 'GET', bucket, key }, expiresInSec);
   }
 
-  async getSignedUploadUrl(): Promise<string> {
-    throw new HttpException('Presigned uploads are not supported with the local storage driver.', 400);
+  async getSignedUploadUrl({ bucket, key, contentLength, expiresInSec }: SignedUploadInput): Promise<string> {
+    return localObjectUrl({ method: 'PUT', bucket, key, size: contentLength }, expiresInSec);
   }
 
   publicUrl(bucket: string, key: string): string {
-    const host = env.BASE_HOST.startsWith('http') ? env.BASE_HOST : `http://${env.BASE_HOST}`;
-    return `${host}/${bucket}/${encodeObjectPath(key)}`;
+    return `${publicBaseUrl()}/${bucket}/${encodeObjectPath(key)}`;
   }
 
   private async readExisting<T>(read: () => Promise<T>): Promise<T> {

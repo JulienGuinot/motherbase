@@ -63,6 +63,17 @@ describe('postgres_fdw', () => {
     expect(rows.map(r => r.id)).toEqual([1, 2]);
   });
 
+  it('creates one table by hand, for a remote type to be read as another', async () => {
+    const table = await wrappers.createForeignTable({
+      server: SERVER, schema: LOCAL, name: 'order_ids', columns: [{ name: 'id', type: 'int' }],
+      options: { schema_name: REMOTE, table_name: 'orders' },
+    });
+    expect(table).toMatchObject({ server: SERVER, columns: 1 });
+    expect(await prisma.$queryRawUnsafe<unknown[]>(`SELECT * FROM ${LOCAL}.order_ids`)).toHaveLength(2);
+    await wrappers.dropForeignTable(LOCAL, 'order_ids');
+    expect((await wrappers.list()).tables.some(t => t.name === 'order_ids')).toBe(false);
+  });
+
   it('rotates the credential in the mapping and the Vault together', async () => {
     const server = await wrappers.setCredentials(SERVER, { user: 'postgres', password: 'wrong-now' });
     expect(await vault.reveal(server.vaultSecretId!)).toBe('wrong-now');
@@ -93,22 +104,15 @@ describe('postgres_fdw', () => {
   });
 });
 
-describe('file_fdw', () => {
-  it('reads a file on the database server as a table', async () => {
-    await wrappers.createServer({ name: FILE_SERVER, wrapper: 'file_fdw', options: {} });
-    const table = await wrappers.createForeignTable({
-      server: FILE_SERVER,
-      schema: LOCAL,
-      name: 'os_release',
-      columns: [{ name: 'line', type: 'text' }],
-      options: { filename: '/etc/os-release', format: 'text' },
-    });
-    expect(table).toMatchObject({ server: FILE_SERVER, columns: 1, options: { filename: '/etc/os-release' } });
-    const rows = await prisma.$queryRawUnsafe<unknown[]>(`SELECT * FROM ${LOCAL}.os_release`);
-    expect(rows.length).toBeGreaterThan(0);
-
-    await wrappers.dropForeignTable(LOCAL, 'os_release');
-    expect((await wrappers.list()).tables.some(t => t.name === 'os_release')).toBe(false);
+describe('a server of another wrapper', () => {
+  it('is listed and can be dropped, and no new one is created', async () => {
+    await prisma.$executeRawUnsafe('CREATE EXTENSION IF NOT EXISTS file_fdw');
+    await prisma.$executeRawUnsafe(`CREATE SERVER ${FILE_SERVER} FOREIGN DATA WRAPPER file_fdw`);
+    const listed = await wrappers.list();
+    expect(listed.wrappers.map(w => w.name)).toEqual(['postgres_fdw']);
+    expect(listed.servers.find(s => s.name === FILE_SERVER)).toMatchObject({ wrapper: 'file_fdw', hasUserMapping: false });
+    await wrappers.dropServer(FILE_SERVER);
+    expect((await wrappers.list()).servers.some(s => s.name === FILE_SERVER)).toBe(false);
   });
 });
 

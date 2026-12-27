@@ -126,11 +126,11 @@ Source: `apps/server/controllers/edge-invoke.controller.ts`
 
 | Method | Path | Handler | Guards |
 |---|---|---|---|
-| `GET` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `POST` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `PUT` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `PATCH` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `DELETE` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
+| `GET` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `POST` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `PUT` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `PATCH` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `DELETE` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
 
 ## Edge functions: management
 
@@ -184,6 +184,7 @@ Source: `apps/server/controllers/admin/admin-git.controller.ts`
 | `POST` | `/api/admin/git/callback` | `gitCallback` | `adminOnly` |
 | `POST` | `/api/admin/git/link` | `gitLink` | `adminOnly` |
 | `DELETE` | `/api/admin/git/link` | `gitUnlink` | `adminOnly` |
+| `GET` | `/api/admin/git/migrations` | `gitMigrations` | `adminOnly` |
 | `GET` | `/api/admin/git/repos` | `gitRepos` | `adminOnly` |
 | `GET` | `/api/admin/git/status` | `gitStatus` | `adminOnly` |
 | `POST` | `/api/admin/git/sync` | `gitSync` | `adminOnly` |
@@ -261,6 +262,7 @@ carries `persisted`, `retentionDays` and `oldestAvailable` alongside `logs`.
 | `POST` | `/api/admin/backups/restore` | `restoreBackup` | `adminOnly` |
 | `POST` | `/api/admin/backups/run` | `runBackup` | `adminOnly` |
 | `POST` | `/api/admin/backups/upload` | `uploadBackupFile` | `adminBackupUpload` |
+| `POST` | `/api/admin/backups/verify` | `verifyBackup` | `adminOnly` |
 | `GET` | `/api/admin/logs` | `logs` | `apiKeyMiddleware`, `secretKeyOrAdmin` |
 | `GET` | `/api/admin/metrics/requests` | `requestMetrics` | `adminOnly` |
 | `GET` | `/api/admin/metrics/timeseries` | `metricsTimeseries` | `adminOnly` |

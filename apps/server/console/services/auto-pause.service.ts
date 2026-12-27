@@ -5,7 +5,7 @@ interface AutoPauseDeps {
   registry: { list(): Promise<Array<{ name: string; status: string }>> };
   orchestrator: {
     readRuntimeOptions(name: string): Promise<RuntimeOptions>;
-    stop(name: string): Promise<unknown>;
+    pause(name: string): Promise<unknown>;
   };
   /** The project's own admin API: GET /metrics/requests. */
   admin: { request<T>(project: string, method: string, apiPath: string): Promise<T> };
@@ -39,11 +39,10 @@ export function lastUsedAt(activity: ProjectActivity, proxiedAt: number, now: nu
 /**
  * Stops the stacks of projects left unused for longer than their own
  * `autoPauseMinutes` (off unless a project sets it). A stopped stack keeps its
- * volumes and costs no memory; Start in the Console brings it back.
+ * volumes and costs no memory; the next request brings it back (WakeService).
  *
- * Nothing wakes a paused project on its own: its hostname answers 404 until
- * someone starts it, and its cron jobs, scheduled functions and backups do not
- * run meanwhile. That is why this is opt-in per project.
+ * Its cron jobs, scheduled functions and backups do not run meanwhile, which is
+ * why this is opt-in per project.
  */
 export class AutoPauseService {
   private timer?: ReturnType<typeof setInterval>;
@@ -94,7 +93,7 @@ export class AutoPauseService {
     const usedAt = lastUsedAt(activity, this.deps.proxy.lastAt(name), now);
     if (usedAt === null || now - usedAt < autoPauseMinutes * 60_000) return;
 
-    await this.deps.orchestrator.stop(name);
+    await this.deps.orchestrator.pause(name);
     this.deps.logs?.push({ level: 'info', source: 'console', message: `auto-paused ${name}: no request for ${autoPauseMinutes} min` });
   }
 }

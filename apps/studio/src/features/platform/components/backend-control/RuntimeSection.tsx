@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Hammer, Play, RotateCw, Square, type LucideIcon } from 'lucide-react';
+import { Hammer, Play, RotateCw, Square, type LucideIcon } from 'lucide-react';
 import { platform, type ProjectRuntimeOptions } from '@/shared/lib/api';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { useToast } from '@/shared/lib/toast';
@@ -20,7 +20,6 @@ const ACTIONS: RuntimeAction[] = [
   { label: 'start', icon: Play, run: platform.start },
   { label: 'stop', icon: Square, run: platform.stop },
   { label: 'restart', icon: RotateCw, run: platform.restart },
-  { label: 'update', icon: Activity, run: platform.update },
   {
     label: 'rebuild',
     icon: Hammer,
@@ -55,10 +54,11 @@ function useProjectStatus(pid: string) {
     queryFn: () => platform.list(),
     refetchInterval: 5000,
   });
-  return projectsQ.data?.find(p => p.name === pid)?.status;
+  const project = projectsQ.data?.find(p => p.name === pid);
+  return project?.paused ? 'paused' : project?.status;
 }
 
-/** Status and the start / stop / restart / update / rebuild actions. */
+/** Status and the start / stop / restart / rebuild actions. */
 export function RuntimeControlSection({ pid }: { pid: string }) {
   const toast = useToast();
   const qc = useQueryClient();
@@ -150,8 +150,18 @@ export function RuntimeServicesSection({ pid }: { pid: string }) {
         />
       </SettingRow>
       <SettingRow
+        label="File storage"
+        hint={options?.minio === false
+          ? "Files are on the API's own volume, and the API serves them. Chosen when the project was created."
+          : 'Files are in this project’s own MinIO container. Chosen when the project was created.'}
+      >
+        <span className="text-[13px]" style={{ color: 'var(--text)' }}>
+          {options ? (options.minio ? 'MinIO' : 'API volume') : '…'}
+        </span>
+      </SettingRow>
+      <SettingRow
         label="Auto-pause"
-        hint="Stops the project when it receives no request for this long. Its data is kept; it answers nothing, and runs no cron job, scheduled function or backup, until someone presses Start."
+        hint="Stops the project when it receives no request for this long. The next request starts it again, and waits a few seconds for it. No cron job, scheduled function or backup runs meanwhile."
       >
         <Select
           value={String(options?.autoPauseMinutes ?? 0)}

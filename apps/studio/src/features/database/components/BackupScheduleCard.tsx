@@ -5,7 +5,7 @@ import { Field } from '@/shared/ui/Field';
 import { SkeletonList } from '@/shared/ui/Skeleton';
 import { Toggle } from '@/shared/ui/Toggle';
 import { WriteButton } from '@/shared/ui/WriteButton';
-import type { BackupConfig } from '@/features/database/types';
+import type { BackupConfig, OffsiteStatus } from '@/features/database/types';
 
 /** Cron schedule, retention and off-site copy, saved as one config object. */
 export function BackupScheduleCard({
@@ -13,6 +13,7 @@ export function BackupScheduleCard({
   isLoading,
   dirty,
   saving,
+  offsite,
   onChange,
   onSave,
 }: {
@@ -20,6 +21,7 @@ export function BackupScheduleCard({
   isLoading: boolean;
   dirty: boolean;
   saving: boolean;
+  offsite?: OffsiteStatus;
   onChange: (config: BackupConfig) => void;
   onSave: () => void;
 }) {
@@ -31,7 +33,7 @@ export function BackupScheduleCard({
         <div>
           <div className="text-[14px] font-medium">Scheduled backups</div>
           <p className="mt-0.5 text-[12px]" style={{ color: 'var(--text-mute)' }}>
-            Run automatically on a cron schedule and prune older snapshots by retention count.
+            Dump the database on a cron schedule, keep the newest ones, and copy each one off-site with the files that changed.
           </p>
         </div>
         <Toggle
@@ -41,7 +43,7 @@ export function BackupScheduleCard({
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <div className="label mb-1">
             Schedule
@@ -70,6 +72,18 @@ export function BackupScheduleCard({
           />
         </Field>
 
+        {config.verifyDays !== undefined && <Field label="Test restore every (days)">
+          <input
+            type="number"
+            min={0}
+            value={config.verifyDays}
+            onChange={e => onChange({ ...config, verifyDays: Number(e.target.value) })}
+            title="Restores the newest dump into a scratch database to prove it works. 0 = never."
+            className="input mono"
+            disabled={!config.enabled}
+          />
+        </Field>}
+
         <Field label="Off-site copy">
           <div
             className="flex w-full items-center justify-between gap-2.5 rounded-md border px-3 py-2 text-[13px]"
@@ -89,6 +103,12 @@ export function BackupScheduleCard({
           </div>
         </Field>
       </div>
+
+      {offsite && (offsite.error || !offsite.configured) && (
+        <p className="text-[12px]" style={{ color: 'var(--amber)' }}>
+          {offsite.error ?? `These backups are lost with the server. ${offsite.reason ?? ''}`}
+        </p>
+      )}
 
       <div className="flex justify-end">
         <WriteButton

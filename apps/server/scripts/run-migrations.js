@@ -14,11 +14,18 @@ function runPrisma(args) {
     stdio: 'inherit',
   });
   if (result.error) throw result.error;
-  if (result.status !== 0) process.exit(result.status ?? 1);
+  return result.status ?? 1;
 }
 
-async function findRecoverableFailures(
+function runPrismaOrExit(args) {
+  const status = runPrisma(args);
+  if (status !== 0) process.exit(status);
+}
+
+/** Migrations Prisma recorded as started and never finished; only those of `names` when given. */
+async function findFailures(
   databaseUrl,
+  names = null,
   createClient = connectionString => new Client({ connectionString })
 ) {
   const client = createClient(databaseUrl);
@@ -27,10 +34,10 @@ async function findRecoverableFailures(
     const result = await client.query(
       `SELECT migration_name
          FROM "_prisma_migrations"
-        WHERE migration_name = ANY($1::text[])
+        WHERE ($1::text[] IS NULL OR migration_name = ANY($1::text[]))
           AND finished_at IS NULL
           AND rolled_back_at IS NULL`,
-      [RECOVERABLE_FAILED_MIGRATIONS]
+      [names]
     );
     return result.rows.map(row => row.migration_name);
   } catch (error) {
@@ -46,12 +53,26 @@ async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error('DATABASE_URL is required');
 
-  for (const migration of await findRecoverableFailures(databaseUrl)) {
+  for (const migration of await findFailures(databaseUrl, RECOVERABLE_FAILED_MIGRATIONS)) {
     console.warn(`[migrations] recovering previously failed migration ${migration}`);
-    runPrisma(['migrate', 'resolve', '--rolled-back', migration]);
+    runPrismaOrExit(['migrate', 'resolve', '--rolled-back', migration]);
   }
 
-  runPrisma(['migrate', 'deploy']);
+  // Only a failure of this run is forgiven below. One that was already there
+  // makes Prisma refuse to start, and stays for an operator to look at.
+  const before = new Set(await findFailures(databaseUrl));
+  const status = runPrisma(['migrate', 'deploy']);
+  if (status === 0) return;
+
+  // PostgreSQL ran the migration in one implicit transaction, so failing left
+  // nothing of it behind except this record, which would stop every release
+  // from starting, the previous one included. Clearing it is what lets the
+  // Console put a project back on the release it came from.
+  for (const migration of (await findFailures(databaseUrl)).filter(name => !before.has(name))) {
+    console.warn(`[migrations] ${migration} failed and was undone`);
+    runPrisma(['migrate', 'resolve', '--rolled-back', migration]);
+  }
+  process.exit(status);
 }
 
 if (require.main === module) {
@@ -61,4 +82,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { RECOVERABLE_FAILED_MIGRATIONS, findRecoverableFailures };
+module.exports = { RECOVERABLE_FAILED_MIGRATIONS, findFailures };

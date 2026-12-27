@@ -37,6 +37,7 @@ export function branchDomain(parentDomain: string, parent: string, slug: string)
 
 export interface MigrationRecord {
   id: string;
+  version: string;
   name: string;
   upSql: string;
   downSql: string | null;
@@ -67,6 +68,32 @@ export function migrationDiff(parent: MigrationRecord[], branch: MigrationRecord
   return {
     ahead: applied(branch).filter(m => !onParent.has(key(m))),
     behind: applied(parent).filter(m => !onBranch.has(key(m))),
+  };
+}
+
+/** One migration file of a commit, as a project's `GET /git/migrations` answers it. */
+export interface PullRequestMigration {
+  version: string | null;
+  name: string;
+  upSql: string;
+  downSql: string | null;
+}
+
+/**
+ * What a new commit of a pull request changes on its branch: the files to apply,
+ * and whether one the branch already ran was edited since. SQL that already ran
+ * cannot be edited in place, so that branch has to be cut again.
+ */
+export function pullRequestPlan(files: PullRequestMigration[], branch: MigrationRecord[]) {
+  const ran = applied(branch);
+  const recorded = (file: PullRequestMigration) =>
+    ran.find(m => (file.version ? m.version === file.version : m.name === file.name));
+  return {
+    pending: files.filter(file => !recorded(file)),
+    edited: files.some(file => {
+      const row = recorded(file);
+      return Boolean(row) && row!.upSql.trim() !== file.upSql.trim();
+    }),
   };
 }
 

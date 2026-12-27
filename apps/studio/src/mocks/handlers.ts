@@ -35,6 +35,14 @@ const missingUser = () => HttpResponse.json({ message: 'User not found' }, { sta
 
 // Mutable copy so the Backups config PUT round-trips within a mock session.
 let backupsConfig = { ...fx.backupsConfig };
+let platformSettings: Record<string, string> = { mode: 'dev', domainSuffix: 'localhost', adminEmail: 'admin@local' };
+const mockInvitation = () => ({
+  link: 'https://console.example.com/studio/set-password#mock-token',
+  expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+  mailError: consoleMail.configured ? null : 'no mail server is configured',
+});
+let consoleMail = { ...fx.consoleMail };
+let backupDestination = { ...fx.backupDestination };
 // Same, for the Git repository link.
 let gitStatus = { ...fx.gitStatus };
 // Mutable copies so console-user + project-limit mutations round-trip in a session.
@@ -46,7 +54,7 @@ interface MockPlatformUser {
   disabled: boolean;
   createdAt: string;
 }
-const PLATFORM_ROLES: PlatformRole[] = ['owner', 'admin', 'developer', 'read_only', 'member'];
+const PLATFORM_ROLES: PlatformRole[] = ['owner', 'admin', 'developer', 'read_only'];
 const isPlatformRole = (value: unknown): value is PlatformRole =>
   typeof value === 'string' && PLATFORM_ROLES.includes(value as PlatformRole);
 let platformUsers: MockPlatformUser[] = fx.platformUsers.map(u => ({ ...u }));
@@ -287,9 +295,11 @@ export const handlers: HttpHandler[] = [
     ok({
       id: 'pu_2',
       email: 'admin@example.com',
-      role: 'admin',
+      // The owner, so that mock mode shows every screen.
+      role: 'owner',
       projects: [],
       capabilities: [
+        'users.manage',
         'project.read',
         'project.create',
         'content.write',
@@ -302,22 +312,7 @@ export const handlers: HttpHandler[] = [
     })
   ),
   http.get('/api/platform/info', () => ok(fx.platformInfo)),
-  http.get('/api/platform/version', () => ok({ current: '1.0.0', latest: '1.1.0', updateAvailable: true, configured: true, checkedAt: new Date().toISOString(), channel: 'https://registry.example/tags' })),
-  http.get('/api/platform/update/plan', () =>
-    ok({
-      current: '1.0.0', latest: '1.1.0', updateAvailable: true, configured: true,
-      services: [
-        { name: 'console', from: '1.0.0', to: '1.1.0' },
-        { name: 'orchestrator', from: '1.0.0', to: '1.1.0' },
-      ],
-      commands: [
-        'docker compose -f deploy/console/docker-compose.yml pull console orchestrator',
-        'docker compose -f deploy/console/docker-compose.yml up -d console orchestrator',
-        'docker compose -f deploy/console/docker-compose.yml run --rm console npx prisma migrate deploy',
-      ],
-      notes: ['Run these on the host where the console stack lives.'],
-    }),
-  ),
+  http.get('/api/platform/version', () => ok({ current: '1.6.0', latest: '1.7.0', updateAvailable: true, configured: true, checkedAt: new Date().toISOString(), channel: 'https://registry.example/tags' })),
   http.get('/api/platform/dns', () => ok(fx.dns)),
   // Shape matches the console router: { logs: [...] }, not a bare array.
   http.get('/api/platform/logs', () => ok({ logs: fx.makeLogs(60) })),
@@ -353,8 +348,37 @@ export const handlers: HttpHandler[] = [
   ),
   http.get('/api/platform/metrics', () => ok(fx.platformMetrics)),
   http.get('/api/platform/disk', () => ok(fx.platformDisk)),
-  http.get('/api/platform/settings', () => ok({ DOMAIN_SUFFIX: 'localhost', MODE: 'dev' })),
-  http.put('/api/platform/settings', () => ok({ DOMAIN_SUFFIX: 'localhost', MODE: 'dev' })),
+  http.get('/api/platform/settings', () => ok(platformSettings)),
+  http.put('/api/platform/settings', async ({ request }) => {
+    const patch = (await request.json()) as Record<string, string>;
+    platformSettings = { ...platformSettings, ...patch };
+    return ok({ updated: Object.keys(patch) });
+  }),
+  http.get('/api/platform/mail', () => ok(consoleMail)),
+  http.put('/api/platform/mail', async ({ request }) => {
+    const { host, port, username, from } = (await request.json()) as Record<string, string>;
+    consoleMail = { configured: true, host, port: Number(port), username, from, updatedAt: new Date().toISOString() };
+    return ok(consoleMail);
+  }),
+  http.delete('/api/platform/mail', () => {
+    consoleMail = { configured: false, host: '', port: 587, username: '', from: '', updatedAt: null };
+    return ok(consoleMail);
+  }),
+  http.post('/api/platform/mail/test', () => ok({ to: 'admin@local' })),
+  http.get('/api/platform/backup-destination', () => ok(backupDestination)),
+  http.put('/api/platform/backup-destination', async ({ request }) => {
+    const { endpoint, region, bucket, accessKeyId } = (await request.json()) as typeof backupDestination;
+    backupDestination = { ...backupDestination, endpoint, region, bucket, accessKeyId, configured: true, updatedAt: new Date().toISOString() };
+    return ok({ ...backupDestination, failed: [] });
+  }),
+  http.delete('/api/platform/backup-destination', () => {
+    backupDestination = { ...backupDestination, configured: false, endpoint: '', bucket: '', accessKeyId: '', updatedAt: null };
+    return ok({ failed: [] });
+  }),
+  http.post('/api/platform/backup-destination/run', () => {
+    backupDestination = { ...backupDestination, lastArchiveAt: new Date().toISOString(), lastArchiveError: null };
+    return ok({ name: 'motherbase-server-2026-07-05T03-00-00-000Z.tar.gz.enc' });
+  }),
   http.get('/api/platform/project-defaults', () =>
     ok({
       defaults: {},
@@ -384,14 +408,17 @@ export const handlers: HttpHandler[] = [
     const user: MockPlatformUser = {
       id: `pu_${Date.now()}`,
       email: typeof body.email === 'string' ? body.email : 'new@example.com',
-      role: isPlatformRole(body.role) && body.role !== 'member' ? body.role : 'developer',
+      role: isPlatformRole(body.role) ? body.role : 'developer',
       projects: Array.isArray(body.projects) ? body.projects.filter((value): value is string => typeof value === 'string') : [],
       disabled: false,
       createdAt: new Date().toISOString(),
     };
     platformUsers = [...platformUsers, user];
-    return ok(user);
+    return ok({ ...user, invitation: mockInvitation() });
   }),
+  http.post('/api/platform/users/:id/invitation', () => ok(mockInvitation())),
+  http.post('/api/platform/password/forgot', () => ok({ sent: true })),
+  http.post('/api/platform/password/reset', () => ok({ email: 'admin@example.com' })),
   http.patch('/api/platform/users/:id', async ({ params, request }) => {
     const patch = asRecord(await request.json().catch(() => ({})));
     platformUsers = platformUsers.map(user => {
@@ -414,11 +441,11 @@ export const handlers: HttpHandler[] = [
 
   // ── Per-project runtime switches ────────────────────────────────────────
   http.get('/api/platform/projects/:id/runtime-options', ({ params }) =>
-    ok(runtimeOptions[String(params.id)] ?? { edgeRuntime: true, realtime: true, autoPauseMinutes: 0 })),
+    ok(runtimeOptions[String(params.id)] ?? { edgeRuntime: true, realtime: true, minio: true, autoPauseMinutes: 0 })),
   http.patch('/api/platform/projects/:id/runtime-options', async ({ params, request }) => {
     const id = String(params.id);
     const patch = asRecord(await request.json().catch(() => ({})));
-    runtimeOptions[id] = { ...(runtimeOptions[id] ?? { edgeRuntime: true, realtime: true, autoPauseMinutes: 0 }), ...patch };
+    runtimeOptions[id] = { ...(runtimeOptions[id] ?? { edgeRuntime: true, realtime: true, minio: true, autoPauseMinutes: 0 }), ...patch };
     return ok(runtimeOptions[id]);
   }),
 
@@ -773,7 +800,7 @@ export const handlers: HttpHandler[] = [
   ...admin('get', '/backups', () => ok({ backups: fx.backups })),
   ...admin('post', '/backups', () => ok({ ok: true })),
   ...admin('post', '/backups/export', () => ok({ ok: true })),
-  ...admin('post', '/backups/restore', () => ok({ ok: true })),
+  ...admin('post', '/backups/restore', () => ok({ safetyBackup: 'motherbase-before-restore-2026-07-05.sql' })),
   ...admin('post', '/backups/clone-staging', () => ok({ ok: true })),
 
   // ── Backups (Studio page) ───────────────────────────────────────────────

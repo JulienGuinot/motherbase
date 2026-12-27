@@ -38,6 +38,7 @@ export interface ProjectSummary {
   storageDomain?: string;
   createdAt?: string;
   status: 'running' | 'stopped';
+  paused?: boolean;
 }
 
 interface IntegrationSecret {

@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { NavLink } from '@/shared/ui/NavLink';
-import { FolderOpen, Users, Gauge, CreditCard, Settings, Plus, type LucideIcon, ScrollText } from 'lucide-react';
+import { FolderOpen, Users, Gauge, Settings, Plus, type LucideIcon, ScrollText } from 'lucide-react';
 import TwoFactorNudge from '@/features/platform/components/TwoFactorNudge';
 import OrgSwitcher from '@/shared/ui/OrgSwitcher';
 import MobileNav from '@/shared/ui/MobileNav';
@@ -13,10 +13,9 @@ import {
   usePlatformMe,
 } from '@/features/platform/hooks/usePlatformAccess';
 import type { PlatformCapability } from '@/shared/lib/api';
-import { usePlatformFeatures } from '@/features/platform/hooks/usePlatformFeatures';
 
 // Organization-level shell for the pre-project area: a left sidebar (Projects /
-// Team / Usage / Billing / Settings) mirroring the per-project product nav, with
+// Team / Usage / Logs / Settings) mirroring the per-project product nav, with
 // each section routed into the outlet. Parity with the Supabase org sidebar.
 const ITEMS: {
   to: string;
@@ -24,14 +23,11 @@ const ITEMS: {
   icon: LucideIcon;
   end?: boolean;
   capability?: PlatformCapability;
-  /** Console feature flag this item depends on. Absent means always shown. */
-  feature?: 'billing';
 }[] = [
   { to: '/', label: 'Projects', icon: FolderOpen, end: true },
   { to: '/team', label: 'Team', icon: Users, capability: 'users.manage' },
   { to: '/usage', label: 'Usage', icon: Gauge },
   { to: '/logs', label: 'Logs', icon: ScrollText },
-  { to: '/billing', label: 'Billing', icon: CreditCard, feature: 'billing' },
   { to: '/settings', label: 'Org settings', icon: Settings },
 ];
 
@@ -39,11 +35,8 @@ export default function OrgLayout({ children }: { children: ReactNode }) {
   const nav = useRouter();
   const meQuery = usePlatformMe();
   const canCreateProject = hasPlatformCapability(meQuery.data, 'project.create');
-  const features = usePlatformFeatures();
   const visibleItems = ITEMS.filter(
-    item =>
-      (!item.capability || hasPlatformCapability(meQuery.data, item.capability)) &&
-      (!item.feature || features[item.feature])
+    item => !item.capability || hasPlatformCapability(meQuery.data, item.capability),
   );
   return (
     <div className="relative flex h-dvh overflow-hidden" style={{ background: 'var(--bg)' }}>

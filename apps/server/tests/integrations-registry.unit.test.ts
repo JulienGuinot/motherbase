@@ -37,7 +37,7 @@ describe('integration catalogue', () => {
   });
 
   it('has at least one webhook receiver and more than one function per provider', () => {
-    expect(WEBHOOKS.length).toBeGreaterThan(5);
+    expect(WEBHOOKS.length).toBeGreaterThan(0);
     for (const integration of INTEGRATIONS) {
       expect(integration.functions.length).toBeGreaterThan(1);
     }
@@ -61,12 +61,8 @@ describe('webhook receivers', () => {
 
   it.each([
     ['stripe', 'stripe-webhook', 'STRIPE_WEBHOOK_SECRET'],
-    ['calendly', 'calendly-webhook', 'CALENDLY_WEBHOOK_SIGNING_KEY'],
     ['github', 'github-webhook', 'GITHUB_WEBHOOK_SECRET'],
-    ['shopify', 'shopify-webhook', 'SHOPIFY_WEBHOOK_SECRET'],
     ['slack', 'slack-events', 'SLACK_SIGNING_SECRET'],
-    ['linear', 'linear-webhook', 'LINEAR_WEBHOOK_SECRET'],
-    ['telegram', 'telegram-webhook', 'TELEGRAM_WEBHOOK_SECRET'],
   ])('%s/%s declares %s as an optional secret', (integrationKey, route, secretName) => {
     const integration = getIntegration(integrationKey)!;
     const secret = integration.secrets.find(s => s.name === secretName);

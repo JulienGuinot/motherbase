@@ -28,6 +28,7 @@ import {
   assertScopedMutation,
   conflictTarget,
   COUNT_COLUMN,
+  deletedIdentity,
   isRestExposable,
   relationSql,
   REST_SCHEMA,
@@ -37,12 +38,6 @@ import {
   type RestModelMeta,
   type RestTarget,
 } from './rest-model';
-
-/** The columns a `deleted` event carries: `id`, or the primary key of a table that has none. */
-function deletedIdentity(target: RestTarget): string[] {
-  const { columns, primaryKey } = target.table;
-  return columns.some(column => column.name === 'id') ? ['id'] : primaryKey;
-}
 
 /** Options a controller may pass down from the request headers. */
 export interface ReadOptions {
@@ -383,7 +378,7 @@ export class RestApiService extends BaseContext {
     const whereSql = parsed.filter ? filterToSql(parsed.filter, ctx).sql : '';
     const filterSql = whereSql ? ` WHERE ${whereSql}` : '';
     const params = ctx.params.values;
-    const identity = deletedIdentity(target);
+    const identity = deletedIdentity(target.table);
     // Realtime decides who may see a row by its `id`. A table without one has no
     // audience to capture: subscribers hear of it only where RLS is not asked.
     const idSql = identity.includes('id') ? '"id", ' : '';

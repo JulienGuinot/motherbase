@@ -49,6 +49,7 @@ The production labels map:
 | Object storage | `STORAGE_DOMAIN` | default | MinIO `9000` |
 | MinIO Console | `MINIO_CONSOLE_DOMAIN` | default | MinIO `9001` |
 | Traefik dashboard | `TRAEFIK_DASHBOARD_HOST` | default | `api@internal` |
+| Anything else | any host | `1` | Console `5502`, which [wakes a paused project](/docs/console/projects/#runtime-options) or answers `404` |
 
 The Console-generated defaults are `<name>.<DOMAIN>`, `<name>-storage.<DOMAIN>`, and `<name>-minio.<DOMAIN>`. An explicitly supplied project domain changes the derived storage suffix according to `apps/server/console/lib/manifest.ts`.
 

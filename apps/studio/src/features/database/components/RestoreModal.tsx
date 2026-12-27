@@ -21,7 +21,7 @@ export function RestoreModal({ target, pending, onClose, onConfirm }: {
           <AlertTriangle size={16} style={{ color: 'var(--amber)', flexShrink: 0, marginTop: 1 }} />
           <p className="text-[12px]" style={{ color: 'var(--text-dim)' }}>
             This will overwrite the current database with the contents of this backup. Existing data not in
-            the snapshot will be lost. This cannot be undone.
+            the snapshot will be lost. A backup of the current database is taken first, so you can come back to it.
           </p>
         </div>
         <Field label="Backup">

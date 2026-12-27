@@ -151,6 +151,8 @@ export interface PlatformProject {
   apiUrl?: string;
   createdAt?: string;
   status: 'running' | 'stopped';
+  /** Stopped by auto-pause; the next request starts it again. */
+  paused?: boolean;
   /** Set on preview branches; they are reached through the branch switcher, not listed as projects. */
   branch?: { parent: string; name: string; status: string };
 }
@@ -196,6 +198,8 @@ export interface CreateProjectInput {
   domain?: string;
   storageDomain?: string;
   corsOrigins?: string;
+  /** false keeps files on the API's volume instead of running MinIO. */
+  minio?: boolean;
   orgId?: string;
 }
 
@@ -224,7 +228,7 @@ export const platform = {
   info: () =>
     api
       .get('/platform/info')
-      .then(r => r.data.data as { mode: string; domainSuffix: string; features?: { billing?: boolean } }),
+      .then(r => r.data.data as { mode: string; domainSuffix: string; newProjects?: { minio: boolean } }),
   version: () =>
     api.get('/platform/version').then(
       r =>
@@ -238,7 +242,6 @@ export const platform = {
           error?: string;
         }
     ),
-  updatePlan: () => api.get('/platform/update/plan').then(r => r.data.data as UpdatePlan),
   getProjectDefaults: () =>
     api.get('/platform/project-defaults').then(r => r.data.data as ProjectDefaultsResponse),
   putProjectDefaults: (defaults: Record<string, Record<string, unknown>>) =>
@@ -255,7 +258,10 @@ export const platform = {
   start: (id: string) => api.post(`/platform/projects/${id}/start`),
   stop: (id: string) => api.post(`/platform/projects/${id}/stop`),
   restart: (id: string) => api.post(`/platform/projects/${id}/restart`),
-  update: (id: string) => api.post(`/platform/projects/${id}/update`),
+  projectRelease: (id: string) => api.get(`/platform/projects/${id}/release`).then(r => r.data.data as ProjectRelease),
+  // Both start the work and answer with where it is; poll projectRelease for the rest.
+  update: (id: string) => api.post(`/platform/projects/${id}/update`).then(r => r.data.data as ProjectRelease),
+  rollback: (id: string) => api.post(`/platform/projects/${id}/rollback`).then(r => r.data.data as ProjectRelease),
   rebuild: (id: string) => api.post(`/platform/projects/${id}/rebuild`),
   projectDns: (id: string) => api.get(`/platform/projects/${id}/dns`).then(r => r.data.data as DnsResult),
   /** Whether the console can reach this project's API yet. See ProjectGate. */
@@ -280,9 +286,11 @@ export const platform = {
   // Console users / RBAC (owner-only on the backend; the UI just calls them).
   users: {
     list: () => api.get('/platform/users').then(r => r.data.data as PlatformUser[]),
-    create: (body: { email: string; password: string; role: PlatformRole; projects?: string[] }) =>
-      api.post('/platform/users', body).then(r => r.data.data as PlatformUser),
-    update: (id: string, patch: { role?: PlatformRole; projects?: string[]; disabled?: boolean; password?: string }) =>
+    /** Without a password: the user is sent, or handed, a link to choose one. */
+    create: (body: { email: string; role: PlatformRole; projects?: string[] }) =>
+      api.post('/platform/users', body).then(r => r.data.data as PlatformUser & { invitation: ConsoleInvitation }),
+    invite: (id: string) => api.post(`/platform/users/${id}/invitation`).then(r => r.data.data as ConsoleInvitation),
+    update: (id: string, patch: { role?: PlatformRole; projects?: string[]; disabled?: boolean }) =>
       api.patch(`/platform/users/${id}`, patch).then(r => r.data.data as PlatformUser),
     revokeSessions: (id: string) => api.delete(`/platform/users/${id}/sessions`),
     remove: (id: string) => api.delete(`/platform/users/${id}`),
@@ -327,14 +335,18 @@ export const platform = {
       .then(r => r.data.data as SupabaseImportSummary),
 };
 
-export interface UpdatePlan {
-  current: string;
-  latest: string | null;
+/** Mirrors ProjectReleaseView in apps/server/console/services/project-release.service.ts. */
+export interface ProjectRelease {
+  current: { version: string | null; image: string };
+  target: { version: string | null; image: string };
+  managed: boolean;
   updateAvailable: boolean;
-  configured: boolean;
-  services: { name: string; from: string; to: string }[];
-  commands: string[];
-  notes: string[];
+  previous: { version: string | null; image: string } | null;
+  status: 'idle' | 'running' | 'done' | 'failed';
+  step: 'backup' | 'switch' | 'check' | 'rollback' | null;
+  error: string | null;
+  backup: string | null;
+  at: string | null;
 }
 
 export interface DefaultableGroup {
@@ -415,7 +427,7 @@ export interface SupabaseImportSummary {
   notes: string[];
 }
 
-export type PlatformRole = 'owner' | 'admin' | 'developer' | 'read_only' | 'member';
+export type PlatformRole = 'owner' | 'admin' | 'developer' | 'read_only';
 export type PlatformCapability =
   | 'project.read'
   | 'project.create'
@@ -449,7 +461,7 @@ export interface PlatformSession {
 }
 
 export function isProjectScopedRole(role: PlatformRole): boolean {
-  return role === 'developer' || role === 'read_only' || role === 'member';
+  return role === 'developer' || role === 'read_only';
 }
 
 export interface PlatformUser {
@@ -474,8 +486,17 @@ export interface PlatformHostMetrics {
   memPercent: number;
 }
 
+export interface ConsoleInvitation {
+  link: string;
+  expiresAt: string;
+  /** Null when it was mailed; otherwise why not, and the link has to be handed over. */
+  mailError: string | null;
+}
+
 /** GET /platform/metrics. Host is null for scoped roles. */
 export interface PlatformMetrics {
+  /** Percent of a project's limits above which the server alerts. */
+  thresholds?: { cpu: number; memory: number };
   host: PlatformHostMetrics | null;
   containers: PlatformContainerStat[];
   projects: ProjectUsage[];
@@ -495,6 +516,8 @@ export interface ProjectRuntimeOptions {
   edgeRuntime: boolean;
   /** Whether the project's API accepts websockets and delivers change events. */
   realtime: boolean;
+  /** Whether files live in the project's own MinIO. Set at creation. */
+  minio: boolean;
   /** Stop the project after this many minutes without a request. 0 = never. */
   autoPauseMinutes: number;
 }

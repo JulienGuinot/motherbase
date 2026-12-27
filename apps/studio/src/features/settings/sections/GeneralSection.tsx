@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { usePlatformConnectInfo } from '@/features/platform/hooks/usePlatform';
 import { DestroyProjectSection } from '@/features/platform/components/backend-control/DestroyProjectSection';
+import { ReleaseSection } from '@/features/platform/components/backend-control/ReleaseSection';
 import { ResourceQuotaSection } from '@/features/platform/components/backend-control/ResourceQuotaSection';
 import { RuntimeServicesSection } from '@/features/platform/components/backend-control/RuntimeSection';
 import { SettingsSection } from '@/features/settings/components/SettingsSection';
@@ -19,7 +20,6 @@ function Mono({ children }: { children: string }) {
 /** The project's identity, its optional services, its resources and the way out. */
 export function GeneralSection() {
   const pid = project.get();
-  const versionQ = useQuery({ queryKey: ['platform-version'], queryFn: platform.version, staleTime: 5 * 60 * 1000, retry: false });
   // The project's real public API URL (built server-side from BASE_HOST), not the
   // console proxy origin. Same source as the Connect page.
   const connectQ = usePlatformConnectInfo();
@@ -30,6 +30,12 @@ export function GeneralSection() {
     queryFn: () => platform.projectConfig(pid!),
     enabled: !!pid,
     retry: false,
+  });
+  // Same key as the Runtime section below.
+  const optionsQ = useQuery({
+    queryKey: ['platform-runtime-options', pid],
+    queryFn: () => platform.projectRuntimeOptions(pid!),
+    enabled: !!pid,
   });
 
   if (!pid) {
@@ -49,11 +55,9 @@ export function GeneralSection() {
         <SettingRow label="API URL" hint="The public endpoint clients call.">
           {apiUrl ? <div className="flex items-center gap-2"><Mono>{apiUrl}</Mono><CopyButton value={apiUrl} /></div> : <span className="text-[12px]" style={{ color: 'var(--text-mute)' }}>…</span>}
         </SettingRow>
-        <SettingRow label="Motherbase version">
-          <span className="mono text-[12px]" style={{ color: 'var(--text-mute)' }}>{versionQ.data ? `v${versionQ.data.current}` : '…'}</span>
-        </SettingRow>
       </Section>
 
+      <ReleaseSection pid={pid} />
       <RuntimeServicesSection pid={pid} />
       <ResourceQuotaSection pid={pid} />
 
@@ -64,7 +68,9 @@ export function GeneralSection() {
           bodyClassName="space-y-3"
         >
           <SettingRow label="API domain"><Mono>{configQ.data.domain}</Mono></SettingRow>
-          <SettingRow label="Storage domain"><Mono>{configQ.data.storageDomain}</Mono></SettingRow>
+          {optionsQ.data?.minio !== false && (
+            <SettingRow label="Storage domain"><Mono>{configQ.data.storageDomain}</Mono></SettingRow>
+          )}
           <SettingRow label="API image"><Mono>{configQ.data.apiImage}</Mono></SettingRow>
           <SettingRow label="Certificate resolver"><Mono>{configQ.data.certResolver}</Mono></SettingRow>
         </Section>

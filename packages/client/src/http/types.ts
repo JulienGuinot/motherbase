@@ -6,6 +6,8 @@ export interface RequestOptions {
     body?: unknown;
     /** Multipart body. Mutually exclusive with `body`. */
     form?: FormData;
+    /** Sent as it is, with its own content type unless a header names one. */
+    rawBody?: BodyInit;
     /** Skip attaching the Authorization header (used by auth endpoints). */
     anonymous?: boolean;
     /** Abort the request when this signal fires (`.abortSignal(signal)`). */

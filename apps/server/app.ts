@@ -274,20 +274,26 @@ app.use(createCookieOriginGuard(loadCorsSettings));
 registerStorageProtocolRoutes(app, {
   resumable: () => container.resolve('ResumableUploadService'),
   s3: () => container.resolve('S3ProtocolService'),
+  storage: () => container.resolve('StorageService'),
 });
+
+// An edge function reads its own body, of any type, once its caller is let in
+// (middlewares/edge-body.ts).
+const unlessEdge = (parser: express.RequestHandler): express.RequestHandler => (req, res, next) =>
+  req.path.startsWith(`${HTTP_ROUTES.edge}/`) ? next() : parser(req, res, next);
 
 // Same `verify` as express.json below, for the same reason: a form-encoded
 // webhook (Twilio signs the sorted form fields) needs the bytes as sent.
 app.use(
-  bodyParser.urlencoded({
+  unlessEdge(bodyParser.urlencoded({
     extended: true,
     verify: (req, _res, buf) => {
       (req as Request & { rawBody?: Buffer }).rawBody = buf;
     },
-  }),
+  })),
 );
 app.use(cookieParser());
-app.use(express.raw());
+app.use(unlessEdge(express.raw()));
 // The CLI's migration workflow sends a whole local migrations directory in one
 // body (`db diff`, `db reset`), which outgrows the 100kb default below on any
 // real project. Parsed here first, the general parser then skips these bodies.
@@ -299,11 +305,11 @@ app.use('/api/admin/db', adminGuard, express.json({ limit: '25mb' }));
 // produces a different digest and every delivery fails to verify. See
 // git-repo.service.ts and the /api/git/webhook route.
 app.use(
-  express.json({
+  unlessEdge(express.json({
     verify: (req, _res, buf) => {
       (req as Request & { rawBody?: Buffer }).rawBody = buf;
     },
-  }),
+  })),
 );
 
 app.get('/docs/sdk.md', (_req: Request, res: Response) => {
@@ -453,7 +459,9 @@ const bootstrap = async () => {
   // Don't advertise readiness before the DB is actually reachable.
   await dbReady;
 
-  if (NODE_ENV !== 'test' && env.REALTIME_ENABLED) {
+  if (NODE_ENV !== 'test') {
+    await container.resolve('TableWatchService').start(io);
+    // With realtime off too: it also delivers the webhooks of writes made in SQL.
     await container.resolve('RealtimeOutboxSchedulerService').start();
   }
 

@@ -1,4 +1,6 @@
 import path from 'path';
+import { SLUG_RE } from '../constants/regex.constants';
+import { serverImages } from './lib/release';
 // Shared with config/env.ts so the two configs cannot drift. This module does
 // NOT import config/env.ts: that would validate the project env schema and exit
 // on a missing DATABASE_URL, which the Console has no reason to hold.
@@ -28,6 +30,24 @@ function envFlag(name: string): boolean {
 /** For switches that are on unless turned off: only an explicit "no" counts. */
 function envEnabled(name: string): boolean {
   return !/^(0|false|no)$/i.test(process.env[name]?.trim() ?? '');
+}
+
+const GITHUB_RELEASES = 'https://api.github.com/repos/JulienGuinot/motherbase/releases/latest';
+
+function updateChannel(value: string | undefined): string {
+  const channel = value?.trim() || GITHUB_RELEASES;
+  return /^(off|false|none)$/i.test(channel) ? '' : channel;
+}
+
+/** `acme/app=shop,acme/api=backend`. An entry that names no project is reported and dropped. */
+export function parsePreviewRepos(value = ''): Map<string, string> {
+  const repos = new Map<string, string>();
+  for (const entry of value.split(',').map(part => part.trim()).filter(Boolean)) {
+    const [repo, project] = entry.split('=').map(part => part.trim());
+    if (/^[\w.-]+\/[\w.-]+$/.test(repo) && project && SLUG_RE.test(project)) repos.set(repo.toLowerCase(), project);
+    else console.warn(`PREVIEW_REPOS: ignored "${entry}", expected owner/repo=project`);
+  }
+  return repos;
 }
 
 function resolveAdminPasswordHash(): string {
@@ -64,6 +84,8 @@ export const consoleConfig = {
   scheme: schemeFor(mode),
   domainSuffix: domainSuffixFor(mode, process.env.PLATFORM_DOMAIN_SUFFIX ?? ''),
   port: Number(process.env.CONSOLE_PORT ?? 5500),
+  /** Where Traefik sends requests for a paused project. Reached over the Docker network only. */
+  wakePort: Number(process.env.CONSOLE_WAKE_PORT ?? 5502),
   // No production fallback: this signs console owner sessions, and a hardcoded
   // default is a public credential. Empty in prod is rejected at boot by
   // assertConsoleSecret() rather than at import time (config is imported by
@@ -74,23 +96,17 @@ export const consoleConfig = {
   // Missing means false so existing installations are never locked unexpectedly.
   adminPasswordTemporary: envFlag('CONSOLE_ADMIN_PASSWORD_TEMPORARY'),
   projectsDir: process.env.PROJECTS_DIR ?? defaultProjectsDir,
-  apiImage: process.env.API_IMAGE ?? 'motherbase-api:1.0.0',
+  apiImage: serverImages(process.env).API_IMAGE,
+  // The release projects are created on and updated to. Written by setup.sh.
+  images: serverImages(process.env),
   composeFile: path.resolve(
     process.env.COMPOSE_FILE ?? path.join(__dirname, '..', 'deploy', defaultComposeFile),
   ),
   traefikNetwork: process.env.TRAEFIK_NETWORK ?? 'traefik_proxy',
   certResolver: process.env.CERT_RESOLVER ?? 'letsencrypt',
-  // Self-update release channel: a URL returning the newest published version
-  // (manifest `{ version }`, `{ tags: [...] }`, or a Docker Hub tags response).
-  // Empty = update checks disabled.
-  updateCheckUrl: process.env.UPDATE_CHECK_URL ?? '',
-  // Optional console surfaces. Off by default: a self-hosted install has no
-  // metered vendor billing, so a Billing tab in the default nav is a promise the
-  // product does not make. Operators reselling projects to clients turn it back
-  // on with CONSOLE_BILLING_ENABLED=true.
-  features: {
-    billing: envFlag('CONSOLE_BILLING_ENABLED'),
-  },
+  // Where the newest published version is read from: Motherbase's GitHub releases
+  // unless the operator names another channel. `off` checks nothing.
+  updateCheckUrl: updateChannel(process.env.UPDATE_CHECK_URL),
   // Off, the Console serves its API alone and is driven by the CLI. Next.js is
   // then never loaded, about a third of this process's memory.
   studioEnabled: envEnabled('CONSOLE_STUDIO_ENABLED'),
@@ -99,23 +115,20 @@ export const consoleConfig = {
   newProjects: {
     edgeRuntime: envEnabled('PROJECT_EDGE_RUNTIME_DEFAULT'),
     realtime: envEnabled('PROJECT_REALTIME_DEFAULT'),
+    minio: envEnabled('PROJECT_MINIO_DEFAULT'),
     // `dedicated` sizes the first project to the server instead of the small tier.
     sizing: process.env.PROJECT_SIZING === 'dedicated' ? 'dedicated' as const : 'shared' as const,
   },
-  // Preview projects: one isolated stack per pull request. Off unless a webhook
-  // secret is configured, because a receiver with no secret verifies nothing.
+  // A branch per pull request (services/preview.service.ts). Off without a
+  // webhook secret, since a receiver with no secret verifies nothing, and
+  // without a repository: an open receiver would let anyone who learns the URL
+  // spend this host's disk.
   preview: {
-    enabled: envFlag('PREVIEW_ENABLED') && Boolean(process.env.PREVIEW_GITHUB_SECRET),
     secret: process.env.PREVIEW_GITHUB_SECRET ?? '',
-    // Needed only to post the "preview ready" comment back on the PR.
+    // Needed only to comment on the pull request.
     githubToken: process.env.PREVIEW_GITHUB_TOKEN ?? '',
-    // `owner/repo`, comma separated. Empty means no repository may provision:
-    // an open receiver would let anyone who learns the URL spend this host's disk.
-    repoAllowlist: (process.env.PREVIEW_REPO_ALLOWLIST ?? '')
-      .split(',')
-      .map(entry => entry.trim())
-      .filter(Boolean),
-    // Sweeps stacks whose teardown webhook never arrived. 0 disables the sweep.
+    repos: parsePreviewRepos(process.env.PREVIEW_REPOS),
+    // Hours without a push before a branch is deleted. 0 keeps them.
     ttlHours: Number(process.env.PREVIEW_TTL_HOURS ?? 72),
   },
 };

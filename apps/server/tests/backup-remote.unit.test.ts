@@ -3,7 +3,14 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { Readable, Writable } from 'stream';
-import { BackupRemote } from '../services/admin/backup-remote';
+import { BackupRemote as Remote } from '../services/admin/backup-remote';
+
+const target = { bucket: 'backups', prefix: 'acme/' };
+class BackupRemote extends Remote {
+  constructor(client: any) {
+    super(client, target);
+  }
+}
 
 /** Fake S3 client that records commands and answers by command class name. */
 function fakeS3(objects: { Key: string; Size: number; LastModified: Date }[] = []) {
@@ -37,7 +44,7 @@ describe('BackupRemote', () => {
     expect(sent[0].constructor.name).toBe('PutObjectCommand');
     expect(sent[0].input.Bucket).toBe('backups'); // BACKUP_BUCKET default
     expect(sent[0].input.Bucket).not.toBe('public');
-    expect(sent[0].input.Key).toBe('motherbase-db.sql');
+    expect(sent[0].input.Key).toBe('acme/motherbase-db.sql');
     expect(sent[0].input.ContentLength).toBe(Buffer.byteLength('dump-bytes'));
     expect(sent[0].input.Body).toBeInstanceOf(Readable);
     await fs.unlink(tmp).catch(() => {});
@@ -45,11 +52,11 @@ describe('BackupRemote', () => {
 
   it('pruneRemote keeps exactly N newest and deletes the rest', async () => {
     const objects = [
-      { Key: 'a', Size: 1, LastModified: new Date('2026-01-01') },
-      { Key: 'b', Size: 1, LastModified: new Date('2026-01-05') },
-      { Key: 'c', Size: 1, LastModified: new Date('2026-01-03') },
-      { Key: 'd', Size: 1, LastModified: new Date('2026-01-04') },
-      { Key: 'e', Size: 1, LastModified: new Date('2026-01-02') },
+      { Key: 'acme/a', Size: 1, LastModified: new Date('2026-01-01') },
+      { Key: 'acme/b', Size: 1, LastModified: new Date('2026-01-05') },
+      { Key: 'acme/c', Size: 1, LastModified: new Date('2026-01-03') },
+      { Key: 'acme/d', Size: 1, LastModified: new Date('2026-01-04') },
+      { Key: 'acme/e', Size: 1, LastModified: new Date('2026-01-02') },
     ];
     const { client, sent } = fakeS3(objects);
     const remote = new BackupRemote(client);
@@ -61,12 +68,12 @@ describe('BackupRemote', () => {
     const deleteCmds = sent.filter(c => c.constructor.name === 'DeleteObjectsCommand');
     expect(deleteCmds).toHaveLength(1);
     expect(deleteCmds[0].input.Bucket).toBe('backups');
-    expect(deleteCmds[0].input.Delete.Objects.map(({ Key }: any) => Key).sort()).toEqual(['a', 'c', 'e']);
+    expect(deleteCmds[0].input.Delete.Objects.map(({ Key }: any) => Key).sort()).toEqual(['acme/a', 'acme/c', 'acme/e']);
   });
 
   it('paginates S3 listings with ContinuationToken beyond 1,000 objects', async () => {
     const firstPage = Array.from({ length: 1_000 }, (_, index) => ({
-      Key: `backup-${index}`,
+      Key: `acme/backup-${index}`,
       Size: index,
       LastModified: new Date('2026-01-01'),
     }));
@@ -75,7 +82,7 @@ describe('BackupRemote', () => {
         return { Contents: firstPage, NextContinuationToken: 'page-2' };
       }
       return {
-        Contents: [{ Key: 'backup-1000', Size: 1_000, LastModified: new Date('2026-01-02') }],
+        Contents: [{ Key: 'acme/backup-1000', Size: 1_000, LastModified: new Date('2026-01-02') }],
       };
     });
     const remote = new BackupRemote({ send } as any);
@@ -126,7 +133,7 @@ describe('BackupRemote', () => {
 
   it('deletes in S3 batches with at most four requests in flight', async () => {
     const objects = Array.from({ length: 5_001 }, (_, index) => ({
-      Key: `backup-${index}`,
+      Key: `acme/backup-${index}`,
       Size: 1,
       LastModified: new Date(index),
     }));
@@ -152,7 +159,7 @@ describe('BackupRemote', () => {
   it('surfaces per-object S3 deletion errors', async () => {
     const send = vi.fn(async (command: any) =>
       command.constructor.name === 'ListObjectsV2Command'
-        ? { Contents: [{ Key: 'broken', Size: 1, LastModified: new Date() }] }
+        ? { Contents: [{ Key: 'acme/broken', Size: 1, LastModified: new Date() }] }
         : { Errors: [{ Key: 'broken', Code: 'AccessDenied' }] }
     );
     const remote = new BackupRemote({ send } as any);

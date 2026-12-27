@@ -9,6 +9,102 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
+## [Unreleased]
+
+After updating the server, update each project from its **Settings > General >
+Version**: they no longer move on their own.
+
+- Changed: updating the server leaves every project on its release. `setup.sh`
+  used to restart the API of each running project on the new one.
+- Updating a project backs up its database, switches the API, edge runtime and
+  PostgreSQL together, and goes back by itself if the API does not answer.
+  `motherbase projects rollback` undoes one that succeeded.
+- A Motherbase migration that fails no longer keeps every release, the previous
+  one included, from starting.
+- The Console says when a new release is out without being configured. It reads
+  Motherbase's GitHub releases; `UPDATE_CHECK_URL=off` turns that off.
+- Fixed: a project's own `API_IMAGE` was ignored: the server's always won.
+- Fixed: restoring a backup over the project it came from. It stopped at
+  `schema "auth" already exists` and changed nothing. A restore now empties the
+  database and loads the dump in one transaction, works with dumps already
+  taken, and saves the current database first. The staging clone had the same
+  defect.
+- Backups leave the server. Set one S3 destination in **Org settings > Backups**
+  and every project copies its nightly dump and its changed files there. Nightly
+  dumps are now on by default in Console projects.
+- The Console archives every project's encryption key and its own accounts to
+  the same place once a day, encrypted with a recovery passphrase.
+- The newest dump is restored into a scratch database every week to prove that
+  it can be.
+- Off-site copies are refused when the only S3 storage is the project's own
+  MinIO: they reported success and stayed on the same disk.
+- Edge functions stream their response, and carry bytes both ways: an image used
+  to come out corrupted. A request body can be of any type, up to
+  `MAX_UPLOAD_MB`.
+- The `websocket` and `image-transform` function templates are gone: neither
+  could run here. Storage resizes images on its own. A `streaming` one is new.
+- A project stopped by auto-pause starts again on the next request, which waits
+  for it. It used to answer `404` until someone pressed **Start**.
+- Webhooks and `postgres_changes` hear every write to a `public` table. They used
+  to hear only the REST API: an `rpc()` function, a trigger, a cron job, the SQL
+  editor and a direct connection were silent. A webhook on `*` receives more
+  than before.
+- MinIO is optional. A project created with **Run MinIO for file storage** off
+  (`projects create --minio off`) keeps its files on the API's volume: one
+  container and 256 MB less, and no download of its image.
+- The `local` storage driver signs download and upload URLs, enforces a quota
+  (`STORAGE_QUOTA_GB`), and answers `https` URLs in production.
+- Fixed: the S3 endpoint shown in Storage and signed image URLs were `http` on a
+  project served over `https`.
+- Invite Console users by email: they choose their own password from a link. The
+  sign-in page has a **Forgot your password?**. Without a mail server, the link
+  is shown to the owner to pass on.
+- The Console sends alerts by email as well as by webhook, set in **Org settings >
+  Notifications**: a project that stopped answering, a failed backup or job, a
+  server disk filling up, a project at its limits, and when each is over.
+- Changed: the JSON body of a plain alert webhook is now `kind`, `project`,
+  `title`, `detail`, `resolved`, `at`.
+- Changed: CPU and memory alert thresholds are one server setting. The Projects
+  page used to keep its own in the browser.
+- A single failed backup now raises a job alert, instead of three in a row.
+- Fixed: the organization's AI key never reached the projects. It was written to
+  `.env.prod`, and the Compose file did not pass it to the API.
+- Fixed: changing an organization's AI key or a custom domain started projects
+  that were stopped.
+- Removed: the Billing page of Studio and `CONSOLE_BILLING_ENABLED`. It was off
+  by default and billed nothing.
+- Fixed: on a Console install, a push to the connected GitHub repository
+  deployed nothing: the webhook was registered on the Console's address. Choose
+  the repository again (**Database > Migrations > Change**) to register it anew.
+- Changed: a pull request opens a **branch** of the project its repository is
+  mapped to, with that project's schema and the pull request's own migrations.
+  It used to open an empty project, and the shipped Compose file passed none of
+  the settings that turned it on. `PREVIEW_REPOS=owner/repo=project` replaces
+  `PREVIEW_ENABLED` and `PREVIEW_REPO_ALLOWLIST`. Pull requests from forks are
+  refused: the branch runs their SQL.
+- Fixed: merging or rebasing a branch gave its migrations new versions, so the
+  next `db push` or Git deploy of the same files ran them a second time.
+- Removed: vanity subdomains, a second name under the platform domain. Change
+  the project's domain, or add a custom one. One that is active keeps working.
+- Removed: the `file_fdw` wrapper, which read files of the database container
+  that nothing could put there. A server made with it can still be dropped.
+- Studio: enumerated types, roles, column privileges and publications are under
+  **Database > Advanced**.
+- The integration catalogue is down to Stripe, Slack, Resend, GitHub, OpenAI and
+  Anthropic. The fifteen others are recipes to paste, in the docs under **Edge
+  function recipes**. Functions already installed from them keep running, with
+  their secrets, and are managed under Edge Functions.
+- Console: the role `member` is gone. It granted exactly what `developer` does;
+  accounts that have it are shown and treated as `developer`, and the users API
+  no longer accepts it. Organization membership roles are unchanged.
+- CLI: one name per command. `backups list|create|restore|config` replaces
+  `db backup`, `db backups` and `db restore`, `functions download` replaces
+  `functions pull`, and `migration` replaces `migrations`. The old names still
+  run, say the new one on stderr, and are out of the help and the reference.
+- SDK: `client.db` is frozen. It stays supported; new query features go to
+  `from()` only. `realtime.watchTable()`, already deprecated, goes in the next
+  major version.
+
 ## [1.5.0] - 2026-12-23
 
 Update the Console and the projects together: on a project that runs an older

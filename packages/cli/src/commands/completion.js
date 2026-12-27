@@ -3,7 +3,7 @@
 // `completion <shell>`: a completion script generated from the command
 // registry, so it can never list a command that does not exist.
 
-const { requireArg } = require('./_util');
+const { requireArg, visibleNames } = require('./_util');
 const { CliError } = require('../context');
 
 // Every command path that has children, with those children:
@@ -12,7 +12,7 @@ const { CliError } = require('../context');
 function commandPaths(registry) {
   const out = [];
   const walk = (path, subcommands) => {
-    const names = Object.keys(subcommands);
+    const names = visibleNames(subcommands);
     out.push({ path, children: names.map(name => ({ name, summary: subcommands[name].summary || '' })) });
     for (const name of names) {
       const sub = subcommands[name].subcommands;

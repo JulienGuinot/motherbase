@@ -6,7 +6,6 @@ import { useToast } from '@/shared/lib/toast';
 import { confirmDialog } from '@/shared/ui/ConfirmDialog';
 import {
   wrappersApi,
-  type CreateForeignTableInput,
   type CreateServerInput,
   type ForeignServer,
   type ForeignTable,
@@ -53,11 +52,6 @@ export function useWrappersAdmin() {
     onSuccess: tables => succeed(`${tables.length} foreign table${tables.length === 1 ? '' : 's'} imported`),
     onError: fail('Import failed'),
   });
-  const createTable = useMutation({
-    mutationFn: (input: CreateForeignTableInput) => wrappersApi.createTable(input),
-    onSuccess: table => succeed(`${table.schema}.${table.name} created`),
-    onError: fail('Could not create the table'),
-  });
   const dropServer = useMutation({
     mutationFn: (server: ForeignServer) => wrappersApi.dropServer(server.name),
     onSuccess: () => succeed('Server deleted'),
@@ -74,7 +68,6 @@ export function useWrappersAdmin() {
     createServer,
     setCredentials,
     importSchema,
-    createTable,
     confirmDropServer: async (s: ForeignServer) => {
       const ok = await confirmDialog({
         title: `Delete foreign server "${s.name}"?`,
@@ -88,7 +81,7 @@ export function useWrappersAdmin() {
     confirmDropTable: async (t: ForeignTable) => {
       const ok = await confirmDialog({
         title: `Delete foreign table ${t.schema}.${t.name}?`,
-        description: 'Only the local definition is dropped; the remote table or file is untouched.',
+        description: 'Only the local definition is dropped; the remote table is untouched.',
         confirmLabel: 'Delete table',
         tone: 'danger',
       });

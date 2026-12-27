@@ -6,7 +6,7 @@ const { output, alias, requireArg } = require('./_util');
 const { CliError } = require('../context');
 const { outputFormat } = require('../format');
 
-const LIFECYCLE = ['start', 'stop', 'restart', 'update', 'rebuild'];
+const LIFECYCLE = ['start', 'stop', 'restart', 'rebuild'];
 
 function parseSwitch(flags, name) {
   const value = flags[name];
@@ -36,14 +36,47 @@ function lifecycleCmd(action) {
   };
 }
 
+const RELEASE_POLL_MS = 2000;
+const versionOf = release => release.version || release.image;
+
+// Update and rollback answer at once and go on in the Console. Follow them, so
+// the command's exit code is the result a script needs.
+async function followRelease(ctx, id, action) {
+  let view = await api.consoleRequest(ctx, 'POST', `/projects/${id}/${action}`);
+  while (view.status === 'running') {
+    await new Promise(resolve => { setTimeout(resolve, RELEASE_POLL_MS); });
+    view = await api.consoleRequest(ctx, 'GET', `/projects/${id}/release`);
+  }
+  if (view.status === 'failed') throw new CliError(`${id}: ${view.error}`);
+  return view;
+}
+
 const subcommands = {
+  update: {
+    summary: "Move a project to this server's release, after backing it up",
+    usage: 'motherbase projects update <id>',
+    async run(ctx, args) {
+      const id = requireArg(args[0], 'id');
+      const data = await followRelease(ctx, id, 'update');
+      output(ctx, data, (d, ui) => ui.success(`${id} runs ${versionOf(d.current)}${d.backup ? ` (database saved as ${d.backup})` : ''}`));
+    },
+  },
+  rollback: {
+    summary: 'Put a project back on the release it ran before its last update',
+    usage: 'motherbase projects rollback <id>',
+    async run(ctx, args) {
+      const id = requireArg(args[0], 'id');
+      const data = await followRelease(ctx, id, 'rollback');
+      output(ctx, data, (d, ui) => ui.success(`${id} runs ${versionOf(d.current)} again`));
+    },
+  },
   list: {
     summary: 'List all projects on the console',
     usage: 'motherbase projects list',
     async run(ctx) {
       const data = await api.consoleRequest(ctx, 'GET', '/projects');
       output(ctx, data, (rows, ui) =>
-        ui.table(Array.isArray(rows) ? rows : [], [
+        ui.table((Array.isArray(rows) ? rows : []).map(row => (row.paused ? { ...row, status: 'paused' } : row)), [
           { key: 'name', label: 'NAME' },
           { key: 'status', label: 'STATUS' },
           { key: 'domain', label: 'DOMAIN' },
@@ -53,10 +86,12 @@ const subcommands = {
   },
   create: {
     summary: 'Create a new project',
-    usage: 'motherbase projects create <name> [--domain <domain>] [--edge-functions on|off] [--realtime on|off]',
+    usage: 'motherbase projects create <name> [--domain <domain>] [--edge-functions on|off] [--realtime on|off] [--minio on|off]',
     async run(ctx, args, flags) {
       const name = requireArg(args[0], 'name');
       const body = { name, ...runtimeFlags(flags) };
+      // Only here: it cannot be changed once the project holds files.
+      if (flags.minio !== undefined) body.minio = parseSwitch(flags, 'minio');
       if (flags.domain) body.domain = flags.domain;
       const data = await api.consoleRequest(ctx, 'POST', '/projects', { body });
       output(ctx, data, (d, ui) => ui.success(`Created project ${name}${d && d.domain ? ` at ${d.domain}` : ''}`));
@@ -139,6 +174,7 @@ const subcommands = {
     usage: 'motherbase projects runtime <id> [--edge-functions on|off] [--realtime on|off] [--auto-pause minutes]',
     async run(ctx, args, flags) {
       const id = requireArg(args[0], 'id');
+      if (flags.minio !== undefined) throw new CliError('--minio is chosen when the project is created: motherbase projects create <id> --minio on|off');
       const body = runtimeFlags(flags);
       if (flags['auto-pause'] !== undefined) body.autoPauseMinutes = Number(flags['auto-pause']);
       const method = Object.keys(body).length ? 'PATCH' : 'GET';
@@ -155,6 +191,6 @@ subcommands['api-keys'] = alias(keys.subcommands.list, 'motherbase projects api-
 
 module.exports = {
   summary: 'Manage projects on the Platform Console',
-  usage: 'motherbase projects <list|create|start|stop|restart|update|rebuild|delete|logs|info|limits|runtime|api-keys> ...',
+  usage: 'motherbase projects <list|create|start|stop|restart|update|rollback|rebuild|delete|logs|info|limits|runtime|api-keys> ...',
   subcommands,
 };

@@ -88,7 +88,8 @@ Note that generated projects get `CONSOLE_SQL_ENABLED=true`: the SQL editor is o
 | `start` | `start` | |
 | `stop` | `stop` | |
 | `restart` | `restart` | |
-| `update` | `pull` then `up` | Per project — you choose when each one moves |
+| `update` | dump, `up` on the server's images, health check | Per project: you choose when each one moves. Goes back on its own if the API does not answer |
+| `rollback` | the same, to the previous images | See [Updates](/docs/getting-started/updates/#rollback) |
 | `rebuild` | `rebuild` | |
 | `destroy` | `down`, then `rm -rf` the project directory | **Removes the project's data** |
 | `logsFor` | `logs` | Not audited as a mutation |
@@ -102,13 +103,14 @@ Every action for a given project is **serialized through a per-project queue** (
 
 ## Runtime options
 
-Three per-project switches, under **Project Settings → General → Services** in the Console, with
+What a project runs, under **Project Settings → General → Services** in the Console, with
 `motherbase projects runtime <id>`, and at `/api/platform/projects/:id/runtime-options`. All are stored in the project's `.env.prod`.
 
 | Field | Env var | Default | Effect |
 |---|---|---|---|
 | `edgeRuntime` | `EDGE_RUNTIME_REPLICAS` (`1` / `0`) | `true` | Whether the stack runs the `edge-runtime` container |
 | `realtime` | `REALTIME_ENABLED` | `true` | Whether the API accepts websockets and delivers change events |
+| `minio` | `MINIO_REPLICAS`, `MINIO_PULL_POLICY`, `STORAGE_DRIVER` | `true` | Whether files live in the project's own MinIO. Set at creation, read-only after |
 | `autoPauseMinutes` | `AUTO_PAUSE_MINUTES` | `0` (never) | Stop the stack after this long without a request. `0`, or 5 minutes to 30 days |
 
 **Edge runtime.** Compose scales the service from `EDGE_RUNTIME_REPLICAS`, so turning it off
@@ -118,13 +120,29 @@ untouched: while it is off, deploying or invoking one answers "Edge functions ar
 for this project". A project created with `edgeRuntime: false` never starts the container.
 
 **Realtime.** It runs inside the API, so turning it off removes no container: it saves the
-outbox worker (a query every 2 seconds and one open connection) and one insert per REST
-write. Changing it on a running project recreates the API container. While it is off,
+websockets and one insert per REST write. The outbox worker keeps running: it also sends the
+webhooks of writes made in SQL. Changing it on a running project recreates the API container. While it is off,
 websocket clients get a `connect_error` naming the reason and
 `POST /realtime/v1/api/broadcast` answers `503`.
 
 A server set up for [one project](/docs/self-hosting/setup-script/#single-project-server)
-can make `false` the default of the first two for new projects.
+can make `false` the default of the first three for new projects.
+
+### Without MinIO
+
+A project created with `minio: false` (**Advanced → Run MinIO for file storage** in the form,
+`motherbase projects create <name> --minio off`) runs no `minio` container and never downloads
+its image. The API writes files to its own `api_data` volume and serves them from the project's
+domain. Buckets, policies, signed URLs, resumable uploads, the S3 protocol, image transforms and
+offsite backups work the same way.
+
+It saves a container and 256 MB. The trade is that every byte then goes through the API process,
+where MinIO would have sent a signed download itself, so keep MinIO for large or heavily
+downloaded files.
+
+The choice cannot be changed afterwards: the files stay where they were written. To move, create
+another project, restore a backup into it and copy the files, for example with `rclone` between
+the two projects' [S3 endpoints](/docs/platform/storage/). A preview branch follows its parent.
 
 **Auto-pause.** Once a minute the Console looks at each running project that set a delay and
 runs `stop` on the ones idle for longer. A project is in use when any of these is more recent
@@ -139,11 +157,19 @@ The API's clock starts when its process does, so a project that was just started
 delay before it can be paused again. A project whose API does not answer, or runs an image
 that predates `lastActivityAt`, is never paused.
 
+**Waking up.** The next request for a paused project starts it again. Traefik sends the requests
+no running container claims to a small listener in the Console (port `5502`, separate from the
+Console itself), which starts the project, waits for it and passes the request on. The caller
+sees a slow answer, usually a few seconds, instead of an error. Past 60 seconds it gets a `503`
+with `Retry-After`. This covers the project domain, its custom domain and its storage domain.
+
+Three things leave a project paused: a request to `/api/health-check` (it answers `503`, so an
+uptime monitor does not keep the project awake), a request to an admin path, and an operator's
+**Stop**: a project stopped by hand stays stopped.
+
 <Warning>
-Nothing wakes a paused project. Its hostname answers `404` and its cron jobs, scheduled
-functions and scheduled backups do not run until someone presses **Start**. Auto-pause is
-for staging and dormant projects, not for one that has to answer the first request after a
-quiet night.
+A paused project runs no cron job, scheduled function or scheduled backup until something wakes
+it. Any visitor does, robots included.
 </Warning>
 
 ## Config and limits edits
@@ -169,6 +195,7 @@ certResolver      → CERT_RESOLVER
 interface ProjectSummary {
   name; domain; storageDomain; createdAt
   status: 'running' | 'stopped'
+  paused?: true   // stopped by auto-pause
   apiUrl?; storageUrl?
   branch?          // preview branches only
 }
@@ -176,7 +203,7 @@ interface ProjectSummary {
 
 - Directories under `PROJECTS_DIR` containing a readable `manifest.json` are projects; anything else is skipped silently.
 - `status` is `running` when `docker ps` shows a container named `<name>-api…`.
-- `branch` is the manifest's branch record, present on [preview branches](/docs/console/preview-projects/#branches) only.
+- `branch` is the manifest's branch record, present on [branches](/docs/console/branches/) only.
 - `docker ps` is sampled for at most 2 s, which collapses the burst of requests one page load makes.
 - `platformToken(name)` reads `PLATFORM_SERVICE_TOKEN` straight out of `.env.prod` — this is what the [proxy](/docs/console/proxy/) presents to the project API.
 - `apiTarget(name)` / `apiTargets(name)` resolve the container's address on the Traefik network via `docker inspect`.

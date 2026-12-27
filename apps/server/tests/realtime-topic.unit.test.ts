@@ -6,6 +6,7 @@ function topicDeps() {
   return {
     RealtimePostgresService: { register: vi.fn(), unregisterTopic: vi.fn(), unregisterSocket: vi.fn() },
     RealtimePresenceService: { sendStateTo: vi.fn() },
+    TableWatchService: { sync: vi.fn(async () => {}) },
   };
 }
 

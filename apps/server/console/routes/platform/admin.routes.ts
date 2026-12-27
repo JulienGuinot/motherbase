@@ -1,4 +1,4 @@
-import type { Router } from 'express';
+import type { Request, Router } from 'express';
 import { errorMessage } from '../../../lib/errors';
 import { MIN_PASSWORD } from '../../constants';
 import { sessionUser } from '../../auth/session';
@@ -8,6 +8,8 @@ import { fail, ok } from '../../helpers/respond';
 import { PlatformSettingsService } from '../../services/settings.service';
 import { defaultableGroups } from '../../services/project-defaults.service';
 import { parseAuditLimit } from '../../services/audit.service';
+import type { ConsoleMailService } from '../../services/console-mail.service';
+import type { ServerBackupService } from '../../services/server-backup.service';
 import type { PlatformDeps } from './deps';
 import { guarded } from './handlers';
 
@@ -24,6 +26,8 @@ function serverSettings(cfg: PlatformDeps['cfg']) {
     alertWebhookUrl: cfg.alertWebhookUrl ?? '',
     alertCpuThreshold: cfg.alertCpuThreshold ?? '',
     alertMemThreshold: cfg.alertMemThreshold ?? '',
+    alertDiskThreshold: cfg.alertDiskThreshold ?? '',
+    alertEmails: cfg.alertEmails ?? '',
   };
 }
 
@@ -37,9 +41,8 @@ function registerSessionRoutes(r: Router, deps: PlatformDeps): void {
     ok(res, {
       mode: deps.cfg.mode,
       domainSuffix: deps.cfg.domainSuffix,
-      // Absent means off: an older console that predates the flag must not have
-      // the studio assume a surface it cannot serve.
-      features: (deps.cfg as { features?: { billing?: boolean } }).features ?? { billing: false },
+      // What the new-project form starts from (see PROJECT_MINIO_DEFAULT).
+      newProjects: { minio: deps.cfg.newProjects?.minio !== false },
     }),
   );
 
@@ -80,13 +83,6 @@ function registerUpdateRoutes(r: Router, deps: PlatformDeps): void {
     if (!deps.updates) return ok(res, { ...UNCONFIGURED_VERSION, checkedAt: new Date().toISOString() });
     return ok(res, await deps.updates.check());
   }));
-
-  // Selective, guided self-update plan: read-only host commands, no destructive
-  // action (the console has no socket). Owner/admin only, like /dns and /logs.
-  r.get('/update/plan', requireRole('owner', 'admin'), guarded(deps, async (_req, res) => {
-    if (!deps.updates?.plan) return ok(res, { ...UNCONFIGURED_VERSION, services: [], commands: [], notes: [] });
-    return ok(res, await deps.updates.plan());
-  }));
 }
 
 function registerSettingsRoutes(r: Router, deps: PlatformDeps): void {
@@ -125,9 +121,45 @@ function registerSettingsRoutes(r: Router, deps: PlatformDeps): void {
   });
 }
 
+/** Off-site backups. Owner only: it holds credentials every project is then given. */
+function registerBackupRoutes(r: Router, deps: PlatformDeps): void {
+  const owner = requireRole('owner');
+  const route = (handler: (service: ServerBackupService, req: Request) => Promise<unknown>) =>
+    guarded(deps, async (req, res) => {
+      if (!deps.serverBackup) return fail(res, 501, 'server backups are not available');
+      return ok(res, await handler(deps.serverBackup, req));
+    });
+
+  r.get('/backup-destination', owner, route(service => service.view()));
+  r.put('/backup-destination', owner, route(async (service, req) => {
+    const { view, failed } = await service.save(req.body);
+    return { ...view, failed };
+  }));
+  r.delete('/backup-destination', owner, route(service => service.clear()));
+  r.post('/backup-destination/run', owner, route(service => service.archive()));
+}
+
+/** The Console's outgoing mail. Owner only: it holds the mail server's password. */
+function registerMailRoutes(r: Router, deps: PlatformDeps): void {
+  const owner = requireRole('owner');
+  const route = (handler: (service: ConsoleMailService, req: Request) => Promise<unknown>) =>
+    guarded(deps, async (req, res) => {
+      if (!deps.mail) return fail(res, 501, 'console mail is not available');
+      return ok(res, await handler(deps.mail, req));
+    });
+
+  r.get('/mail', owner, route(service => service.view()));
+  r.put('/mail', owner, route((service, req) => service.save(req.body)));
+  r.delete('/mail', owner, route(service => service.clear()));
+  // To the person asking and nobody else: this is not a way to send mail.
+  r.post('/mail/test', owner, route((service, req) => service.sendTest(sessionUser(req)!.email)));
+}
+
 export function registerAdminRoutes(r: Router, deps: PlatformDeps): void {
   registerSessionRoutes(r, deps);
   registerAuditRoutes(r, deps);
   registerUpdateRoutes(r, deps);
   registerSettingsRoutes(r, deps);
+  registerBackupRoutes(r, deps);
+  registerMailRoutes(r, deps);
 }

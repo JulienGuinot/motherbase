@@ -72,7 +72,7 @@ describe('platform admin routes', () => {
     };
     const orchestrator = { readConfig: vi.fn().mockResolvedValue(config) };
     const registry = { get: vi.fn().mockResolvedValue({ name: 'projet-a' }), list: vi.fn() };
-    const sessionUser = { id: 'u-member', email: 'member@example.com', role: 'member', projects: ['projet-a'] };
+    const sessionUser = { id: 'u-member', email: 'member@example.com', role: 'developer', projects: ['projet-a'] };
     const { app } = appWith(baseCfg(), { orchestrator, registry, sessionUser });
 
     const res = await request(app).get('/api/platform/projects/projet-a/config');
@@ -87,7 +87,7 @@ describe('platform admin routes', () => {
     const member = appWith(baseCfg(), {
       orchestrator,
       registry,
-      sessionUser: { id: 'u-member', email: 'member@example.com', role: 'member', projects: ['projet-a'] },
+      sessionUser: { id: 'u-member', email: 'member@example.com', role: 'developer', projects: ['projet-a'] },
     }).app;
     expect((await request(member).patch('/api/platform/projects/projet-a/config').send({ domain: 'new.example.com' })).status).toBe(403);
 
@@ -139,16 +139,17 @@ describe('platform admin routes', () => {
 
   it('GET /metrics returns aggregated usage', async () => {
     const metrics = { perProject: vi.fn().mockResolvedValue({ host: { cpuCount: 4 }, containers: [], projects: [{ project: 'foo', cpuPercent: 1 }] }) };
-    const { app } = appWith(baseCfg(), { metrics });
+    const { app } = appWith({ ...baseCfg(), alertCpuThreshold: '70' }, { metrics });
     const res = await request(app).get('/api/platform/metrics');
     expect(res.status).toBe(200);
     expect(res.body.data.projects[0].project).toBe('foo');
+    expect(res.body.data.thresholds).toEqual({ cpu: 70, memory: 85 });
   });
 
   it('GET /metrics degrades gracefully without a metrics service', async () => {
     const { app } = appWith(baseCfg());
     const res = await request(app).get('/api/platform/metrics');
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ host: null, containers: [], projects: [] });
+    expect(res.body.data).toMatchObject({ host: null, containers: [], projects: [] });
   });
 });

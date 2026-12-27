@@ -15,7 +15,7 @@ export interface FleetLogs {
   entries: FleetLogEntry[];
   /** Projects whose API did not answer (stopped container, unreachable upstream). */
   unreachable: string[];
-  /** True when the console buffer itself was refused (member role) or failed. */
+  /** True when the console buffer itself was refused (project-scoped role) or failed. */
   consoleDenied: boolean;
 }
 

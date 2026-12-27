@@ -105,7 +105,7 @@ See the [RLS guide](/docs/platform/rls) for full policy examples and SQL Editor 
 
 ## Query your data
 
-The SDK offers two ways to query the same tables. Use `client.from('todo')` for a Supabase-style query builder, or `client.db.todo` for Prisma-style methods. Both use the REST API and the caller's PostgreSQL RLS policies; `client.db` does not open a direct database connection or require Prisma.
+The SDK offers two ways to query the same tables. Use `client.from('todo')` for a Supabase-style query builder, or `client.db.todo` for Prisma-style methods. Both use the REST API and the caller's PostgreSQL RLS policies; `client.db` does not open a direct database connection or require Prisma. Prefer `from()` for new code: `client.db` stays supported but gets no new features.
 
 With `from()`, check `{ data, error }`. Writes return `data: null` unless you add `.select()`:
 

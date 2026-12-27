@@ -10,6 +10,9 @@
  * })
  * ```
  *
+ * Frozen: this surface keeps working and gets fixes, and new query features go
+ * to `from()` only.
+ *
  * A second syntax, not a second query engine. Each method translates its
  * arguments into calls on the same `PostgrestQueryBuilder` that `from()`
  * returns (`where: { views: { gt: 100 } }` becomes `.gt('views', 100)`), so

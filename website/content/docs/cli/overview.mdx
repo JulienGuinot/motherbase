@@ -56,18 +56,16 @@ Every command and subcommand the CLI registers (`packages/cli/src/commands`), in
 | `unlink` | Remove the project link from the current directory | — |
 | `status` | Show connection status: console, link, and a project health probe | — |
 | `orgs` | Manage organizations on the Platform Console | `list`, `create` |
-| `projects` | Manage projects on the Platform Console | `list`, `create`, `delete`, `logs`, `info`, `limits`, `runtime`, `start`, `stop`, `restart`, `update`, `rebuild`, `api-keys` |
+| `projects` | Manage projects on the Platform Console | `update`, `rollback`, `list`, `create`, `delete`, `logs`, `info`, `limits`, `runtime`, `start`, `stop`, `restart`, `rebuild`, `api-keys` |
 | `branches` | Manage preview branches of the linked project | `create`, `list`, `get`, `update`, `delete`, `pause`, `unpause`, `reset`, `merge`, `rebase`, `switch` |
 | `domains` | Custom domain for the linked project's API | `create`, `get`, `reverify`, `activate`, `delete` |
-| `vanity-subdomains` | Vanity subdomain under the platform domain | `get`, `check-availability`, `activate`, `delete` |
 | `init` | Scaffold a runnable local stack (compose file, .env, generated secrets) | — |
 | `start` | Start the local docker compose stack | — |
 | `stop` | Stop the local docker compose stack | — |
 | `deploy` | Rebuild and start the local docker compose stack | — |
 | `logs` | Follow logs from the local docker compose stack | — |
-| `db` | Database: tables, SQL, dumps, restores, indexes, types, roles, publications | `tables`, `sql`, `backup`, `restore`, `backups`, `push`, `pull`, `diff`, `reset`, `dump`, `seed`, `indexes`, `types`, `roles`, `column-privileges`, `publications`, `cron`, `lint` |
-| `backups` | List and restore database backups | `list`, `restore` |
-| `migrations` |  | `new`, `list`, `diff`, `get`, `create`, `apply`, `rollback`, `up`, `down`, `repair`, `squash`, `fetch` |
+| `db` | Database: tables, SQL, dumps, indexes, types, roles, publications | `tables`, `sql`, `push`, `pull`, `diff`, `reset`, `dump`, `seed`, `indexes`, `types`, `roles`, `column-privileges`, `publications`, `cron`, `lint` |
+| `backups` | Database backups on the server: take, list, restore, schedule | `list`, `create`, `restore`, `config` |
 | `migration` | Schema migrations: local files and the remote history | `new`, `list`, `diff`, `get`, `create`, `apply`, `rollback`, `up`, `down`, `repair`, `squash`, `fetch` |
 | `import` | Import a Supabase project (schema, data, auth, storage, edge functions, secrets) | — |
 | `test` | Run database tests (pgTAP) | `db` |
@@ -75,7 +73,7 @@ Every command and subcommand the CLI registers (`packages/cli/src/commands`), in
 | `rls` | Row-level security (tables, policies, presets, simulator, lint) | `list`, `enable`, `disable`, `policy`, `preset`, `simulate`, `lint` |
 | `users` | Project auth users | `list`, `get`, `create`, `update`, `delete`, `reset-password`, `promote`, `demote`, `revoke-sessions`, `deactivate`, `impersonate`, `audit` |
 | `storage` | Storage buckets and objects (ss:///bucket/key paths) | `buckets`, `ls`, `cp`, `mv`, `rm` |
-| `functions` | Edge functions (repo files, deploy, invoke, logs) | `list`, `get`, `new`, `deploy`, `pull`, `serve`, `delete`, `invoke`, `logs`, `download` |
+| `functions` | Edge functions (repo files, deploy, invoke, logs) | `list`, `get`, `new`, `deploy`, `download`, `serve`, `delete`, `invoke`, `logs` |
 | `secrets` | Edge function secrets | `list`, `set`, `unset` |
 | `keys` | Project API keys (publishable and secret) | `list`, `create`, `revoke` |
 | `realtime` | Realtime configuration and channels | `config`, `channels` |
@@ -83,7 +81,7 @@ Every command and subcommand the CLI registers (`packages/cli/src/commands`), in
 | `cron` | Scheduled jobs (pg_cron) | `list`, `create`, `delete`, `toggle` |
 | `queues` | Message queues (pgmq) | `list`, `enable`, `expose`, `create`, `drop`, `send`, `read`, `archive`, `purge` |
 | `vault` | Encrypted secrets (Vault) | `list`, `enable`, `create`, `update`, `reveal`, `delete` |
-| `wrappers` | Foreign data wrappers (postgres_fdw, file_fdw) | `list`, `enable`, `create-server`, `drop-server`, `credentials`, `import`, `create-table`, `drop-table` |
+| `wrappers` | Foreign data wrappers (postgres_fdw) | `list`, `enable`, `create-server`, `drop-server`, `credentials`, `import`, `create-table`, `drop-table` |
 | `config` | Project settings groups | `list`, `get`, `set` |
 | `inspect` | Diagnostics: database inspection, report, logs, stats, index-advisor, advisor, shield | `db`, `report`, `logs`, `index-advisor`, `stats`, `performance`, `requests`, `advisor`, `shield` |
 | `snippets` | SQL Editor snippets | `list`, `download` |

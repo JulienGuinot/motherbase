@@ -322,7 +322,7 @@ test('functions deploy names the file it expected when the function is not there
   );
 });
 
-test('functions pull writes deployed source back to disk', async () => {
+test('functions download writes deployed source back to disk', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-fn-'));
   const { fetch } = mockFetch([
     { data: { functions: [{ id: 'fn_a', route: 'alpha', name: 'alpha' }] } },
@@ -332,7 +332,7 @@ test('functions pull writes deployed source back to disk', async () => {
   const flags = { url: 'http://console.test', token: 'tok', project: 'proj1', json: true };
   const ctx = createContext(flags, {}, dir);
   ctx.cwd = dir;
-  await quiet(() => registry.functions.subcommands.pull.run(ctx, [], flags));
+  await quiet(() => registry.functions.subcommands.download.run(ctx, [], flags));
   assert.match(fs.readFileSync(path.join(dir, 'functions', 'alpha', 'index.ts'), 'utf8'), /pulled/);
 });
 

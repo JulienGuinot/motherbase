@@ -118,7 +118,7 @@ const envSchema = z.object({
   EDGE_RUNTIME_CALLBACK_URL: z.string().url().optional().default('http://api:5001'),
   // On by default: storing a secret has no other purpose than being readable
   // by a function, and off-by-default made every Console-installed integration
-  // (Stripe, Resend, Twilio, see config/integrations-registry.ts) fail with
+  // (Stripe, Resend, see config/integrations-registry.ts) fail with
   // `env.X === undefined` and no error. Set to false to withhold secrets from
   // functions; Shield reports when it is on, and escalates to critical in
   // combination with EDGE_PUBLIC_INVOKE_ENABLED.
@@ -169,9 +169,14 @@ const envSchema = z.object({
     .default('false')
     .transform(v => v === 'true'),
   // Dedicated bucket for offsite backup uploads. NEVER the public bucket.
-  BACKUP_BUCKET: z.string().optional().default('backups'),
-  // Optional dedicated offsite S3 credentials. When empty, fall back to the
-  // main S3_* values (same creds, dedicated bucket = the approved design).
+  BACKUP_BUCKET: z.string().optional().transform(v => v || 'backups'),
+  // Days between two test restores of the newest dump. 0 = never.
+  BACKUP_VERIFY_DAYS: numeric(7),
+  // Folder inside the bucket. The Console sets the project name, so every
+  // project of a server can share one bucket.
+  BACKUP_S3_PREFIX: z.string().optional().default(''),
+  // Off-site destination. Empty falls back to the main S3_* values, unless
+  // those point at a server on this machine (see backup-remote.ts).
   BACKUP_S3_ENDPOINT: z.string().optional().default(''),
   BACKUP_S3_REGION: z.string().optional().default(''),
   BACKUP_S3_ACCESS_KEY_ID: z.string().optional().default(''),
@@ -188,6 +193,9 @@ const envSchema = z.object({
 
   // STORAGE_DRIVER selects where uploads go.
   STORAGE_DRIVER: z.enum(['local', 's3']).optional().default('local'),
+  // Ceiling on stored files with the local driver, in GB. 0 = none. With S3 the
+  // store enforces its own (deploy/docker-compose.prod.yml sets MinIO's).
+  STORAGE_QUOTA_GB: z.coerce.number().min(0).optional().default(0),
   S3_ENDPOINT: z.string().optional().default(''),
   S3_REGION: z.string().optional().default('us-east-1'),
   S3_ACCESS_KEY_ID: z.string().optional().default(''),

@@ -6,14 +6,13 @@ import {
   type OutboundRequestOptions,
 } from '../../services/http/outbound-http-client.service';
 
-// Console self-update: CHECK step (non-destructive). Reports the running version
-// and the newest version available on the configured release channel so the
-// console can surface an "update available" banner. Applying the update (pull +
-// recreate + migrate) is a separate, gated step added later.
+// Whether a newer Motherbase is published. Read-only: the Console has no Docker
+// access of its own stack, so applying it is `./deploy/update.sh` on the host.
 //
-// The channel is a single URL (`UPDATE_CHECK_URL`) pointing at whatever the
-// operator publishes their images through. To stay registry-agnostic the check
-// accepts the common JSON shapes rather than speaking one registry's API:
+// The channel is one URL, GitHub's latest release by default (see ../config). An
+// operator who publishes their own images points it at their registry, so the
+// check accepts the common JSON shapes rather than speaking one API:
+//   - { tag_name: "v1.2.3" }: a GitHub release
 //   - { version: "1.2.3" }: a hand-published manifest
 //   - { tags: ["1.0.0", "1.2.3", "latest"] }: a plain tag list
 //   - { results: [{ name: "1.2.3" }] }: Docker Hub tags endpoint
@@ -60,6 +59,7 @@ export function pickLatest(tags: string[]): string | null {
 /** Pull candidate versions out of any of the accepted JSON shapes. */
 export function extractVersions(payload: any): string[] {
   if (!payload || typeof payload !== 'object') return [];
+  if (typeof payload.tag_name === 'string') return [payload.tag_name];
   if (typeof payload.version === 'string') return [payload.version];
   if (Array.isArray(payload.tags)) return payload.tags.filter((t: unknown) => typeof t === 'string');
   if (Array.isArray(payload.results)) {
@@ -78,18 +78,8 @@ export interface UpdateStatus {
   error?: string;
 }
 
-export interface UpdatePlan {
-  current: string;
-  latest: string | null;
-  updateAvailable: boolean;
-  configured: boolean;
-  services: { name: string; from: string; to: string }[];
-  commands: string[];
-  notes: string[];
-}
-
 export interface UpdateServiceDeps {
-  /** Release-channel URL. Empty = not configured (check is a no-op). */
+  /** Release-channel URL. Empty = checks turned off. */
   updateCheckUrl: string;
   /** Override the detected current version (tests / APP_VERSION). */
   version?: string;
@@ -97,10 +87,6 @@ export interface UpdateServiceDeps {
   fetchImpl?: typeof fetch;
   httpClient?: OutboundHttpClientLike;
   timeoutMs?: number;
-  /** Host path to the console stack compose file, shown in guided commands. */
-  stackComposePath?: string;
-  /** Motherbase-built services that move with a release. */
-  stackServices?: string[];
 }
 
 /** Read the console's own version from package.json, once. */
@@ -141,28 +127,38 @@ function fetchHttpClient(fetchImpl: typeof fetch): OutboundHttpClientLike {
   };
 }
 
+const CHECK_TTL_MS = 60_000;
+
 export class UpdateService {
   private readonly current: string;
   private readonly url: string;
   private readonly httpClient: OutboundHttpClientLike;
   private readonly timeoutMs: number;
-  private readonly stackComposePath: string;
-  private readonly stackServices: string[];
+  private last?: { at: number; status: Promise<UpdateStatus> };
 
   constructor(deps: UpdateServiceDeps) {
     this.current = deps.version || process.env.APP_VERSION || readPackageVersion();
     this.url = deps.updateCheckUrl || '';
     this.httpClient = deps.httpClient ?? (deps.fetchImpl ? fetchHttpClient(deps.fetchImpl) : new OutboundHttpClient());
     this.timeoutMs = deps.timeoutMs ?? 5000;
-    this.stackComposePath = deps.stackComposePath || 'deploy/console/docker-compose.yml';
-    this.stackServices = deps.stackServices && deps.stackServices.length ? deps.stackServices : ['console', 'orchestrator'];
   }
 
   currentVersion(): string {
     return this.current;
   }
 
+  /**
+   * Shared for a minute: every open Studio page asks, and GitHub answers 60
+   * anonymous requests an hour per address.
+   */
   async check(): Promise<UpdateStatus> {
+    if (this.last && Date.now() - this.last.at < CHECK_TTL_MS) return this.last.status;
+    const status = this.query();
+    this.last = { at: Date.now(), status };
+    return status;
+  }
+
+  private async query(): Promise<UpdateStatus> {
     const base: UpdateStatus = {
       current: this.current,
       latest: null,
@@ -174,7 +170,11 @@ export class UpdateService {
     if (!this.url) return base;
 
     try {
-      const res = await this.httpClient.request(this.url, { timeoutMs: this.timeoutMs });
+      const res = await this.httpClient.request(this.url, {
+        timeoutMs: this.timeoutMs,
+        // GitHub refuses a request that names no client.
+        headers: { 'User-Agent': 'motherbase-console', Accept: 'application/json' },
+      });
       if (!res.ok) return { ...base, error: `Release channel returned ${res.status}.` };
       const payload = await res.json().catch(() => null);
       const latest = pickLatest(extractVersions(payload));
@@ -186,43 +186,5 @@ export class UpdateService {
     } catch {
       return { ...base, error: 'Release channel is unreachable.' };
     }
-  }
-
-  /**
-   * A selective, guided update plan. Pure over check() + injected display config:
-   * performs NO docker or registry access (the console has no socket). Returns the
-   * exact host commands to pull + recreate only the motherbase console-stack
-   * services and apply migrations. Empty when there is nothing to update.
-   */
-  async plan(): Promise<UpdatePlan> {
-    const status = await this.check();
-    const base: UpdatePlan = {
-      current: status.current,
-      latest: status.latest,
-      updateAvailable: status.updateAvailable,
-      configured: status.configured,
-      services: [],
-      commands: [],
-      notes: [],
-    };
-    if (!status.updateAvailable || !status.latest) return base;
-
-    const services = this.stackServices.map(name => ({ name, from: status.current, to: status.latest! }));
-    const svcArgs = this.stackServices.join(' ');
-    const compose = `docker compose -f ${this.stackComposePath}`;
-    return {
-      ...base,
-      services,
-      commands: [
-        `${compose} pull ${svcArgs}`,
-        `${compose} up -d ${svcArgs}`,
-        `${compose} run --rm console npx prisma migrate deploy`,
-      ],
-      notes: [
-        'Run these on the host where the console stack lives (repo root by default).',
-        'Migrations run against the new image; the first two commands recreate only the motherbase services.',
-        'Pinned third-party images (db/minio/mc) update only when their digest pins change in a release.',
-      ],
-    };
   }
 }

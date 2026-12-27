@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { platform } from '@/shared/lib/api';
 import { project } from '@/shared/lib/project';
 import { useOrgs } from '@/shared/lib/org';
-import { useResourceAlertThresholds } from '@/shared/lib/resourceAlerts';
 import { canCreateProject, hasPlatformCapability, usePlatformMe } from '@/features/platform/hooks/usePlatformAccess';
 import { usePlatformDisk, usePlatformDns, usePlatformMetrics } from '@/features/projects/hooks/useProjects';
 import type { ProjectSummary, ProjectUsage } from '@/features/projects/types';
@@ -26,7 +25,7 @@ export function useProjectFleet() {
   const dns = usePlatformDns();
   const metrics = usePlatformMetrics();
   const disk = usePlatformDisk();
-  const thresholds = useResourceAlertThresholds();
+  const thresholds = metrics.data?.thresholds;
 
   const load = useCallback(() => {
     setLoading(true);
@@ -48,9 +47,10 @@ export function useProjectFleet() {
   for (const usage of metrics.data?.projects ?? []) usageByProject[usage.project] = usage;
 
   const overThreshold = (metrics.data?.projects ?? []).filter(usage => {
+    if (!thresholds) return false;
     const cpu = usage.cpuLimit ? usage.cpuPct ?? 0 : usage.cpuPercent;
     const memory = usage.memLimitBytes ? usage.memPct ?? 0 : usage.memPercent;
-    return cpu >= thresholds.cpuThreshold || memory >= thresholds.memThreshold;
+    return cpu >= thresholds.cpu || memory >= thresholds.memory;
   });
 
   /** Run a runtime action, marking the card busy and reloading afterwards. */
@@ -88,6 +88,7 @@ export function useProjectFleet() {
     canCreate: canCreateProject(me.data),
     canManageRuntime: hasPlatformCapability(me.data, 'runtime.manage'),
     canWriteSettings: hasPlatformCapability(me.data, 'settings.write'),
+    canManageServer: hasPlatformCapability(me.data, 'users.manage'),
     newProject: () => router.push('/new'),
     open: (summary: ProjectSummary) => {
       project.set(summary.name);

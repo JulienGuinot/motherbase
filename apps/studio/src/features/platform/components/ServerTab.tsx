@@ -14,9 +14,6 @@ const SERVER_FIELDS: { key: string; label: string; hint: string }[] = [
   { key: 'domainSuffix', label: 'Domain suffix', hint: 'Base domain for project subdomains' },
   { key: 'certResolver', label: 'Cert resolver', hint: 'Traefik ACME resolver for TLS' },
   { key: 'traefikNetwork', label: 'Traefik network', hint: 'Shared docker network for the proxy' },
-  { key: 'alertWebhookUrl', label: 'Resource alert webhook', hint: 'Discord, Slack or any URL taking a JSON POST. Fires when a project crosses the thresholds below, at most every 15 minutes per project.' },
-  { key: 'alertCpuThreshold', label: 'Alert CPU threshold (%)', hint: '85 when blank' },
-  { key: 'alertMemThreshold', label: 'Alert memory threshold (%)', hint: '85 when blank' },
 ];
 
 export function ServerTab() {

@@ -134,7 +134,8 @@ function LimitsEditor({
     queryFn: () => platform.projectRuntimeOptions(project),
   });
   const edgeRuntime = optionsQ.data?.edgeRuntime ?? true;
-  const services = runningServices(edgeRuntime);
+  const minio = optionsQ.data?.minio ?? true;
+  const services = runningServices({ edgeRuntime, minio });
 
   const host = metricsQ.data?.host ?? null;
   const containers = (metricsQ.data?.containers ?? []).filter(c => c.project === project);
@@ -240,6 +241,11 @@ function LimitsEditor({
             </div>
           );
         })}
+        {!minio && (
+          <div className="border-t hairline px-4 py-3 text-[11px]" style={{ color: 'var(--text-mute)' }}>
+            This project runs without MinIO: the API stores and serves its files, within its own quota.
+          </div>
+        )}
         {!edgeRuntime && (
           <div className="border-t hairline px-4 py-3 text-[11px]" style={{ color: 'var(--text-mute)' }}>
             Edge functions are turned off for this project, so they use no quota. Turn them back on under Runtime.

@@ -12,19 +12,25 @@ import { Orchestrator } from './services/orchestrator.service';
 import { Registry } from './services/registry.service';
 import { UpdateService } from './services/update.service';
 import { platformRouter } from './routes/platform.routes';
-import { proxyRouter } from './routes/proxy.routes';
-import { previewRouter, sweepPreviews } from './routes/preview.routes';
+import { defaultProbe, proxyRouter } from './routes/proxy.routes';
+import { previewRouter } from './routes/preview.routes';
+import { PreviewService } from './services/preview.service';
 import { usersRouter } from './routes/users.routes';
 import { PlatformUsersService } from './services/users.service';
 import { OrgStore } from './services/org-store';
 import { orgsRouter } from './routes/orgs.routes';
+import { ServerBackupService } from './services/server-backup.service';
 import { OrgAiConfigService } from './services/org-ai.service';
 import { LogBuffer } from '../lib/log-buffer';
+import { errorMessage } from '../lib/errors';
 import { DiagnosticsService } from './services/diagnostics.service';
 import { PlatformSettingsService } from './services/settings.service';
 import { ProjectDefaultsStore } from './services/project-defaults.service';
 import { PlatformMetricsService } from './services/metrics.service';
 import { AlertsService } from './services/alerts.service';
+import { ConsoleMailService } from './services/console-mail.service';
+import { WakeService } from './services/wake.service';
+import { createWakeServer } from './wake-server';
 import { AutoPauseService } from './services/auto-pause.service';
 import { proxyMetrics } from './services/proxy-metrics.service';
 import { OrchestrationClient, createOrchestrationExec } from './orchestration/client';
@@ -32,8 +38,12 @@ import { AuditStore } from './services/audit.service';
 import { findStudioDir, mountStudio, STUDIO_MOUNT } from '../lib/studio-next';
 import { projectHostingRouter } from './routes/project-hosting.routes';
 import { BranchService } from './services/branch.service';
+import { releaseTag } from './lib/release';
+import { ProjectReleaseService } from './services/project-release.service';
 import { CustomDomainService } from './services/custom-domain.service';
 import { ProjectAdminClient } from './services/project-admin.client';
+import { AccountLinksService } from './services/account-links.service';
+import { accountLinksRouter } from './routes/account-links.routes';
 import { platformLoginHandler } from './routes/login.routes';
 import { applyHttpHardening, createAuthLimiter } from './http-hardening';
 
@@ -81,6 +91,12 @@ function trustedAuthOrigins(cfg: ConsoleConfig): string[] {
     .filter(Boolean);
 }
 
+/** The address operators open, for the links the Console mails out. */
+function publicConsoleUrl(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg): string {
+  const url = process.env.CONSOLE_BASE_URL || (cfg.mode === 'dev' ? authCfg.baseURL : `${cfg.scheme}://console.${cfg.domainSuffix}`);
+  return url.replace(/\/+$/, '');
+}
+
 function orchestrationExec() {
   const secret = process.env.ORCHESTRATION_SECRET ??
     (process.env.NODE_ENV === 'test' ? 'test-orchestration-secret-at-least-32-characters' : '');
@@ -124,8 +140,19 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
   const metrics = new PlatformMetricsService(exec, cfg.projectsDir);
   const registry = overrides?.registry ?? new Registry(cfg, fsp as any, exec);
   const orchestrator = overrides?.orchestrator ?? new Orchestrator(cfg, fsp as any, exec, undefined, logs);
-  new AlertsService(settings, metrics, registry, orchestrator).start();
-  new AutoPauseService({ registry, orchestrator, admin: new ProjectAdminClient(registry), proxy: proxyMetrics, logs }).start();
+  const admin = new ProjectAdminClient(registry);
+  const mail = new ConsoleMailService(cfg.projectsDir, authCfg.secret);
+  const accountLinks = new AccountLinksService({ users, mail, publicUrl: publicConsoleUrl(cfg, authCfg), logs });
+  const serverBackup = new ServerBackupService({
+    projectsDir: cfg.projectsDir, consoleSecret: authCfg.secret, registry, orchestrator, logs,
+  }).start();
+  const releases = new ProjectReleaseService({ projectsDir: cfg.projectsDir, server: cfg.images, registry, orchestrator, admin, logs });
+  new AlertsService({
+    settings, metrics, registry, orchestrator, admin, releases, serverBackup, mail, logs, adminEmail: () => cfg.adminEmail,
+  }).start();
+  new AutoPauseService({ registry, orchestrator, admin, proxy: proxyMetrics, logs }).start();
+
+  const wake = new WakeService({ registry, orchestrator, probe: defaultProbe, logs });
 
   const orgs = OrgStore.open(cfg.projectsDir);
   await backfillOrgs(orgs, users, registry, logs);
@@ -140,25 +167,28 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
     metrics,
     registry,
     orchestrator,
+    wake,
     orgs,
     // The org-wide AI key. Sealed with the console session secret (see
     // helpers/secret-box) and pushed into each project's .env.prod by the
     // orchestrator, so a project API needs no route back here to read it.
     orgAi: new OrgAiConfigService(orgs, orchestrator, authCfg.secret),
+    serverBackup,
+    mail,
+    accountLinks,
     audit: AuditStore.open(cfg.projectsDir, { maxEntries: Number(process.env.CONSOLE_AUDIT_MAX_ENTRIES) }),
     projectDefaults: new ProjectDefaultsStore(cfg, fsp as any),
     diagnostics: new DiagnosticsService(cfg),
+    releases,
     updates: new UpdateService({
       updateCheckUrl: cfg.updateCheckUrl,
-      stackComposePath: process.env.CONSOLE_STACK_COMPOSE || 'deploy/console/docker-compose.yml',
-      stackServices: (process.env.CONSOLE_STACK_SERVICES || 'console orchestrator').split(/\s+/).filter(Boolean),
     }),
   };
 }
 
 type ConsoleServices = Awaited<ReturnType<typeof createConsoleServices>>;
 
-function mountAuthRoutes(app: Express, { auth, users, audit, logs }: ConsoleServices): void {
+function mountAuthRoutes(app: Express, { auth, users, accountLinks, audit, logs }: ConsoleServices): void {
   const authLimiter = createAuthLimiter();
   // The Better Auth handler owns /api/auth/* and MUST be mounted before
   // express.json(): it reads the raw request body itself.
@@ -175,30 +205,21 @@ function mountAuthRoutes(app: Express, { auth, users, audit, logs }: ConsoleServ
   );
   app.use(cookieParser());
   app.post('/api/platform/login', authLimiter, platformLoginHandler({ auth, users, audit, logs }));
-}
-
-function previewConfig(cfg: ConsoleConfig) {
-  return {
-    enabled: cfg.preview.enabled,
-    repoAllowlist: cfg.preview.repoAllowlist,
-    ttlHours: cfg.preview.ttlHours,
-    secret: cfg.preview.secret,
-    githubToken: cfg.preview.githubToken,
-    scheme: cfg.mode === 'dev' ? 'http' as const : 'https' as const,
-    domainSuffix: cfg.domainSuffix,
-  };
+  app.use('/api/platform', accountLinksRouter({ accountLinks, users, limiter: authLimiter, audit, logs }));
 }
 
 function mountApiRoutes(app: Express, services: ConsoleServices): void {
-  const { cfg, guard, users, registry, orchestrator, orgs, orgAi, logs, audit } = services;
+  const { cfg, guard, users, accountLinks, registry, orchestrator, orgs, orgAi, logs, audit } = services;
+  const branches = new BranchService({ registry, orchestrator, admin: new ProjectAdminClient(registry), orgs, logs });
+  const previews = new PreviewService({ branches, registry, config: cfg.preview, scheme: cfg.scheme, logs });
+  schedulePreviewSweep(previews, logs);
   // Mounted before the session-guarded routers: GitHub has no console account,
   // and this router authenticates by signature instead.
-  app.use('/api/preview', previewRouter({ orchestrator, registry, logs, config: previewConfig(cfg) }));
+  app.use('/api/preview', previewRouter({ previews, config: cfg.preview, logs }));
 
-  const branches = new BranchService({ registry, orchestrator, admin: new ProjectAdminClient(registry), orgs, logs });
   const domains = new CustomDomainService(cfg, fsp as any, orchestrator);
   app.use('/api/platform', projectHostingRouter({ branches, domains, registry, requireSession: guard, logs, audit }));
-  app.use('/api/platform/users', usersRouter({ users, requireSession: guard, logs, audit }));
+  app.use('/api/platform/users', usersRouter({ users, accountLinks, requireSession: guard, logs, audit }));
   app.use('/api/platform/orgs', orgsRouter({ orgs, orgAi, users, requireSession: guard, logs, audit }));
   app.use('/api/platform', platformRouter({ ...services, branches, requireSession: guard }));
   app.use('/api', proxyRouter({ registry, requireSession: guard, logs, audit }));
@@ -238,26 +259,24 @@ async function mountStudioRoutes(app: Express): Promise<void> {
   });
 }
 
-/**
- * Sweep preview stacks whose teardown webhook never arrived: a failed
- * delivery, a deleted repository, or a PR closed while the console was down.
- * Without this those stacks live forever and the operator finds out through
- * disk usage.
- */
-function schedulePreviewSweep({ cfg, orchestrator, registry, logs }: ConsoleServices): void {
-  if (!cfg.preview.enabled || cfg.preview.ttlHours <= 0) return;
-  const previewDeps = { orchestrator, registry, logs, config: cfg.preview };
-  const timer = setInterval(() => {
-    void sweepPreviews(previewDeps).catch(() => undefined);
-  }, 60 * 60 * 1000);
+/** Look every hour for branches whose pull request went quiet (see PreviewService.sweep). */
+function schedulePreviewSweep(previews: PreviewService, logs: LogBuffer): void {
+  if (!previews.enabled) return;
   // Never hold the process open for a housekeeping timer.
-  timer.unref();
+  setInterval(() => {
+    void previews.sweep().catch(error =>
+      logs.push({ level: 'error', source: 'preview', message: `sweep failed: ${errorMessage(error)}` }));
+  }, 60 * 60 * 1000).unref();
 }
 
-export async function createConsoleApp(overrides?: ConsoleOverrides) {
+export async function createConsole(overrides?: ConsoleOverrides) {
   // Mutable copy of the env-derived config, shared by reference across every
   // service. Persisted overrides are merged in; runtime edits mutate it live.
-  const cfg: ConsoleConfig = { ...consoleConfig, ...loadSettingsSync(consoleConfig.projectsDir) };
+  const saved = loadSettingsSync(consoleConfig.projectsDir);
+  // A release tag saved as the default image is the release of the day it was
+  // saved. The server's current one wins; an operator's own image does not move.
+  if (saved.apiImage && releaseTag(saved.apiImage)) delete saved.apiImage;
+  const cfg: ConsoleConfig = { ...consoleConfig, ...saved };
   assertConsoleSecret(cfg);
   const services = await createConsoleServices(cfg, consoleAuthConfig(cfg), overrides);
 
@@ -267,13 +286,19 @@ export async function createConsoleApp(overrides?: ConsoleOverrides) {
   mountApiRoutes(app, services);
   if (cfg.studioEnabled) await mountStudioRoutes(app);
   else mountStudioOffRoutes(app);
-  schedulePreviewSweep(services);
-  return app;
+  return { app, wakeServer: createWakeServer(services.wake) };
+}
+
+export async function createConsoleApp(overrides?: ConsoleOverrides) {
+  return (await createConsole(overrides)).app;
 }
 
 if (require.main === module) {
-  createConsoleApp()
-    .then(app => app.listen(consoleConfig.port, () => console.log(`Console on :${consoleConfig.port}`)))
+  createConsole()
+    .then(({ app, wakeServer }) => {
+      app.listen(consoleConfig.port, () => console.log(`Console on :${consoleConfig.port}`));
+      wakeServer.listen(consoleConfig.wakePort);
+    })
     .catch(err => {
       console.error('[console] failed to start:', err);
       process.exit(1);

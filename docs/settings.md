@@ -37,7 +37,7 @@
 | `storage.policies` | Storage · Policies | 1 | — |
 | `push.fcm` | Push · Firebase | 4 | yes |
 | `push.apns` | Push · APNs | 6 | yes |
-| `backup.schedule` | Backups · Schedule | 4 | — |
+| `backup.schedule` | Backups · Schedule | 5 | — |
 | `data.retention` | Data · Operational log retention | 8 | — |
 | `logs.retention` | Logs · History and retention | 3 | — |
 | `realtime.retention` | Realtime · Retention | 3 | — |
@@ -68,7 +68,7 @@ Max requests per client, per scope, within the rate-limit window. Changes apply 
 | Field | Type | Default | Secret | Notes |
 |---|---|---|---|---|
 | `windowMin` — Window (minutes) | `number` | `15` | — | The period every limit below is counted over. Changing it restarts the current window, so in-flight counters reset to zero. |
-| `global` — Global (req / window / client) | `number` | `1000` | — | — |
+| `global` — Global (req / window / client) | `number` | `5000` | — | — |
 | `auth` — Auth endpoints | `number` | `20` | — | Every /api/auth call together. The per-kind limits (emails, SMS, sign-ins…) are auth.rateLimits. |
 | `restRead` — REST read (GET) | `number` | `300` | — | — |
 | `restWrite` — REST write (POST/PATCH/DELETE) | `number` | `120` | — | — |
@@ -459,7 +459,8 @@ Group key: `backup.schedule`
 | `enabled` — Enabled | `bool` | `false` | — | — |
 | `cron` — Cron expression | `text` | `0 3 * * *` | — | — |
 | `retention` — Retention (keep newest N) | `number` | `7` | — | — |
-| `offsite` — Offsite upload to S3 | `bool` | `false` | — | — |
+| `offsite` — Offsite upload to S3 | `bool` | `false` | — | Copies each dump, and the files that changed, to the BACKUP_S3_* destination. |
+| `verifyDays` — Test restore every (days) | `number` | `7` | — | Restores the newest dump into a scratch database to prove it works. 0 never does. |
 
 ### Data · Operational log retention
 
@@ -578,4 +579,4 @@ A GitHub OAuth App (Settings → Developer settings → OAuth Apps). Its Authori
 |---|---|---|---|---|
 | `clientId` — Client ID | `text` | — | — | — |
 | `clientSecret` — Client secret | `password` | — | yes | — |
-| `callbackUrl` — Authorization callback URL | `text` | — | — | The Studio page GitHub returns the browser to. Its origin is also where the push webhook is delivered. |
+| `callbackUrl` — Authorization callback URL | `text` | — | — | The Studio page GitHub returns the browser to. |

@@ -6,6 +6,7 @@ import { adminOnly } from '../../middlewares/platform-admin.middleware';
 import * as apiResponse from '../../helpers/api-response.helper';
 import { HttpException } from '../../exceptions/http-exception';
 import { env } from '../../config/env';
+import { publicBaseUrl } from '../../lib/public-url';
 import { S3_PROTOCOL_PATH } from '../../lib/storage-protocol-routes';
 
 const createKeySchema = z.object({ description: z.string().trim().min(1).max(200) });
@@ -23,10 +24,9 @@ export default class AdminStorageS3Controller {
   @before(adminOnly)
   async connection(_req: Request, res: Response, next: NextFunction) {
     try {
-      const host = env.BASE_HOST.startsWith('http') ? env.BASE_HOST : `http://${env.BASE_HOST}`;
       return apiResponse.successResponseWithData(res, 'OK', {
         enabled: await this.di.S3ProtocolService.enabled(),
-        endpoint: `${host}${S3_PROTOCOL_PATH}`,
+        endpoint: `${publicBaseUrl()}${S3_PROTOCOL_PATH}`,
         // Any region signs correctly; this is the one to suggest.
         region: env.S3_REGION || 'us-east-1',
         forcePathStyle: true,

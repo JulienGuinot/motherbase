@@ -9,8 +9,8 @@ import {
   GetObjectCommand,
   DeleteObjectsCommand,
   ListObjectsV2Command,
+  CreateBucketCommand,
 } from '@aws-sdk/client-s3';
-import { env } from '../../config/env';
 import { HttpException } from '../../exceptions/http-exception';
 
 export interface RemoteBackup {
@@ -38,7 +38,7 @@ function chunks<T>(items: T[], size: number): T[][] {
   return result;
 }
 
-async function runBounded<T>(items: T[], concurrency: number, task: (item: T) => Promise<void>): Promise<void> {
+export async function runBounded<T>(items: T[], concurrency: number, task: (item: T) => Promise<void>): Promise<void> {
   for (const group of chunks(items, concurrency)) {
     const results = await Promise.allSettled(group.map(task));
     const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
@@ -46,66 +46,94 @@ async function runBounded<T>(items: T[], concurrency: number, task: (item: T) =>
   }
 }
 
-/**
- * Builds an S3 client for offsite backups. Uses the dedicated BACKUP_S3_*
- * credentials when present, otherwise falls back to the main S3_* values
- * (same creds, dedicated bucket = the approved design). `forcePathStyle` keeps
- * MinIO / R2 compatible.
- */
-function makeBackupS3Client(): S3Client {
-  const endpoint = env.BACKUP_S3_ENDPOINT || env.S3_ENDPOINT;
-  const region = env.BACKUP_S3_REGION || env.S3_REGION;
-  const accessKeyId = env.BACKUP_S3_ACCESS_KEY_ID || env.S3_ACCESS_KEY_ID;
-  const secretAccessKey = env.BACKUP_S3_SECRET_ACCESS_KEY || env.S3_SECRET_ACCESS_KEY;
+export interface BackupDestination {
+  endpoint: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  /** Ends with `/` when set. Keeps projects that share one bucket apart. */
+  prefix: string;
+}
+
+/** `forcePathStyle` keeps MinIO and R2 compatible. */
+export function backupS3Client(destination: Omit<BackupDestination, 'bucket' | 'prefix'>): S3Client {
+  const { endpoint, region, accessKeyId, secretAccessKey } = destination;
   return new S3Client({
     region,
     endpoint: endpoint || undefined,
     forcePathStyle: true,
     credentials: { accessKeyId, secretAccessKey },
+    // Several S3-compatible providers refuse the checksum trailers the SDK adds by default.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
   });
 }
 
 /**
- * Thin S3 wrapper scoped to the dedicated backup bucket. Never touches the
- * public bucket. The S3 client is injectable so tests can supply a fake.
+ * Thin S3 wrapper scoped to one project's prefix of the backup bucket. Callers
+ * see keys without the prefix, so no operation here can reach another project's
+ * backups. The S3 client is injectable so tests can supply a fake.
  */
 export class BackupRemote {
-  private readonly client: S3Client;
+  constructor(
+    private readonly client: S3Client,
+    private readonly target: Pick<BackupDestination, 'bucket' | 'prefix'>,
+  ) {}
 
-  constructor(client: S3Client = makeBackupS3Client()) {
-    this.client = client;
+  private object(key: string) {
+    return { Bucket: this.target.bucket, Key: this.target.prefix + key };
   }
 
-  /** Dedicated private bucket for backups: guarded against the public bucket. */
-  bucket(): string {
-    const bucket = env.BACKUP_BUCKET;
-    if (bucket && bucket === env.S3_PUBLIC_BUCKET) {
-      throw new HttpException('BACKUP_BUCKET must not be the public bucket', 500);
+  /** A first backup must not fail because nobody created the bucket by hand. */
+  private async withBucket<T>(send: () => Promise<T>): Promise<T> {
+    try {
+      return await send();
+    } catch (error) {
+      if ((error as { name?: string }).name !== 'NoSuchBucket') throw error;
+      await this.client.send(new CreateBucketCommand({ Bucket: this.target.bucket }));
+      return send();
     }
-    return bucket;
   }
 
   async upload(localPath: string, key: string): Promise<void> {
     const stat = await fs.stat(localPath);
-    const body = createReadStream(localPath);
-    try {
-      await this.client.send(
-        new PutObjectCommand({ Bucket: this.bucket(), Key: key, Body: body, ContentLength: stat.size })
-      );
-    } finally {
-      body.destroy();
-      await finished(body).catch(() => undefined);
-    }
+    await this.withBucket(async () => {
+      const body = createReadStream(localPath);
+      try {
+        await this.put(key, body, stat.size);
+      } finally {
+        body.destroy();
+        await finished(body).catch(() => undefined);
+      }
+    });
   }
 
-  async list(): Promise<RemoteBackup[]> {
+  async put(key: string, body: Readable | string, size: number): Promise<void> {
+    await this.client.send(new PutObjectCommand({ ...this.object(key), Body: body, ContentLength: size }));
+  }
+
+  async open(key: string): Promise<Readable> {
+    return toReadable((await this.client.send(new GetObjectCommand(this.object(key)))).Body);
+  }
+
+  /** Objects directly under `folder` (the backups themselves by default), newest first. */
+  async list(folder = '', { recursive = false } = {}): Promise<RemoteBackup[]> {
     const objects: Array<{ Key?: string; Size?: number; LastModified?: Date }> = [];
     let continuationToken: string | undefined;
 
     do {
       const res = await this.client.send(
-        new ListObjectsV2Command({ Bucket: this.bucket(), ContinuationToken: continuationToken })
-      );
+        new ListObjectsV2Command({
+          Bucket: this.target.bucket,
+          Prefix: this.target.prefix + folder,
+          Delimiter: recursive ? undefined : '/',
+          ContinuationToken: continuationToken,
+        })
+      ).catch((error: { name?: string }) => {
+        if (error.name === 'NoSuchBucket') return { Contents: [], NextContinuationToken: undefined };
+        throw error;
+      });
       objects.push(...(res.Contents ?? []));
       continuationToken = res.NextContinuationToken;
     } while (continuationToken);
@@ -113,7 +141,7 @@ export class BackupRemote {
     return objects
       .filter(o => !!o.Key)
       .map(o => ({
-        key: o.Key as string,
+        key: (o.Key as string).slice(this.target.prefix.length),
         size: Number(o.Size ?? 0),
         lastModified: (o.LastModified ?? new Date(0)).toISOString(),
       }))
@@ -121,8 +149,7 @@ export class BackupRemote {
   }
 
   async download(key: string, destination: string | Writable): Promise<void> {
-    const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket(), Key: key }));
-    const body = toReadable(res.Body);
+    const body = await this.open(key);
     if (typeof destination !== 'string') {
       await pipeline(body, destination);
       return;
@@ -138,17 +165,20 @@ export class BackupRemote {
     }
   }
 
-  /** Keep the newest `retention` objects; delete the rest. */
+  /** Keep the newest `retention` backups; delete the rest. */
   async prune(retention: number): Promise<string[]> {
     const keep = Math.max(0, Math.floor(retention));
-    const all = await this.list(); // newest first
-    const stale = all.slice(keep);
-    const batches = chunks(stale, DELETE_BATCH_SIZE);
-    await runBounded(batches, DELETE_CONCURRENCY, async batch => {
+    const stale = (await this.list()).slice(keep).map(object => object.key);
+    await this.remove(stale);
+    return stale;
+  }
+
+  async remove(keys: string[]): Promise<void> {
+    await runBounded(chunks(keys, DELETE_BATCH_SIZE), DELETE_CONCURRENCY, async batch => {
       const result = await this.client.send(
         new DeleteObjectsCommand({
-          Bucket: this.bucket(),
-          Delete: { Objects: batch.map(({ key }) => ({ Key: key })), Quiet: true },
+          Bucket: this.target.bucket,
+          Delete: { Objects: batch.map(key => ({ Key: this.target.prefix + key })), Quiet: true },
         })
       );
       if (result.Errors?.length) {
@@ -156,6 +186,5 @@ export class BackupRemote {
         throw new HttpException(`Failed to delete remote backups: ${failedKeys}`, 502);
       }
     });
-    return stale.map(o => o.key);
   }
 }

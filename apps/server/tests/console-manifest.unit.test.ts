@@ -46,7 +46,7 @@ describe('buildManifest', () => {
 describe('runtime options', () => {
   it('a new project runs its edge runtime unless asked not to, and round-trips through .env.prod', () => {
     expect(parseRuntimeOptions(renderEnvProd(buildManifest(input, fixedSecret))))
-      .toEqual({ edgeRuntime: true, realtime: true, autoPauseMinutes: 0 });
+      .toEqual({ edgeRuntime: true, realtime: true, minio: true, autoPauseMinutes: 0 });
     expect(renderEnvProd(buildManifest({ ...input, edgeRuntime: false }, fixedSecret)))
       .toContain('EDGE_RUNTIME_REPLICAS=0');
   });
@@ -54,9 +54,17 @@ describe('runtime options', () => {
   it('takes the install defaults for what the creator did not choose, and the creator wins', () => {
     const opts = { runtimeDefaults: { edgeRuntime: false, realtime: false } };
     const inherited = renderEnvProd(buildManifest(input, fixedSecret, opts));
-    expect(parseRuntimeOptions(inherited)).toEqual({ edgeRuntime: false, realtime: false, autoPauseMinutes: 0 });
+    expect(parseRuntimeOptions(inherited)).toEqual({ edgeRuntime: false, realtime: false, minio: true, autoPauseMinutes: 0 });
     const chosen = renderEnvProd(buildManifest({ ...input, realtime: true }, fixedSecret, opts));
-    expect(parseRuntimeOptions(chosen)).toEqual({ edgeRuntime: false, realtime: true, autoPauseMinutes: 0 });
+    expect(parseRuntimeOptions(chosen)).toEqual({ edgeRuntime: false, realtime: true, minio: true, autoPauseMinutes: 0 });
+  });
+
+  it('runs no MinIO container, and pulls no image for it, when the creator leaves it out', () => {
+    const env = renderEnvProd(buildManifest({ ...input, minio: false }, fixedSecret));
+    expect(env).toContain('MINIO_REPLICAS=0');
+    expect(env).toContain('MINIO_PULL_POLICY=never');
+    expect(env).toContain('STORAGE_DRIVER=local');
+    expect(meteredLimits(DEFAULT_LIMITS, parseRuntimeOptions(env))).toMatchObject({ minioCpus: 0, minioMemMb: 0 });
   });
 
   it('reads a hand-edited or out-of-range delay as never, rather than pausing on a typo', () => {
@@ -65,9 +73,9 @@ describe('runtime options', () => {
   });
 
   it('meters a turned-off edge runtime as no quota, keeping its stored limits', () => {
-    const off = meteredLimits(DEFAULT_LIMITS, { edgeRuntime: false });
+    const off = meteredLimits(DEFAULT_LIMITS, { edgeRuntime: false, minio: true });
     expect(off).toEqual({ ...DEFAULT_LIMITS, edgeCpus: 0, edgeMemMb: 0 });
-    expect(meteredLimits(DEFAULT_LIMITS, { edgeRuntime: true })).toEqual(DEFAULT_LIMITS);
+    expect(meteredLimits(DEFAULT_LIMITS, { edgeRuntime: true, minio: true })).toEqual(DEFAULT_LIMITS);
     expect(DEFAULT_LIMITS.edgeCpus).toBeGreaterThan(0);
   });
 

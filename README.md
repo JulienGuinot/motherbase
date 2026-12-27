@@ -95,11 +95,12 @@ One scripted path, and it keeps your project volumes:
 motherbase projects update <id>  # or the Console "Update" action, per project
 ```
 
-`setup.sh` keeps existing environment files, rebuilds the shared images, and
-recreates Traefik and the Console without touching project data. Project updates are
-per project, so a client sitting on a delicate release stays where they are. See
-[Updates](https://www.motherbase.site/docs/getting-started/updates/) for rebuilds,
-migrations and rollback.
+`setup.sh` keeps existing environment files and recreates Traefik and the Console.
+It touches no project: each one stays on its release until you update it, so a client
+sitting on a delicate release stays where they are. A project update backs up the
+database first, and puts the previous release back if the new one does not answer. See
+[Updates](https://www.motherbase.site/docs/getting-started/updates/) for migrations
+and rollback.
 
 ---
 
@@ -272,9 +273,9 @@ get to tell once.
 - **Project Studio**: admin UI for tables, auth, storage, SQL, logs, realtime,
   policies, webhooks, edge functions, settings and connection snippets.
 - **Client SDK**: `@motherbase/client` in `packages/client`.
-- **Preview projects**: one isolated stack per pull request, provisioned from a
-  GitHub webhook and destroyed when the PR closes. See
-  [Preview projects](https://www.motherbase.site/docs/console/preview-projects/).
+- **Branches**: a copy of a project with its own database and URL, created by hand
+  or by a pull request, which brings its migrations and deletes it on close. See
+  [Branches](https://www.motherbase.site/docs/console/branches/).
 - **MCP server**: `motherbase mcp` gives an AI agent your schema, the policy lint,
   the RLS simulator and, with `--write`, real DDL through migrations. See
   [MCP server](https://www.motherbase.site/docs/platform/mcp/).

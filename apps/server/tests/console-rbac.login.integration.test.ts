@@ -34,7 +34,7 @@ async function loadApp(dir: string) {
 async function seedUser(dir: string, u: {
   email: string;
   password: string;
-  role: 'owner' | 'admin' | 'member';
+  role: 'owner' | 'admin' | 'developer';
   disabled?: boolean;
   passwordTemporary?: boolean;
 }) {
@@ -116,7 +116,7 @@ describe('console login + bootstrap', { timeout: SLOW }, () => {
   it('rejects login for a disabled user (401) and accepts an active one', async () => {
     const dir = freshDir();
     await seedUser(dir, { email: 'active@example.com', password: 'activepass1', role: 'owner' });
-    await seedUser(dir, { email: 'blocked@example.com', password: 'blockedpw1', role: 'member', disabled: true });
+    await seedUser(dir, { email: 'blocked@example.com', password: 'blockedpw1', role: 'developer', disabled: true });
 
     // Store already non-empty → env admin is NOT seeded (back-compat no-op).
     process.env.CONSOLE_ADMIN_EMAIL = 'ignored@example.com';
@@ -135,7 +135,7 @@ describe('console login + bootstrap', { timeout: SLOW }, () => {
     expect(readAudit(dir)).toMatchObject([
       { actorId: 'unknown', actorEmail: 'nobody@example.com', actorRole: 'unknown', success: false },
       { actorEmail: 'active@example.com', actorRole: 'owner', success: true },
-      { actorEmail: 'blocked@example.com', actorRole: 'member', success: false, detail: { outcome: 'disabled' } },
+      { actorEmail: 'blocked@example.com', actorRole: 'developer', success: false, detail: { outcome: 'disabled' } },
     ]);
     expect(JSON.stringify(readAudit(dir))).not.toContain('do-not-store-me');
 

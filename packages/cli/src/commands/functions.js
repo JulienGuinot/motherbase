@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const api = require('../api');
 const ui = require('../ui');
-const { output, alias, requireArg, resolveInside } = require('./_util');
+const { output, renamed, requireArg, resolveInside } = require('./_util');
 const { CliError } = require('../context');
 const { templates, DEFAULT_TEMPLATE, findTemplate, renderTemplate } = require('../edge-templates');
 
@@ -182,9 +182,9 @@ const subcommands = {
       output(ctx, { deployed }, (_d, u) => u.success(`Deployed ${deployed.join(', ')}`));
     },
   },
-  pull: {
+  download: {
     summary: 'Write deployed function source back to disk',
-    usage: 'motherbase functions pull [name]',
+    usage: 'motherbase functions download [name]',
     async run(ctx, args) {
       const listing = await api.adminRequest(ctx, 'GET', '/edge-functions');
       const all = (listing && listing.functions) || [];
@@ -293,12 +293,11 @@ const subcommands = {
   },
 };
 
-// Supabase's name for `pull`.
-subcommands.download = alias(subcommands.pull, 'motherbase functions download [name]');
+subcommands.pull = renamed(subcommands.download, 'functions download');
 
 module.exports = {
   summary: 'Edge functions (repo files, deploy, invoke, logs)',
-  usage: 'motherbase functions <list|get|new|deploy|pull|download|serve|delete|invoke|logs> ...',
+  usage: 'motherbase functions <list|get|new|deploy|download|serve|delete|invoke|logs> ...',
   subcommands,
   upsertFunction,
 };

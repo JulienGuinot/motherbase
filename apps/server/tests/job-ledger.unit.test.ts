@@ -33,13 +33,18 @@ const rules = (over: Partial<AlertRules> = {}): AlertRules => ({ ...DEFAULT_ALER
 describe('job alert rules', () => {
   it('fires on N consecutive failures and not on N-1', () => {
     const failures = [1, 2, 3].map(i =>
-      run({ job: 'backup', status: 'failed', startedAt: minutesAgo(i), error: 'disk full' })
+      run({ job: 'retention', status: 'failed', startedAt: minutesAgo(i), error: 'disk full' })
     );
     const alerts = evaluateAlerts(snapshot(failures), rules({ backupRpoHours: 0 }));
     expect(alerts.map(a => a.kind)).toEqual(['consecutive_failures']);
     expect(alerts[0].message).toContain('disk full');
 
     expect(evaluateAlerts(snapshot(failures.slice(0, 2)), rules({ backupRpoHours: 0 }))).toEqual([]);
+  });
+
+  it('fires on the first failed backup', () => {
+    const alerts = evaluateAlerts(snapshot([run({ job: 'backup', status: 'failed', startedAt: minutesAgo(1), error: 'disk full' })]), rules());
+    expect(alerts).toMatchObject([{ kind: 'consecutive_failures', message: 'backup has failed once. Last error: disk full' }]);
   });
 
   it('counts only the most recent streak, so an old failure run does not resurface', () => {

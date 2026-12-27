@@ -29,7 +29,6 @@ const ROLE_CAPABILITIES: Record<UserRole, ReadonlySet<Capability>> = {
     'audit.read',
   ]),
   developer: new Set(['project.read', 'content.write']),
-  member: new Set(['project.read', 'content.write']),
   read_only: new Set(['project.read']),
 };
 

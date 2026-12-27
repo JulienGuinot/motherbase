@@ -259,13 +259,13 @@ describe('Orchestrator', () => {
     const env = 'COMPOSE_PROJECT_NAME=projet-a\nJWT_SECRET=s\nEDGE_RUNTIME_TOKEN=t\n';
 
     it('reads a project that predates the switches as edge on, never paused', async () => {
-      expect(await setup(env).orch.readRuntimeOptions('projet-a')).toEqual({ edgeRuntime: true, realtime: true, autoPauseMinutes: 0 });
+      expect(await setup(env).orch.readRuntimeOptions('projet-a')).toEqual({ edgeRuntime: true, realtime: true, minio: true, autoPauseMinutes: 0 });
     });
 
     it('scales the edge runtime to 0 and reapplies a running stack', async () => {
       const { orch, composeCalls, written } = setup(env);
       const next = await orch.writeRuntimeOptions('projet-a', { edgeRuntime: false }, { apply: true });
-      expect(next).toEqual({ edgeRuntime: false, realtime: true, autoPauseMinutes: 0 });
+      expect(next).toEqual({ edgeRuntime: false, realtime: true, minio: true, autoPauseMinutes: 0 });
       expect(written()).toContain('EDGE_RUNTIME_REPLICAS=0');
       expect(written()).toContain('JWT_SECRET=s');
       expect(composeCalls()).toHaveLength(1);

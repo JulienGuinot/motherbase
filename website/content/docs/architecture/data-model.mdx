@@ -81,7 +81,8 @@ Deletes cascade from `User` to sessions, accounts, two-factor rows, memberships,
 | `EdgeFunction` | `edge_functions` | `name`/`route` unique, `code`, `enabled`, optional `schedule` cron, per-function `memoryLimitMb` / `timeoutMs` (clamped by global ceilings) |
 | `EdgeFunctionLog` | `edge_function_logs` | Per-invocation `status`, `durationMs`, `stdout`, `errorMessage` |
 | `EdgeFunctionSecret` | `edge_function_secrets` | Name/value secrets injected into the sandbox |
-| `RealtimeOutbox` | `realtime_outbox` | Transactional realtime events written by the mutation itself: `model`, `action`, `payloads`, `deleteAudience`, `status`, `attempts`, lease columns |
+| `RealtimeOutbox` | `realtime_outbox` | Row changes to deliver, written in the transaction of the write: `model`, `action`, `payloads`, `deleteAudience`, `destination` (`realtime` or `webhook` when a database trigger queued it), `status`, `attempts`, lease columns |
+| `RealtimeWatchedTable` | `realtime_watched_tables` | Tables with a connected realtime subscriber, so that a write nobody listens to queues nothing |
 | `Device` | `devices` | Push tokens per user with `platform` |
 | `ProjectApiKey` | `project_api_keys` | Publishable and secret project keys: `type`, `prefix`, `tokenHash` (unique, sha256 of the full token), `token` (clear text for publishable keys only, `NULL` for secret keys by CHECK constraint), `revokedAt` |
 | `GitRepoLink` | `git_repo_links` | Single-row (`id` defaults to `"default"`) GitHub link: encrypted `accessToken` and `webhookSecret`, `owner`/`repo`/`branch`, `migrationsPath`, and the last sync's status, message and SHA |

@@ -75,7 +75,7 @@ export class RealtimeOutboxService extends BaseContext {
     payloads: unknown[],
     deleteAudience?: DeleteRealtimeAudience
   ): Promise<void> {
-    // With realtime off no worker drains the outbox: queueing would only fill it.
+    // With realtime off nobody can be subscribed: queueing would be work for nothing.
     if (!payloads.length || !env.REALTIME_ENABLED) return;
     await withOwnerRole(client, async () => {
       await client.query(
@@ -109,6 +109,8 @@ export class RealtimeOutboxService extends BaseContext {
     try {
       if (event.action === DATABASE_BROADCAST_ACTION) {
         this.di.RealtimeTopicService.deliverDatabaseBroadcasts(event.payloads as unknown as DatabaseBroadcast[]);
+      } else if (event.destination) {
+        await this.di.TableEventsService.deliver(event);
       } else {
         await this.di.RealtimeBroadcastService.deliverPersisted(
           { model: event.model, dbName: event.dbName },
@@ -134,7 +136,7 @@ export class RealtimeOutboxService extends BaseContext {
         ' SELECT "id" FROM "platform"."realtime_outbox"',
         ' WHERE ("status" = \'pending\' AND "availableAt" <= NOW())',
         '    OR ("status" = \'processing\' AND "leaseExpiresAt" < NOW())',
-        ' ORDER BY "createdAt", "id" FOR UPDATE SKIP LOCKED LIMIT 1',
+        ' ORDER BY "createdAt", "ordinal" FOR UPDATE SKIP LOCKED LIMIT 1',
         ') UPDATE "platform"."realtime_outbox" AS outbox',
         'SET "status" = \'processing\', "leaseToken" = $1,',
         '    "leaseExpiresAt" = $2, "updatedAt" = NOW()',

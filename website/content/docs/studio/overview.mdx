@@ -26,7 +26,7 @@ products:
 
 | Product | Served by | You get |
 |---|---|---|
-| Platform Console | `apps/server/console/server.ts`, at `/studio` | Org, projects, team, usage, billing, platform settings |
+| Platform Console | `apps/server/console/server.ts`, at `/studio` | Org, projects, team, usage, platform settings |
 | Project Studio | The same server, at `/studio/p/:id/*` | The project surfaces — tables, SQL, auth, storage, logs… |
 
 In production the Console is the only server that mounts Studio (`mountStudio` in
@@ -58,11 +58,11 @@ Route files live in `apps/studio/app/`; the shell components they compose live i
 | `src/shell/Layout.tsx` | Chrome for platform-level screens |
 | `src/shell/OrgLayout.tsx` | Org-scoped shell (org switcher) — `app/(org)/` |
 | `src/shell/ProductLayout.tsx` | Two-tier product panels (`database`, `auth`, `observability`) |
-| `src/shell/RequireAuth.tsx` | `RequireAuth`, `RequirePasswordChange`, `RequirePlatformCapability`, `RequirePlatformFeature` |
+| `src/shell/RequireAuth.tsx` | `RequireAuth`, `RequirePasswordChange`, `RequirePlatformCapability` |
 | `src/shell/ProjectGate.tsx` | Resolves `/p/:id` and blocks the project shell until the project is known |
 | `app/not-found.tsx` / `src/shell/NotFound.tsx` | 404 |
 
-Guards map onto the Console's model: `RequirePlatformCapability capability="users.manage"` gates **Team**, `RequirePlatformFeature feature="billing"` gates **Billing** (off unless `CONSOLE_BILLING_ENABLED=true`). See [capabilities](/docs/console/users-and-orgs/).
+Guards map onto the Console's model: `RequirePlatformCapability capability="users.manage"` gates **Team**. See [capabilities](/docs/console/users-and-orgs/).
 
 ## Platform routes
 
@@ -75,7 +75,6 @@ Guards map onto the Console's model: `RequirePlatformCapability capability="user
 | `/team` | Team (needs `users.manage`) |
 | `/usage` | Usage |
 | `/logs` | Platform logs |
-| `/billing` | Billing (feature-gated) |
 | `/settings` | Org settings |
 | `/git/callback` | GitHub OAuth return page |
 | `/system` | → `/settings` |
@@ -86,7 +85,7 @@ Guards map onto the Console's model: `RequirePlatformCapability capability="user
 |---|---|---|
 | `overview` | Project overview | [Platform screens](/docs/studio/platform/#project-overview-and-connect) |
 | `connect` | Connection strings and keys | [Platform screens](/docs/studio/platform/#project-overview-and-connect) |
-| `branches` | Preview branches: create, merge, rebase, reset, pause, delete | [Branches](/docs/console/preview-projects/#branches) |
+| `branches` | Preview branches: create, merge, rebase, reset, pause, delete | [Branches](/docs/console/branches/) |
 | `tables`, `tables/:model` | Table editor | [Table editor](/docs/studio/tables/) |
 | `sql` | SQL editor | [SQL editor](/docs/studio/sql/) |
 | `storage` | Buckets and objects | [Storage](/docs/studio/storage/) |
@@ -102,9 +101,9 @@ A catch-all `[...unknown]` under `/p/:id/` renders the 404 inside the project sh
 
 ### `database/*`
 
-The database product includes `schemas`, `tables`, `functions`, `triggers`, `types`,
-`extensions`, `indexes`, `publications`, `roles`, `column-privileges`, `settings`,
-`migrations`, `backups`, `webhooks`, `cron`, and `queues`. The index redirects to
+The database product includes `schemas`, `tables`, `functions`, `triggers`, `extensions`, `indexes`,
+`settings`, `migrations`, `backups`, `webhooks`, `cron` and `queues`, then under **Advanced** `types`,
+`roles`, `column-privileges` and `publications`. The index redirects to
 `database/functions`. See [Database screens](/docs/studio/database/).
 
 ### `auth/*`
@@ -197,4 +196,4 @@ Every project screen calls `/api/admin/*`. Under the Console, those calls go to 
 
 ## Platform screens
 
-The org, projects, team, usage and billing screens served at the Console root are documented in [Platform & project screens](/docs/studio/platform/).
+The org, projects, team and usage screens served at the Console root are documented in [Platform & project screens](/docs/studio/platform/).

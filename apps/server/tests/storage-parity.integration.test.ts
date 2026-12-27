@@ -74,6 +74,7 @@ beforeAll(async () => {
   registerStorageProtocolRoutes(app, {
     resumable: () => resumable,
     s3: () => { throw new Error('the S3 protocol is not under test here'); },
+    storage: () => storage,
   });
   app.use(express.json());
   app.use(scopePerRequest(createContainer().register({

@@ -1,7 +1,8 @@
 import path from 'path';
 import { SLUG_RE } from '../../constants/regex.constants';
 import { errorMessage } from '../../lib/errors';
-import { composeArgs, composeContextArgs, ComposeAction } from '../lib/compose';
+import { composeArgs, composeContextArgs, registryServices, ComposeAction } from '../lib/compose';
+import { parseEnv, rewriteEnv } from '../lib/env-file';
 import {
   buildManifest,
   renderEnvProd,
@@ -28,6 +29,7 @@ import {
 } from '../lib/manifest';
 import { LogBuffer } from '../../lib/log-buffer';
 import type { ConsoleFs, ExecFn } from '../lib/ports';
+import { imagesBeside, projectImages, serverImages, type ProjectImages } from '../lib/release';
 
 
 const SHELL_SERVICES = new Set(['api', 'db', 'minio', 'minio-init']);
@@ -38,41 +40,11 @@ function quoteArg(arg: string): string {
 
 type Fsx = Pick<ConsoleFs, 'mkdir' | 'writeFile' | 'chmod'> & Partial<Pick<ConsoleFs, 'readFile' | 'readdir' | 'rm'>>;
 
-function parseEnv(env: string): Map<string, string> {
-  const values = new Map<string, string>();
-  for (const line of env.split('\n')) {
-    const separator = line.indexOf('=');
-    if (separator > 0) values.set(line.slice(0, separator), line.slice(separator + 1).trim());
-  }
-  return values;
-}
-
-function rewriteEnv(env: string, vars: Record<string, string>): string {
-  const seen = new Set<string>();
-  const trailingBlank = env.endsWith('\n');
-  const lines = env.split('\n').map(line => {
-    const separator = line.indexOf('=');
-    if (separator <= 0) return line;
-    const key = line.slice(0, separator);
-    if (!(key in vars)) return line;
-    seen.add(key);
-    return `${key}=${vars[key]}`;
-  });
-  const missing = Object.entries(vars)
-    .filter(([key]) => !seen.has(key))
-    .map(([key, value]) => `${key}=${value}`);
-  if (missing.length) {
-    if (trailingBlank && lines[lines.length - 1] === '') lines.splice(lines.length - 1, 0, ...missing);
-    else lines.push(...missing);
-  }
-  return lines.join('\n');
-}
-
 export class Orchestrator {
   private readonly projectQueues = new Map<string, Promise<void>>();
 
   constructor(
-    private cfg: { composeFile: string; projectsDir: string; scheme?: 'http' | 'https'; domainSuffix?: string; traefikNetwork?: string; certResolver?: string; apiImage?: string; newProjects?: Pick<RuntimeOptions, 'edgeRuntime' | 'realtime'> },
+    private cfg: { composeFile: string; projectsDir: string; scheme?: 'http' | 'https'; domainSuffix?: string; traefikNetwork?: string; certResolver?: string; apiImage?: string; images?: ProjectImages; newProjects?: Partial<RuntimeOptions> },
     private fsx: Fsx,
     private exec: ExecFn,
     private gen?: SecretGen,
@@ -114,7 +86,19 @@ export class Orchestrator {
 
   private async run(name: string, action: ComposeAction) {
     this.assertProjectName(name);
-    return this.serialize(name, () => this.runDockerAction(name, action));
+    return this.serialize(name, async () => {
+      const result = await this.runDockerAction(name, action);
+      // An operator's Stop is not a pause: no request may start the project again.
+      if (action === 'stop') await this.markPaused(name, null);
+      return result;
+    });
+  }
+
+  private async markPaused(name: string, at: Date | null): Promise<void> {
+    if (!this.fsx.readFile) return;
+    const manifest = JSON.parse(await this.fsx.readFile(this.manifestFile(name), 'utf8').catch(() => 'null'));
+    if (!manifest || Boolean(manifest.pausedAt) === Boolean(at)) return;
+    await this.fsx.writeFile(this.manifestFile(name), JSON.stringify({ ...manifest, pausedAt: at?.toISOString() }, null, 2));
   }
 
   /**
@@ -146,8 +130,9 @@ export class Orchestrator {
     const shouldLog = action !== 'logs';
     if (shouldLog) this.logs?.push({ level: 'info', source: 'console', message: `${action} project ${name}` });
     try {
-      const pullApi = action === 'pull' && !!this.cfg.apiImage && !/^motherbase-api:[\w.-]+$/.test(this.cfg.apiImage);
-      const result = await this.exec('docker', composeArgs(this.ctx(name), action, { pullApi }), { cwd: path.dirname(this.cfg.composeFile) });
+      const services = action === 'pull' ? registryServices(await this.fsx.readFile?.(this.envFile(name), 'utf8') ?? '') : [];
+      if (action === 'pull' && !services.length) return { stdout: '', stderr: '' };
+      const result = await this.exec('docker', composeArgs(this.ctx(name), action, services), { cwd: path.dirname(this.cfg.composeFile) });
       const detail = [result.stdout, result.stderr].filter(Boolean).join('\n').trim();
       if (shouldLog) this.logs?.push({ level: 'info', source: 'console', message: `${action} project ${name} completed${detail ? `\n${detail}` : ''}` });
       return result;
@@ -178,7 +163,12 @@ export class Orchestrator {
     return ports;
   }
 
-  async create(input: CreateProjectInput) {
+  /**
+   * `inherited` is written beside the generated variables before the first
+   * start: what the organization or the server gives every project. Not in the
+   * manifest, which the console renders, because some of it is credentials.
+   */
+  async create(input: CreateProjectInput, inherited: Record<string, string> = {}) {
     // Allocated here rather than in buildManifest: it is the only field that
     // depends on what the other projects on this host already hold, and
     // buildManifest is a pure function that several tests rely on staying one.
@@ -190,9 +180,10 @@ export class Orchestrator {
       apiImage: this.cfg.apiImage,
       runtimeDefaults: this.cfg.newProjects,
     });
+    const images = imagesBeside(m.apiImage, this.cfg.images ?? serverImages({}));
     const dir = this.dir(m.name);
     await this.fsx.mkdir(dir, { recursive: true });
-    await this.fsx.writeFile(this.envFile(m.name), renderEnvProd(m), { mode: 0o600 });
+    await this.fsx.writeFile(this.envFile(m.name), rewriteEnv(renderEnvProd(m), { ...images, ...inherited }), { mode: 0o600 });
     await this.fsx.chmod(this.envFile(m.name), 0o600);
     await this.fsx.writeFile(
       path.join(dir, 'manifest.json'),
@@ -234,13 +225,44 @@ export class Orchestrator {
     return this.run(name, 'stop');
   }
 
+  /** Stop a project the next request starts again (see WakeService). */
+  async pause(name: string) {
+    this.assertProjectName(name);
+    return this.serialize(name, async () => {
+      // Marked first: a crash in between must not leave it stopped for good.
+      await this.markPaused(name, new Date());
+      return this.runDockerAction(name, 'stop');
+    });
+  }
+
   restart(name: string) {
     return this.run(name, 'restart');
   }
 
+  /** Refresh a project running images pulled from a registry. Motherbase's own releases go through ProjectReleaseService. */
   async update(name: string) {
     await this.run(name, 'pull');
     return this.run(name, 'up');
+  }
+
+  /** The images the project runs, as `.env.prod` pins them. */
+  async readImages(name: string): Promise<ProjectImages> {
+    const env = this.fsx.readFile ? await this.fsx.readFile(this.envFile(name), 'utf8').catch(() => '') : '';
+    return projectImages(parseEnv(env));
+  }
+
+  /** Move the project to other images and recreate what changed. */
+  async switchImages(name: string, images: ProjectImages): Promise<void> {
+    this.assertProjectName(name);
+    await this.serialize(name, async () => {
+      if (!this.fsx.readFile) throw new Error('project configuration storage is unavailable');
+      const env = await this.fsx.readFile(this.envFile(name), 'utf8');
+      await this.fsx.writeFile(this.envFile(name), rewriteEnv(env, { ...images }), { mode: 0o600 });
+      await this.fsx.chmod(this.envFile(name), 0o600);
+      const manifest = JSON.parse(await this.fsx.readFile(this.manifestFile(name), 'utf8'));
+      await this.fsx.writeFile(this.manifestFile(name), JSON.stringify({ ...manifest, apiImage: images.API_IMAGE }, null, 2));
+      await this.runDockerAction(name, 'up');
+    });
   }
 
   /** Current resource limits for a project, read from its `.env.prod`. Missing vars
@@ -345,10 +367,11 @@ export class Orchestrator {
 
   /**
    * Rewrite a named set of vars in `.env.prod` (preserving everything else and
-   * mode 0o600) and recreate the stack so the API picks them up.
+   * mode 0o600) and recreate the stack so the API picks them up. A stopped
+   * project stays stopped, and reads them on its next start.
    *
-   * Unlike writeLimits this mirrors nothing into manifest.json: the only caller
-   * pushes the organization's AI key, and manifest.json is the file the console
+   * Unlike writeLimits this mirrors nothing into manifest.json: the callers
+   * push the organization's AI key and the backup destination, and manifest.json is the file the console
    * reads back and renders. A credential belongs in `.env.prod`, which is 0600
    * and already holds JWT_SECRET and the database password, and nowhere else.
    */
@@ -357,7 +380,12 @@ export class Orchestrator {
     const env = this.fsx.readFile ? await this.fsx.readFile(this.envFile(name), 'utf8').catch(() => '') : '';
     await this.fsx.writeFile(this.envFile(name), rewriteEnv(env, vars), { mode: 0o600 });
     await this.fsx.chmod(this.envFile(name), 0o600);
-    await this.run(name, 'up');
+    if (await this.isRunning(name)) await this.run(name, 'up');
+  }
+
+  private async isRunning(name: string): Promise<boolean> {
+    const { stdout } = await this.exec('docker', ['ps', '--format', '{{.Names}}']);
+    return stdout.split('\n').some(container => container.trim().startsWith(`${name}-api-`));
   }
 
   /** A project's runtime switches, read from its `.env.prod`. */

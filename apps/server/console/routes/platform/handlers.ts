@@ -48,7 +48,7 @@ export function requireKnownProject(deps: Pick<PlatformDeps, 'registry' | 'logs'
 }
 
 /**
- * The projects a scoped role (developer, member, read-only) may see, or `null`
+ * The projects a scoped role (developer, read-only) may see, or `null`
  * for the global owner/admin roles, who see everything.
  */
 export function scopedProjects(req: Request): Set<string> | null {

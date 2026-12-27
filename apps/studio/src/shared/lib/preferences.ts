@@ -40,8 +40,6 @@ export const CONSOLE_PREFERENCE_KEYS = [
   'console.onboarding.project.seen',
   'console.onboarding.fleet.seen',
   'console.activeOrg',
-  'console.alerts.cpuThreshold',
-  'console.alerts.memThreshold',
   'console.fleet.usageHistory',
 ] as const;
 

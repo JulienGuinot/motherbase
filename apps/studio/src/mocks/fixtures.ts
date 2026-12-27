@@ -15,7 +15,7 @@ export const projects = [
     createdAt: iso(86_400_000 * 12),
     status: 'running' as const,
   },
-  { name: 'staging', domain: 'staging.localhost', createdAt: iso(86_400_000 * 3), status: 'stopped' as const },
+  { name: 'staging', domain: 'staging.localhost', createdAt: iso(86_400_000 * 3), status: 'stopped' as const, paused: true },
 ];
 
 export const dns = {
@@ -25,12 +25,13 @@ export const dns = {
   ],
 };
 
-export const platformInfo = { mode: 'dev', domainSuffix: 'localhost', features: { billing: false } };
+export const platformInfo = { mode: 'dev', domainSuffix: 'localhost' };
 
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
 
 export const platformMetrics = {
+  thresholds: { cpu: 85, memory: 85 },
   host: {
     hostname: 'mb-node-1',
     platform: 'linux',
@@ -111,8 +112,8 @@ export const platformUsers = [
   },
   {
     id: 'pu_5',
-    email: 'legacy@example.com',
-    role: 'member' as const,
+    email: 'former@example.com',
+    role: 'developer' as const,
     projects: ['demo'],
     disabled: true,
     createdAt: iso(86_400_000),
@@ -589,6 +590,7 @@ export const backups = [
 
 // Backups page (Studio): richer shape than the Settings `backups` fixture above.
 export const backupsList = {
+  offsite: { configured: true, bucket: 'acme-motherbase-backups' },
   local: [
     {
       name: 'motherbase-db-2026-07-05-0300.sql',
@@ -649,7 +651,27 @@ export const backupsList = {
   ],
 };
 
-export const backupsConfig = { enabled: true, cron: '0 3 * * *', retention: 7, offsite: true };
+export const backupsConfig = { enabled: true, cron: '0 3 * * *', retention: 7, offsite: true, verifyDays: 7 };
+
+export const consoleMail = {
+  configured: true,
+  host: 'smtp.example.com',
+  port: 587,
+  username: 'console',
+  from: 'Motherbase <console@example.com>',
+  updatedAt: iso(86_400_000 * 3) as string | null,
+};
+
+export const backupDestination = {
+  configured: true,
+  endpoint: 'https://s3.example.com',
+  region: 'eu-west-1',
+  bucket: 'acme-motherbase-backups',
+  accessKeyId: 'AKIAEXAMPLE',
+  updatedAt: iso(86_400_000 * 3) as string | null,
+  lastArchiveAt: iso(3_600_000 * 5) as string | null,
+  lastArchiveError: null as string | null,
+};
 
 // Git integration (Studio → Migrations). Starts configured but unconnected, so
 // mock mode opens on the state that has something to click.
@@ -801,13 +823,13 @@ export const settingsByGroup: Record<string, DataRow> = {
     source: 'env',
     fields: [
       { key: 'windowMin', label: 'Window (minutes)', type: 'number', default: 15 },
-      { key: 'global', label: 'Global (req / window / client)', type: 'number', default: 1000 },
+      { key: 'global', label: 'Global (req / window / client)', type: 'number', default: 5000 },
       { key: 'auth', label: 'Auth endpoints', type: 'number', default: 20 },
       { key: 'restRead', label: 'REST read (GET)', type: 'number', default: 300 },
       { key: 'restWrite', label: 'REST write (POST/PATCH/DELETE)', type: 'number', default: 120 },
       { key: 'edge', label: 'Edge function invokes', type: 'number', default: 60 },
     ],
-    values: { windowMin: 15, global: 1000, auth: 20, restRead: 300, restWrite: 120, edge: 60 },
+    values: { windowMin: 15, global: 5000, auth: 20, restRead: 300, restWrite: 120, edge: 60 },
   },
   'security.rateLimitRules': {
     group: 'security.rateLimitRules',
@@ -1302,7 +1324,7 @@ export const shield = {
     ],
   },
   edge: { publicInvokeEnabled: true, tokenConfigured: false, secretsEnabled: true, functions: 2, enabledFunctions: 1 },
-  rateLimit: { windowMs: 60_000, limits: { global: 1000, auth: 20, restRead: 300, restWrite: 100, edge: 50 } },
+  rateLimit: { windowMs: 60_000, limits: { global: 5000, auth: 20, restRead: 300, restWrite: 100, edge: 50 } },
 };
 
 export const performance = {
@@ -1365,26 +1387,11 @@ export const performance = {
  */
 export const integrations = [
   ['stripe', 'Stripe', 'payments', 'Query customers and receive Stripe webhook events.', 2, true],
-  ['shopify', 'Shopify', 'payments', 'Read orders from a Shopify store.', 1, false],
-  ['calendly', 'Calendly', 'scheduling', 'List scheduled events and receive booking webhooks.', 2, false],
-  ['airtable', 'Airtable', 'data', 'Read and write Airtable records.', 2, false],
-  ['notion', 'Notion', 'data', 'Query a Notion database.', 1, false],
-  ['posthog', 'PostHog', 'data', 'Send product analytics events from the backend.', 1, false],
-  ['algolia', 'Algolia', 'data', 'Search and index records in Algolia.', 2, false],
-  ['hubspot', 'HubSpot', 'data', 'Read and create CRM contacts.', 2, false],
   ['slack', 'Slack', 'messaging', 'Post messages to a Slack channel.', 1, true],
-  ['discord', 'Discord', 'messaging', 'Post messages to a Discord channel.', 1, false],
-  ['telegram', 'Telegram', 'messaging', 'Send messages from a Telegram bot and receive updates.', 2, false],
   ['resend', 'Resend', 'email', 'Send transactional email through Resend.', 1, false],
-  ['sendgrid', 'SendGrid', 'email', 'Send transactional email through SendGrid.', 1, false],
-  ['postmark', 'Postmark', 'email', 'Send transactional email through Postmark.', 1, false],
   ['openai', 'OpenAI', 'ai', 'Call chat completions from an edge function.', 1, false],
   ['anthropic', 'Anthropic', 'ai', 'Call Claude from an edge function.', 1, false],
   ['github', 'GitHub', 'devtools', 'Read repository activity.', 1, false],
-  ['linear', 'Linear', 'devtools', 'Query and create Linear issues.', 2, false],
-  ['sentry', 'Sentry', 'devtools', 'Read unresolved issues from a Sentry project.', 1, false],
-  ['cloudflare', 'Cloudflare', 'devtools', 'Purge the CDN cache for a zone.', 1, false],
-  ['twilio', 'Twilio', 'messaging', 'Send SMS from an edge function.', 1, false],
 ].map(([key, name, category, description, functionCount, connected]) => ({
   key: key as string,
   name: name as string,

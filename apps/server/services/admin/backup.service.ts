@@ -2,15 +2,22 @@ import { createReadStream, createWriteStream } from 'fs';
 import fs from 'fs/promises';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
+import os from 'os';
 import path from 'path';
 import { FileStatus } from '@prisma/client';
 import BaseContext from '../../context/base-context';
 import { env } from '../../config/env';
 import { logActivity } from '../../lib/activity-log';
+import { errorMessage } from '../../lib/errors';
 import { HttpException } from '../../exceptions/http-exception';
-import { BackupRemote, RemoteBackup } from './backup-remote';
+import { copyFiles, fileVersions, pruneFiles, restoreFiles } from './backup-files';
+import { backupDestination, configuredRemote } from './backup-destination';
+import type { BackupRemote, RemoteBackup } from './backup-remote';
+import { verifyDump, type VerifyResult } from './backup-verify';
 import { runCommand, toLibpqUrl, type CommandResult } from './pg-command';
 import { neutralizeUnsupportedSettings, PORTABLE_DUMP_SETTINGS } from './dump-compat';
+import { applyPlatformMigrations } from './platform-migrations';
+import { inspectDump, removeInnerTransactions, RESET_DATABASE_SQL, type DumpContents } from './restore-reset';
 import { invalidateSigningKeys, revokeAccessTokens } from '../../auth/access-tokens';
 import { readTar, tarStream, type TarStreamEntry } from './tar-writer';
 
@@ -50,7 +57,12 @@ export interface BackupScheduleConfig {
   cron: string;
   retention: number;
   offsite: boolean;
+  /** Days between two test restores of the newest dump. 0 = never. */
+  verifyDays: number;
 }
+
+/** Whether off-site copies can work here, as the console shows it. */
+export type OffsiteStatus = { configured: true; bucket: string; endpoint: string } | { configured: false; reason: string };
 
 export interface BackupResult {
   file: BackupFile;
@@ -58,13 +70,35 @@ export interface BackupResult {
   stderr: string;
 }
 
+export interface RestoreResult extends CommandResult {
+  /** Dump of the database as it was just before, or null when it could not be taken. */
+  safetyBackup: string | null;
+  /** Files put back in storage. Only an off-site backup carries them. */
+  restoredFiles?: number;
+}
+
+/** pg_dump writes its settings in the first lines; 64 KiB is far past them. */
+const DUMP_HEAD_BYTES = 64 * 1024;
+
+async function readHead(file: string): Promise<Buffer> {
+  const handle = await fs.open(file, 'r');
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(DUMP_HEAD_BYTES), 0, DUMP_HEAD_BYTES, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 function timestamp(): string {
   return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
 export class BackupService extends BaseContext {
-  // S3 wrapper for offsite backups. Overridable in tests (inject a fake client).
-  protected remote = new BackupRemote();
+  /** S3 wrapper for offsite backups. Overridable in tests (inject a fake client). */
+  protected remote(): BackupRemote {
+    return configuredRemote();
+  }
 
   private root(): string {
     return path.resolve(process.cwd(), env.BACKUP_DIR);
@@ -75,11 +109,15 @@ export class BackupService extends BaseContext {
     return this.di.SettingsService.get<BackupScheduleConfig>('backup.schedule');
   }
 
-  /** True only when offsite is enabled AND an S3 driver is configured. */
+  offsiteStatus(): OffsiteStatus {
+    const resolved = backupDestination();
+    if ('reason' in resolved) return { configured: false, reason: resolved.reason };
+    const { bucket, endpoint } = resolved.destination;
+    return { configured: true, bucket, endpoint };
+  }
+
   private async offsiteEnabled(): Promise<boolean> {
-    if (env.STORAGE_DRIVER !== 's3') return false;
-    const cfg = await this.config();
-    return !!cfg.offsite;
+    return !!(await this.config()).offsite;
   }
 
   /**
@@ -99,59 +137,74 @@ export class BackupService extends BaseContext {
     return stale.map(f => f.name);
   }
 
-  /** Upload a local dump offsite. Skipped (warn, no throw) when offsite is off. */
-  async uploadBackup(localPath: string, key: string): Promise<{ skipped: boolean; key?: string }> {
-    if (!(await this.offsiteEnabled())) {
-      logActivity('warn', 'job', '[backup] offsite disabled or STORAGE_DRIVER=local. Skipping upload');
-      return { skipped: true };
-    }
-    await this.remote.upload(localPath, key);
-    return { skipped: false, key };
+  /**
+   * Copy a dump, and every file that changed since the last copy, off-site.
+   * Skipped when offsite is off; throws when it is on and has nowhere to go,
+   * because a copy that silently never happens is found out on the worst day.
+   */
+  async uploadBackup(localPath: string, key: string): Promise<{ skipped: boolean; key?: string; files?: number }> {
+    if (!(await this.offsiteEnabled())) return { skipped: true };
+    const remote = this.remote();
+    await remote.upload(localPath, key);
+    const { total } = await copyFiles({ prisma: this.di.prisma, storage: this.di.StorageService, remote }, key);
+    return { skipped: false, key, files: total };
   }
 
-  /** List offsite backups. Returns [] (no throw) when offsite is off. */
+  /** List offsite backups. Returns [] when there is nowhere they could be. */
   async listRemote(): Promise<Array<RemoteBackup & Pick<BackupFile, 'kind' | 'restorable' | 'extractable'>>> {
-    if (!(await this.offsiteEnabled())) return [];
+    // Not gated on the switch: copies made before it was turned off are still there.
+    if (!this.offsiteStatus().configured) return [];
     // Offsite rows get the same contract: the console draws one list and must
     // not offer Restore on an object it cannot restore just because it is remote.
-    return (await this.remote.list()).map(object => ({ ...object, ...classifyBackup(object.key) }));
+    return (await this.remote().list()).map(object => ({ ...object, ...classifyBackup(object.key) }));
   }
 
-  /** Prune offsite backups to `retention`. Skipped (warn, no throw) when off. */
+  /** Prune offsite backups to `retention`, and the files no backup needs any more. */
   async pruneRemote(retention: number): Promise<string[]> {
-    if (!(await this.offsiteEnabled())) {
-      logActivity('warn', 'job', '[backup] offsite disabled or STORAGE_DRIVER=local. Skipping remote prune');
-      return [];
-    }
-    return this.remote.prune(retention);
+    if (!(await this.offsiteEnabled())) return [];
+    const remote = this.remote();
+    const pruned = await remote.prune(retention);
+    await pruneFiles(remote);
+    return pruned;
   }
 
   /** Download a remote backup into a path validated by resolveInsideRoot. */
   async downloadBackup(key: string, localName = path.basename(key)): Promise<BackupFile> {
     const dest = this.resolveInsideRoot(localName);
     await fs.mkdir(path.dirname(dest), { recursive: true });
-    await this.remote.download(key, dest);
+    await this.remote().download(key, dest);
     return this.describe(dest);
   }
 
-  /** Combined local + (offsite when enabled) backup listing. */
-  async listAll(): Promise<{ local: BackupFile[]; remote: RemoteBackup[] }> {
-    const [local, remote] = await Promise.all([this.list(), this.listRemote()]);
-    return { local, remote };
+  /** Local and offsite backups. An unreachable destination must not hide the local ones. */
+  async listAll(): Promise<{ local: BackupFile[]; remote: RemoteBackup[]; offsite: OffsiteStatus & { error?: string } }> {
+    let error: string | undefined;
+    const [local, remote] = await Promise.all([
+      this.list(),
+      this.listRemote().catch(cause => {
+        error = `The off-site destination could not be listed: ${errorMessage(cause)}`;
+        return [];
+      }),
+    ]);
+    return { local, remote, offsite: { ...this.offsiteStatus(), ...(error ? { error } : {}) } };
   }
 
   /**
-   * Restore from an offsite backup: download it locally, then restore.
+   * Restore from an offsite backup: its database, then the files it was taken with.
    * Never auto-restores: always requires confirm === 'RESTORE'.
    */
-  async restoreFromRemote(input: { key: string; confirm?: string }): Promise<CommandResult> {
+  async restoreFromRemote(input: { key: string; confirm?: string }): Promise<RestoreResult> {
     if (input.confirm !== 'RESTORE') throw new HttpException('Restore requires confirm=RESTORE', 400);
     if (!input.key?.trim()) throw new HttpException('key is required', 400);
     if (!classifyBackup(input.key).restorable) {
       throw new HttpException(`${input.key} is not a restorable database dump. Download it instead.`, 400);
     }
     const local = await this.downloadBackup(input.key);
-    return this.restoreDatabase({ file: local.name, confirm: 'RESTORE' });
+    // Read before the restore replaces the rows that describe what is there now.
+    const before = await fileVersions(this.di.prisma);
+    const result = await this.restoreDatabase({ file: local.name, confirm: 'RESTORE' });
+    const restoredFiles = await restoreFiles({ storage: this.di.StorageService, remote: this.remote() }, input.key, before);
+    return { ...result, restoredFiles };
   }
 
   async list(): Promise<BackupFile[]> {
@@ -193,7 +246,14 @@ export class BackupService extends BaseContext {
     return { file: await this.describe(file), ...result };
   }
 
-  async restoreDatabase(input: { file: string; confirm?: string }): Promise<CommandResult> {
+  /**
+   * Replace the project's database with a dump, or leave it untouched.
+   *
+   * The reset and the load are one transaction, so a dump that fails on its
+   * last line changes nothing. A dump of the current state is taken first: the
+   * transaction covers a failed restore, not the wrong file restored perfectly.
+   */
+  async restoreDatabase(input: { file: string; confirm?: string }): Promise<RestoreResult> {
     if (input.confirm !== 'RESTORE') throw new HttpException('Restore requires confirm=RESTORE', 400);
     // Second line of defence behind the console only offering Restore on a
     // restorable row: this endpoint is reachable directly, and handing psql a
@@ -210,15 +270,69 @@ export class BackupService extends BaseContext {
     }
     const file = this.resolveInsideRoot(input.file);
     await this.assertReadable(file);
-    await this.makeDumpPortable(file);
+    const contents = await this.prepareDump(file);
+    const safetyBackup = await this.backupBeforeRestore();
     try {
-      return await this.run('psql', ['--dbname', toLibpqUrl(env.DATABASE_URL), '--set', 'ON_ERROR_STOP=1', '--file', file]);
+      const result = await this.loadDump(file, env.DATABASE_URL, { replace: contents.project });
+      if (contents.project) await this.migrate();
+      return { ...result, safetyBackup };
     } finally {
-      // Users, sessions and signing keys may all be other rows now, and a
-      // restore that failed halfway replaced some of them: nothing this process
-      // remembers about access tokens describes the database any more.
+      // Users, sessions and signing keys may all be other rows now: nothing
+      // this process remembers about access tokens describes the database any more.
       invalidateSigningKeys();
       revokeAccessTokens();
+      // Every type and table has a new oid. Pooled connections still hold plans
+      // for the old ones; they reopen on the next query.
+      await this.di.prisma?.$disconnect();
+      await this.di.TableWatchService?.resync();
+    }
+  }
+
+  /** Make a dump loadable by this Postgres, in one transaction, and say what it holds. */
+  private async prepareDump(file: string): Promise<DumpContents> {
+    await this.makeDumpPortable(file);
+    const contents = await inspectDump(file);
+    if (contents.largeObjects) await removeInnerTransactions(file);
+    return contents;
+  }
+
+  /** `replace` empties the target first, inside the transaction that refills it. */
+  private async loadDump(file: string, databaseUrl: string, { replace }: { replace: boolean }): Promise<CommandResult> {
+    const load = ['--dbname', toLibpqUrl(databaseUrl), '--set', 'ON_ERROR_STOP=1', '--single-transaction'];
+    if (!replace) return this.run('psql', [...load, '--file', file]);
+
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mb-restore-'));
+    try {
+      const reset = path.join(dir, 'reset.sql');
+      await fs.writeFile(reset, RESET_DATABASE_SQL, 'utf8');
+      return await this.run('psql', [...load, '--file', reset, '--file', file]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  /** Prove a dump can be restored, by restoring it next to the live database. */
+  async verifyBackup(name: string): Promise<VerifyResult> {
+    const file = this.resolveInsideRoot(name);
+    await this.assertReadable(file);
+    return verifyDump(file, env.DATABASE_URL);
+  }
+
+  /** Overridable seam: tests have no migrations to run. */
+  protected migrate(): Promise<void> {
+    return applyPlatformMigrations();
+  }
+
+  /**
+   * Best effort: a database too damaged to dump is one somebody is trying to
+   * restore, and refusing would take away the only way out.
+   */
+  private async backupBeforeRestore(): Promise<string | null> {
+    try {
+      return (await this.backupDatabase(`motherbase-before-restore-${timestamp()}.sql`)).file.name;
+    } catch (error) {
+      logActivity('warn', 'job', `[backup] restoring without a safety backup: ${errorMessage(error)}`);
+      return null;
     }
   }
 
@@ -238,18 +352,23 @@ export class BackupService extends BaseContext {
    * paths get it. The directives only restate server defaults, so commenting
    * the unknown ones out changes nothing about what the dump builds.
    *
-   * ponytail: reads the dump into memory, like the Supabase import path it
-   * borrows from. Stream the preamble instead if a dump ever outgrows the heap.
+   * Only the head of the file is read: a dump larger than the longest string
+   * Node can hold is still restorable.
    */
   private async makeDumpPortable(file: string): Promise<void> {
-    const sql = await fs.readFile(file, 'utf8');
+    const head = await readHead(file);
     // The portable list, not the target's own pg_settings: the restore target
     // may be another host entirely (cloneStaging), so there is no one catalog
     // to ask. Erring towards commenting out is safe for these directives.
-    const { sql: rewritten, stripped } = neutralizeUnsupportedSettings(sql, name =>
+    const { sql: rewritten, stripped } = neutralizeUnsupportedSettings(head.toString('latin1'), name =>
       PORTABLE_DUMP_SETTINGS.has(name)
     );
-    if (stripped.length) await fs.writeFile(file, rewritten, 'utf8');
+    if (!stripped.length) return;
+    const portable = `${file}.portable`;
+    const rest = createReadStream(file, { start: head.length });
+    await fs.writeFile(portable, rewritten, 'latin1');
+    await pipeline(rest, createWriteStream(portable, { flags: 'a' }));
+    await fs.rename(portable, file);
   }
 
   /**
@@ -398,15 +517,8 @@ export class BackupService extends BaseContext {
     if (input.confirm !== 'CLONE') throw new HttpException('Clone requires confirm=CLONE', 400);
     if (!input.targetDatabaseUrl?.trim()) throw new HttpException('targetDatabaseUrl is required', 400);
     const backup = await this.backupDatabase(`motherbase-clone-${timestamp()}.sql`);
-    await this.makeDumpPortable(backup.file.path);
-    const restore = await this.run('psql', [
-      '--dbname',
-      toLibpqUrl(input.targetDatabaseUrl),
-      '--set',
-      'ON_ERROR_STOP=1',
-      '--file',
-      backup.file.path,
-    ]);
+    await this.prepareDump(backup.file.path);
+    const restore = await this.loadDump(backup.file.path, input.targetDatabaseUrl, { replace: true });
     return { backup: backup.file, ...restore };
   }
 

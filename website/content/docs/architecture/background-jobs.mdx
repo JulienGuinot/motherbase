@@ -61,7 +61,7 @@ Claiming is a single statement:
 
 ```sql
 … WHERE status = 'pending' OR (status = 'processing' AND "leaseExpiresAt" < NOW())
-ORDER BY "createdAt", "id"
+ORDER BY "createdAt", "ordinal"
 FOR UPDATE SKIP LOCKED LIMIT 1
 ```
 
@@ -70,7 +70,7 @@ FOR UPDATE SKIP LOCKED LIMIT 1
 Two wake-up paths coexist. A `NOTIFY` on the `realtime_outbox` channel wakes the worker immediately; the 2 s poll is the fallback when `LISTEN` is unavailable. A trigger that lands mid-drain is **coalesced into a follow-up pass** rather than dropped — the worst case is one redundant empty drain.
 
 <Note>
-Delete retries are scoped to the socket ids captured **before** the delete. A reconnect or a process restart produces new ids, so a replayed delete is never sent to a session whose pre-delete visibility cannot be proven. The audience is stored as `{ mode: 'disabled' | 'all' | 'restricted' }` on the outbox row.
+For a REST delete, retries are scoped to the socket ids captured **before** the delete. A reconnect or a process restart produces new ids, so a replayed delete is never sent to a session whose pre-delete visibility cannot be proven. The audience is stored as `{ mode: 'disabled' | 'all' | 'restricted' }` on the outbox row.
 </Note>
 
 ## Data retention

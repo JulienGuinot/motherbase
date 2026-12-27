@@ -149,11 +149,11 @@ Source: `apps/server/controllers/edge-invoke.controller.ts`
 
 | Method | Path | Handler | Guards |
 |---|---|---|---|
-| `GET` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `POST` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `PUT` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `PATCH` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
-| `DELETE` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard` |
+| `GET` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `POST` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `PUT` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `PATCH` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
+| `DELETE` | `/api/edge/:route` | `invokeByRoute` | `edgeOptionalAuthMiddleware`, `edgeInvokeLimiter`, `edgeInvokeGuard`, `...edgeBody` |
 
 ## Edge functions: management
 
@@ -207,6 +207,7 @@ Source: `apps/server/controllers/admin/admin-git.controller.ts`
 | `POST` | `/api/admin/git/callback` | `gitCallback` | `adminOnly` |
 | `POST` | `/api/admin/git/link` | `gitLink` | `adminOnly` |
 | `DELETE` | `/api/admin/git/link` | `gitUnlink` | `adminOnly` |
+| `GET` | `/api/admin/git/migrations` | `gitMigrations` | `adminOnly` |
 | `GET` | `/api/admin/git/repos` | `gitRepos` | `adminOnly` |
 | `GET` | `/api/admin/git/status` | `gitStatus` | `adminOnly` |
 | `POST` | `/api/admin/git/sync` | `gitSync` | `adminOnly` |
@@ -284,6 +285,7 @@ carries `persisted`, `retentionDays` and `oldestAvailable` alongside `logs`.
 | `POST` | `/api/admin/backups/restore` | `restoreBackup` | `adminOnly` |
 | `POST` | `/api/admin/backups/run` | `runBackup` | `adminOnly` |
 | `POST` | `/api/admin/backups/upload` | `uploadBackupFile` | `adminBackupUpload` |
+| `POST` | `/api/admin/backups/verify` | `verifyBackup` | `adminOnly` |
 | `GET` | `/api/admin/logs` | `logs` | `apiKeyMiddleware`, `secretKeyOrAdmin` |
 | `GET` | `/api/admin/metrics/requests` | `requestMetrics` | `adminOnly` |
 | `GET` | `/api/admin/metrics/timeseries` | `metricsTimeseries` | `adminOnly` |
@@ -650,6 +652,7 @@ carry no `@before` chain:
 | `ALL` | `/api/auth/*` | The whole Better Auth surface, mounted as one handler before the body parsers | `authLimiter` on credential endpoints, then Better Auth's own |
 | `GET` | `/docs/sdk.md` | `docs/sdk.md` from the working directory, as raw Markdown. The Docker image does not ship `docs/`, so in a container it answers `404` | none |
 | `GET` | `/<public-bucket>/*` | Static files for the public storage bucket, local driver only | none |
+| `GET`, `PUT` | `/storage/v1/local/*` | Signed URLs of the local driver | the signature in the URL |
 
 `/api/health-check` and `/api/docs` are unauthenticated by design; `/api/docs` describes
 routes but exposes no data. Block both at the edge if you do not want them public — see

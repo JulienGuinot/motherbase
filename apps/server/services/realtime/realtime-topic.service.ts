@@ -1,5 +1,6 @@
 import {
   isValidRealtimeTopic,
+  normalizeRealtimeModel,
   realtimeTopicRoom,
   REALTIME_TOPIC_EVENTS,
   type RealtimeJoinAck,
@@ -163,6 +164,10 @@ export class RealtimeTopicService extends BaseContext {
     for (const [index, binding] of bindings.entries()) {
       this.di.RealtimePostgresService.register(socket, topic, binding, index + 1);
     }
+    // Acknowledged once the database hears these tables: a change made right
+    // after `SUBSCRIBED` must arrive.
+    const models = new Set(bindings.map(binding => normalizeRealtimeModel(binding.table)));
+    await Promise.all([...models].map(model => model && this.di.TableWatchService.sync(model)));
     respond?.({
       status: 'ok',
       bindingIds: true,

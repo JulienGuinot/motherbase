@@ -76,6 +76,7 @@ export default function Backups() {
           isLoading={backups.loadingConfig}
           dirty={backups.dirty}
           saving={backups.savingConfig}
+          offsite={listQuery.data?.offsite}
           onChange={backups.setConfig}
           onSave={backups.saveConfig}
         />
@@ -90,7 +91,7 @@ export default function Backups() {
           running={backups.runningNow}
         />
 
-        {backups.config?.offsite && (
+        {(listQuery.data?.offsite?.configured ?? backups.config?.offsite) && (
           <RemoteBackupList
             backups={listQuery.data?.remote ?? []}
             isLoading={listQuery.isLoading}

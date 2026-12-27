@@ -98,7 +98,8 @@ export class MotherbaseClient<
    * Prisma-style access to the same tables as `from()`, for those who prefer it:
    * `client.db.posts.findMany({ where: { published: true }, take: 20 })`.
    * Typed from the generated `Database`; throws on failure instead of resolving
-   * `{ data, error }`. See `database/facade.ts`.
+   * `{ data, error }`. Supported, and complete as it is: new query features go
+   * to `from()` only.
    */
   readonly db: DatabaseFacade<Schema> = new Proxy({} as DatabaseFacade<Schema>, {
     // A symbol is not a table name: a debugger or `await client.db` probing one gets nothing.

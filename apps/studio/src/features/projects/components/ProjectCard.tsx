@@ -112,8 +112,12 @@ export function ProjectCard({
             {project.domain}
           </div>
         </div>
-        <span className="chip shrink-0" style={{ color: running ? 'var(--green)' : 'var(--text-mute)' }}>
-          {running ? 'Running' : 'Stopped'}
+        <span
+          className="chip shrink-0"
+          style={{ color: running ? 'var(--green)' : 'var(--text-mute)' }}
+          title={project.paused ? 'Stopped by auto-pause. The next request starts it.' : undefined}
+        >
+          {running ? 'Running' : project.paused ? 'Paused' : 'Stopped'}
         </span>
       </div>
 

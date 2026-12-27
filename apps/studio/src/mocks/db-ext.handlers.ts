@@ -204,7 +204,6 @@ const vaultHandlers: HttpHandler[] = [
 
 const wrappers: WrapperInfo[] = [
   { name: 'postgres_fdw', available: true, installed: true },
-  { name: 'file_fdw', available: true, installed: false },
 ];
 let servers: ForeignServer[] = [
   {
@@ -250,12 +249,6 @@ const wrapperHandlers: HttpHandler[] = [
     servers = servers.filter(s => s.name !== params.name);
     foreignTables = foreignTables.filter(t => t.server !== params.name);
     return ok({});
-  }),
-  ...admin('post', '/wrappers/tables', async ({ request }) => {
-    const { server, schema, name, columns = [], options = {} } = await body(request);
-    const table = { schema, name, server, options, columns: columns.length };
-    foreignTables = [...foreignTables, table];
-    return ok({ table });
   }),
   ...admin('delete', '/wrappers/tables/:schema/:name', ({ params }) => {
     foreignTables = foreignTables.filter(t => !(t.schema === params.schema && t.name === params.name));

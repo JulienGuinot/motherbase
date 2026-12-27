@@ -36,7 +36,7 @@ export function jsonBodyForProxy(req: any): string | null {
 
 export type UpstreamProbe = (url: string) => Promise<boolean>;
 
-const defaultProbe: UpstreamProbe = async url => {
+export const defaultProbe: UpstreamProbe = async url => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1000);
   try {

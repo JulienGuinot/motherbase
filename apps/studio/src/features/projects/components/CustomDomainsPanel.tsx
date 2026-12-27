@@ -57,15 +57,13 @@ function RecordsTable({ custom }: { custom: CustomHostname }) {
 }
 
 /**
- * Project Settings > Custom Domains: a hostname of the operator's own, and a
- * vanity subdomain under the platform domain. Both are Console routes; the
- * settings page only shows this panel on the Console.
+ * Project Settings > Custom Domains: a hostname of the operator's own. These
+ * are Console routes; the settings page only shows this panel on the Console.
  */
 export default function CustomDomainsPanel() {
   const id = useProjectId();
   const domains = useProjectDomains(id);
   const [hostname, setHostname] = useState('');
-  const [subdomain, setSubdomain] = useState('');
   const data = domains.query.data;
   const custom = data?.customHostname;
 
@@ -126,26 +124,16 @@ export default function CustomDomainsPanel() {
         )}
       </Section>
 
-      <Section title="Vanity subdomain" description={data.vanitySuffix ? `A friendlier name under ${data.vanitySuffix}, no DNS to set up.` : 'Needs a platform domain (PLATFORM_DOMAIN_SUFFIX) to be configured.'}>
-        {data.vanitySubdomain ? (
+      {data.vanitySubdomain && (
+        <Section title="Vanity subdomain" description="No longer offered. This one keeps working until you remove it.">
           <div className="flex items-center gap-3">
             <span className="mono text-[13px]" style={{ color: 'var(--text)' }}>{data.vanitySubdomain.hostname}</span>
             <WriteButton capability="settings.write" className="btn btn-ghost ml-auto" disabled={domains.removeVanity.isPending} onClick={() => domains.removeVanity.mutate()}>
               Remove
             </WriteButton>
           </div>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-            <Field label="Subdomain" hint={subdomain && data.vanitySuffix ? `${subdomain.toLowerCase()}.${data.vanitySuffix}` : undefined}>
-              <input className="input w-full" value={subdomain} placeholder="my-app" disabled={!data.vanitySuffix} onChange={e => setSubdomain(e.target.value)} />
-            </Field>
-            <WriteButton capability="settings.write" className="btn btn-primary" disabled={!subdomain.trim() || !data.vanitySuffix || domains.activateVanity.isPending}
-              onClick={() => domains.activateVanity.mutate(subdomain.trim(), { onSuccess: () => setSubdomain('') })}>
-              Activate
-            </WriteButton>
-          </div>
-        )}
-      </Section>
+        </Section>
+      )}
     </div>
   );
 }

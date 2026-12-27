@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
+import { AI_ENV_KEYS } from '../console/services/org-ai.service';
+import { BACKUP_ENV_KEYS } from '../console/services/server-backup.service';
 
 // A Console project's API container sees only what its Compose file's explicit
 // `environment` block names: the project's .env.prod is read for interpolation,
@@ -20,6 +22,12 @@ function apiEnv(file: string): Record<string, string> {
 
 describe.each(FILES)('%s api environment', file => {
   it.each(['EDGE_INVOKE_TOKEN', 'EDGE_PUBLIC_INVOKE_ENABLED', 'MAX_UPLOAD_MB'])('forwards %s from the project env', name => {
+    expect(String(apiEnv(file)[name])).toContain(`\${${name}:-`);
+  });
+
+  // Written by the Console into every .env.prod. One missing here is a setting
+  // that saves, reports success and does nothing: the organization AI key did.
+  it.each([...Object.values(AI_ENV_KEYS), ...Object.values(BACKUP_ENV_KEYS)])('forwards %s, which the Console pushes', name => {
     expect(String(apiEnv(file)[name])).toContain(`\${${name}:-`);
   });
 

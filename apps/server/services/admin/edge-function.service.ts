@@ -11,6 +11,7 @@ import {
   runInSandbox,
   type EdgeFunctionInput,
   type EdgeRequestInit,
+  type EdgeResponseSink,
   type SandboxResult,
 } from './edge-sandbox';
 
@@ -109,10 +110,11 @@ export class EdgeFunctionService extends BaseContext {
   async invokeRoute(
     route: string,
     context: Record<string, any>,
-    request?: EdgeRequestInit
+    request?: EdgeRequestInit,
+    sink?: EdgeResponseSink
   ): Promise<SandboxResult> {
     const fn = await this.getByRoute(route);
-    return this.invokeFunction(fn, context, request);
+    return this.invokeFunction(fn, context, request, sink);
   }
 
   async getLogs(id: string) {
@@ -126,7 +128,8 @@ export class EdgeFunctionService extends BaseContext {
   private async invokeFunction(
     fn: { id: string; name?: string; enabled: boolean; code: string; memoryLimitMb?: number | null; timeoutMs?: number | null },
     context: Record<string, any>,
-    request?: EdgeRequestInit
+    request?: EdgeRequestInit,
+    sink?: EdgeResponseSink
   ) {
     if (!fn.enabled) throw new Error('Function is disabled');
 
@@ -143,6 +146,7 @@ export class EdgeFunctionService extends BaseContext {
       // no HTTP request to pass (a scheduled run): the handler signature is the
       // same either way.
       request: request ?? { method: 'POST', body: JSON.stringify(context ?? {}) },
+      sink,
     });
 
     if (!appEnv.EDGE_SECRETS_ENABLED && READS_ENV.test(fn.code ?? '')) {

@@ -5,6 +5,7 @@ import { encryptSecret, decryptSecret, isEncryptionConfigured } from '../../../h
 import { logActivity } from '../../../lib/activity-log';
 import { errorMessage } from '../../../lib/errors';
 import prisma from '../../../lib/prisma';
+import { publicBaseUrl } from '../../../lib/public-url';
 import { safeEqual } from '../../../lib/safe-equal';
 import { verifyHubSignature } from '../../../lib/webhook-signature';
 import { GitHubApi, authorizeUrl, type GitHubRepo } from './github-api';
@@ -59,6 +60,14 @@ export interface SyncResult {
   skipped: string[];
   failed: { name: string; message: string } | null;
   sha: string | null;
+}
+
+/** One migration file of a commit. `version` is null outside the `<version>_<name>` convention. */
+export interface MigrationAtRef {
+  version: string | null;
+  name: string;
+  upSql: string;
+  downSql: string | null;
 }
 
 interface GithubConfig {
@@ -158,7 +167,7 @@ export class GitRepoService extends BaseContext {
     }
 
     const secret = randomBytes(32).toString('hex');
-    const webhookId = await this.api.createWebhook(token, owner, repo, await this.webhookUrl(), secret);
+    const webhookId = await this.api.createWebhook(token, owner, repo, this.webhookUrl(), secret);
 
     await prisma.gitRepoLink.update({
       where: { id: LINK_ID },
@@ -211,18 +220,11 @@ export class GitRepoService extends BaseContext {
     try {
       result.sha = await this.api.branchSha(token, owner, repo, branch);
       const entries = await this.api.listDirectory(token, owner, repo, migrationsPath, branch);
-      const files = orderedMigrationFiles(entries);
+      const isRecorded = await this.recordedMigrations();
 
-      // Keyed on the version, like the CLI's history. Rows recorded before
-      // migrations had versions stored the whole base name, so a file outside
-      // the `<version>_<name>` convention is still recognised by that.
-      const recorded = await prisma.schemaMigration.findMany({ select: { version: true, name: true } });
-      const knownVersions = new Set(recorded.map(m => m.version));
-      const knownNames = new Set(recorded.map(m => m.name));
-
-      for (const file of files) {
+      for (const file of orderedMigrationFiles(entries)) {
         const { version, name } = splitMigrationName(file.name);
-        if (version ? knownVersions.has(version) : knownNames.has(name)) {
+        if (isRecorded(version, name)) {
           result.skipped.push(file.name);
           continue;
         }
@@ -251,6 +253,29 @@ export class GitRepoService extends BaseContext {
 
     await this.recordSync(result);
     return result;
+  }
+
+  /**
+   * The migrations commit `ref` adds to this project, read and not applied: the
+   * Console applies them to the branch it opens for a pull request. `linked` is
+   * false when this project follows another repository, or none.
+   */
+  async migrationsAt(repository: string, ref: string): Promise<{ linked: boolean; migrations: MigrationAtRef[] }> {
+    const row = await this.row();
+    if (!row?.owner || !row.repo || `${row.owner}/${row.repo}`.toLowerCase() !== repository.toLowerCase()) {
+      return { linked: false, migrations: [] };
+    }
+    const token = await this.token();
+    const entries = await this.api.listDirectory(token, row.owner, row.repo, row.migrationsPath, ref);
+    const isRecorded = await this.recordedMigrations();
+    const migrations: MigrationAtRef[] = [];
+    for (const file of orderedMigrationFiles(entries)) {
+      const { version, name } = splitMigrationName(file.name);
+      if (isRecorded(version, name)) continue;
+      const parsed = parseMigrationSql(await this.api.readFile(token, row.owner, row.repo, file.path, ref));
+      if (parsed.upSql) migrations.push({ version, name, ...parsed });
+    }
+    return { linked: true, migrations };
   }
 
   /**
@@ -284,6 +309,19 @@ export class GitRepoService extends BaseContext {
   }
 
   // ── Internals ──────────────────────────────────────────────────────────────
+
+  /**
+   * Whether the history already has a file. Keyed on the version, like the
+   * CLI's history. Rows recorded before migrations had versions stored the
+   * whole base name, so a file outside the `<version>_<name>` convention is
+   * still recognised by that.
+   */
+  private async recordedMigrations(): Promise<(version: string | null, name: string) => boolean> {
+    const recorded = await prisma.schemaMigration.findMany({ select: { version: true, name: true } });
+    const versions = new Set(recorded.map(m => m.version));
+    const names = new Set(recorded.map(m => m.name));
+    return (version, name) => (version ? versions.has(version) : names.has(name));
+  }
 
   private async recordSync(result: SyncResult): Promise<void> {
     const message = result.failed
@@ -335,10 +373,9 @@ export class GitRepoService extends BaseContext {
     return config;
   }
 
-  /** Same origin as the callback the operator registered, see the settings group. */
-  private async webhookUrl(): Promise<string> {
-    const { callbackUrl } = await this.config();
-    return new URL('/api/git/webhook', callbackUrl).toString();
+  /** This project's own address. The OAuth callback is the Console's, which has no such route. */
+  private webhookUrl(): string {
+    return `${publicBaseUrl()}/api/git/webhook`;
   }
 
   private requireEncryption(): void {

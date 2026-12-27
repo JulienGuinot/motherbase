@@ -14,8 +14,6 @@ services:
       PROJECTS_DIR: /srv/projects
       COMPOSE_FILE: /app/deploy/docker-compose.prod.yml
       TRAEFIK_NETWORK: traefik_proxy
-      API_IMAGE: ${API_IMAGE:-motherbase-api:1.0.0}
-      POSTGRES_IMAGE: ${POSTGRES_IMAGE:-motherbase-postgres:1.0.0}
       MINIO_IMAGE: ${MINIO_IMAGE:?production requires an immutable image digest}
       MINIO_MC_IMAGE: ${MINIO_MC_IMAGE:?production requires an immutable image digest}
     volumes:
@@ -55,12 +53,16 @@ services:
       CONSOLE_PORT: 5500
       # Production uses exactly one trusted Traefik hop.
       TRUST_PROXY: ${TRUST_PROXY:-1}
+      # The address in the links it mails: invitations and password resets.
+      CONSOLE_BASE_URL: https://${CONSOLE_DOMAIN:?required}
       CONSOLE_JWT_SECRET: ${CONSOLE_JWT_SECRET:?required}
       CONSOLE_ADMIN_EMAIL: ${CONSOLE_ADMIN_EMAIL:?required}
       CONSOLE_ADMIN_PASSWORD_HASH_B64: ${CONSOLE_ADMIN_PASSWORD_HASH_B64:?required}
       CONSOLE_ADMIN_PASSWORD_TEMPORARY: ${CONSOLE_ADMIN_PASSWORD_TEMPORARY:-false}
       PROJECTS_DIR: /srv/projects
+      # The release new projects start on and existing ones are updated to.
       API_IMAGE: ${API_IMAGE:-motherbase-api:1.0.0}
+      EDGE_RUNTIME_IMAGE: ${EDGE_RUNTIME_IMAGE:-motherbase-edge-runtime:1.0.0}
       POSTGRES_IMAGE: ${POSTGRES_IMAGE:-motherbase-postgres:1.0.0}
       MINIO_IMAGE: ${MINIO_IMAGE:?production requires an immutable image digest}
       MINIO_MC_IMAGE: ${MINIO_MC_IMAGE:?production requires an immutable image digest}
@@ -76,7 +78,13 @@ services:
       CONSOLE_STUDIO_ENABLED: ${CONSOLE_STUDIO_ENABLED:-true}
       PROJECT_EDGE_RUNTIME_DEFAULT: ${PROJECT_EDGE_RUNTIME_DEFAULT:-true}
       PROJECT_REALTIME_DEFAULT: ${PROJECT_REALTIME_DEFAULT:-true}
+      PROJECT_MINIO_DEFAULT: ${PROJECT_MINIO_DEFAULT:-true}
       PROJECT_SIZING: ${PROJECT_SIZING:-shared}
+      # A branch per pull request. Off until a secret and a repository are set.
+      PREVIEW_GITHUB_SECRET: ${PREVIEW_GITHUB_SECRET:-}
+      PREVIEW_REPOS: ${PREVIEW_REPOS:-}
+      PREVIEW_GITHUB_TOKEN: ${PREVIEW_GITHUB_TOKEN:-}
+      PREVIEW_TTL_HOURS: ${PREVIEW_TTL_HOURS:-72}
     volumes:
       - /srv/projects:/srv/projects
     networks:
@@ -102,7 +110,17 @@ services:
       - traefik.http.routers.console.entrypoints=websecure
       - traefik.http.routers.console.tls.certresolver=letsencrypt
       - traefik.http.routers.console.priority=1000
+      - traefik.http.routers.console.service=console
       - traefik.http.services.console.loadbalancer.server.port=5500
+      # Every hostname no running container claims, last of all: a project that
+      # auto-pause stopped is started by the request that asks for it. The
+      # certificate is the one Traefik already holds for that hostname.
+      - traefik.http.routers.console-wake.rule=PathPrefix(`/`)
+      - traefik.http.routers.console-wake.entrypoints=websecure
+      - traefik.http.routers.console-wake.tls=true
+      - traefik.http.routers.console-wake.priority=1
+      - traefik.http.routers.console-wake.service=console-wake
+      - traefik.http.services.console-wake.loadbalancer.server.port=5502
 
 networks:
   orchestration:

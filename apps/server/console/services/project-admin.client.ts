@@ -20,14 +20,14 @@ export class ProjectAdminClient {
     return (await resolveUpstream(this.registry, project, this.probe)).ready;
   }
 
-  private async send(project: string, method: string, apiPath: string, init: { body?: BodyInit; headers?: Record<string, string> } = {}) {
+  private async send(project: string, method: string, apiPath: string, init: { body?: BodyInit; headers?: Record<string, string>; timeoutMs?: number } = {}) {
     const { target } = await resolveUpstream(this.registry, project, this.probe);
     const response = await this.fetchFn(`${target}/api/admin${apiPath}`, {
       method,
       headers: { ...(await proxyHeaders(this.registry, project)), ...init.headers },
       body: init.body,
       // Dumps and restores of a real database take a while.
-      signal: AbortSignal.timeout(15 * 60_000),
+      signal: AbortSignal.timeout(init.timeoutMs ?? 15 * 60_000),
     });
     if (!response.ok) {
       const body = (await response.json().catch(() => null)) as { message?: string } | null;
@@ -37,10 +37,10 @@ export class ProjectAdminClient {
   }
 
   /** A JSON admin call; returns the envelope's `data`. */
-  async request<T = any>(project: string, method: string, apiPath: string, body?: unknown): Promise<T> {
+  async request<T = any>(project: string, method: string, apiPath: string, body?: unknown, timeoutMs?: number): Promise<T> {
     const response = await this.send(project, method, apiPath, body === undefined
-      ? {}
-      : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+      ? { timeoutMs }
+      : { timeoutMs, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
     return ((await response.json()) as { data: T }).data;
   }
 

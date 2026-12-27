@@ -3,12 +3,10 @@ import type { ReactNode } from 'react';
 /**
  * Inline marks for the providers we ship no PNG for.
  *
- * The catalogue in `apps/server/config/integrations-registry.ts` grew past the
- * bitmap set in `public/provider-logos/`, so eleven tiles rendered grey
- * initials. Inline SVG rather than more PNGs: it costs no request, scales to
- * the 13/22/44px call sites, and `brand-marks.test.tsx` fails the build when a
- * new registry key, or a new AI provider id, has neither a mark here nor a
- * file there.
+ * Inline SVG rather than more PNGs in `public/provider-logos/`: it costs no
+ * request and scales to the 13/22/44px call sites. `brand-marks.test.ts` fails
+ * the build when an integration or an AI provider id has neither a mark here nor
+ * a file there.
  *
  * The AI vendor marks come from @lobehub/icons (MIT), flattened to one solid
  * fill: a gradient's `id` would repeat once per rendered logo. The monochrome
@@ -68,89 +66,4 @@ export const BRAND_MARKS: Record<string, ReactNode> = {
     <path d="M6.469 8.776L16.512 23h-4.464L2.005 8.776H6.47zm-.004 7.9l2.233 3.164L6.467 23H2l4.465-6.324zM22 2.582V23h-3.659V7.764L22 2.582zM22 1l-9.952 14.095-2.233-3.163L17.533 1H22z" fill="currentColor" fillRule="evenodd" />
   ),
 
-  algolia: (
-    <>
-      <rect width="24" height="24" rx="5.2" fill="#003DFF" />
-      <g fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round">
-        <circle cx="11" cy="14.3" r="3.4" />
-        <path d="M14.8 11.4v6.4" />
-      </g>
-    </>
-  ),
-
-  cloudflare: (
-    <>
-      <circle cx="9.8" cy="10.9" r="4.9" fill="#F6821F" />
-      <circle cx="15.4" cy="12.6" r="3.9" fill="#F6821F" />
-      <rect x="3.4" y="12.9" width="14.2" height="5.7" rx="2.85" fill="#F6821F" />
-      <rect x="14.4" y="12.9" width="6.4" height="5.7" rx="2.85" fill="#FBAD41" />
-    </>
-  ),
-
-  hubspot: (
-    <g stroke="#FF7A59" fill="#FF7A59">
-      <circle cx="9.6" cy="15.4" r="4.6" fill="none" strokeWidth="2.3" />
-      <path d="M9.6 10.6V6.3M13.2 11.8l3.5-3.5" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="9.6" cy="4.6" r="1.9" stroke="none" />
-      <circle cx="18.4" cy="6.6" r="2.5" stroke="none" />
-    </g>
-  ),
-
-  linear: (
-    <>
-      <rect width="24" height="24" rx="5.2" fill="#5E6AD2" />
-      <g stroke="#fff" strokeWidth="1.7" strokeLinecap="round">
-        <path d="M3.6 13.6l6.8 6.8M4.1 9.1l10.8 10.8M6.2 6.4l11.4 11.4" />
-      </g>
-    </>
-  ),
-
-  posthog: (
-    <>
-      <rect width="24" height="24" rx="5.2" fill="#1D4AFF" />
-      <path
-        d="M3.4 18.7l1.3-6.4 1.9 2.4 1.5-5 1.8 3.5 1.9-4.1 1.5 3.9 2.3-2.1.9 4.4 4.1 1a.6.6 0 0 1 0 1.2l-4.3 1.2z"
-        fill="#fff"
-      />
-      <circle cx="18.6" cy="16.3" r=".8" fill="#1D4AFF" />
-    </>
-  ),
-
-  postmark: (
-    <>
-      <rect width="24" height="24" rx="5.2" fill="#FFDE00" />
-      <path d="M5.6 8.6h12.8v7.4a.9.9 0 0 1-.9.9H6.5a.9.9 0 0 1-.9-.9z" fill="#1c1c1c" />
-      <path d="M5.6 8.9l6.4 4.3 6.4-4.3" fill="none" stroke="#FFDE00" strokeWidth="1.5" strokeLinejoin="round" />
-    </>
-  ),
-
-  sendgrid: (
-    <>
-      <rect x="2.6" y="2.6" width="9.2" height="9.2" fill="#00B2E3" />
-      <rect x="12.2" y="2.6" width="9.2" height="9.2" fill="#9DD9F3" />
-      <rect x="2.6" y="12.2" width="9.2" height="9.2" fill="#9DD9F3" />
-      <rect x="12.2" y="12.2" width="9.2" height="9.2" fill="#1A82E2" />
-    </>
-  ),
-
-  sentry: (
-    <g fill="#362D59">
-      <path d="M12 2.9c-.7 0-1.3.4-1.7 1L8.1 7.8l1.7 1 2.2-3.8 6.8 11.8h-2.4c0 .7-.1 1.3-.2 2h4a1.9 1.9 0 0 0 1.7-2.9L13.7 3.9c-.4-.6-1-1-1.7-1z" />
-      <path d="M7 10.6l-1 1.7a7.6 7.6 0 0 1 4 6.5h-2a5.6 5.6 0 0 0-3-4.8l-2.3 4h2.6c0 .7.1 1.3.2 2H2.7A1.9 1.9 0 0 1 1 17.1l2.4-4.2a9.6 9.6 0 0 1 3.6-2.3z" />
-    </g>
-  ),
-
-  shopify: (
-    <>
-      <path d="M5.8 8.2h12.4l-1.1 11.5a1.6 1.6 0 0 1-1.6 1.4H8.5a1.6 1.6 0 0 1-1.6-1.4z" fill="#95BF47" />
-      <path d="M9 9.1V7a3 3 0 0 1 6 0v2.1" fill="none" stroke="#5E8E3E" strokeWidth="1.7" strokeLinecap="round" />
-    </>
-  ),
-
-  telegram: (
-    <>
-      <circle cx="12" cy="12" r="10" fill="#229ED9" />
-      <path d="M5.9 11.8l11.9-4.6c.6-.2 1.1.1 1 .8l-2 9.6c-.1.5-.5.7-1 .4l-2.9-2.1-1.4 1.4c-.2.2-.4.2-.6.1l.1-2.9 5.3-4.8c.2-.2 0-.3-.3-.2l-6.6 4.1-2.8-.9c-.6-.2-.6-.6.2-.9z" fill="#fff" />
-    </>
-  ),
 };

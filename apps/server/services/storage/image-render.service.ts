@@ -5,6 +5,7 @@ import { HTTP_ROUTES } from '@motherbase/contracts';
 import BaseContext from '../../context/base-context';
 import { HttpException } from '../../exceptions/http-exception';
 import { env } from '../../config/env';
+import { publicBaseUrl } from '../../lib/public-url';
 import { errorMessage } from '../../lib/errors';
 import type { StorageObjectStream } from '../../helpers/storage-stream.helper';
 import type { FileAccessScope } from './storage.service';
@@ -102,9 +103,8 @@ export class ImageRenderService extends BaseContext {
     const expiresAt = Date.now() + expiresInSec * 1000;
     const query = transformQuery(options);
     query.set('token', signRenderToken({ bucket: bucketSlug, key: info.name, options }, expiresAt, env.JWT_SECRET));
-    const host = env.BASE_HOST.startsWith('http') ? env.BASE_HOST : `http://${env.BASE_HOST}`;
     return {
-      url: `${host}${RENDER_ROUTE}/sign/${encodeURIComponent(bucketSlug)}/${encodeObjectPath(info.name)}?${query}`,
+      url: `${publicBaseUrl()}${RENDER_ROUTE}/sign/${encodeURIComponent(bucketSlug)}/${encodeObjectPath(info.name)}?${query}`,
       expiresAt: new Date(expiresAt),
     };
   }

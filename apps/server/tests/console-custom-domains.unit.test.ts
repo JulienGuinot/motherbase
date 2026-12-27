@@ -87,17 +87,26 @@ describe('CustomDomainService', () => {
     });
   });
 
-  it('sends names under the platform suffix to vanity subdomains, and checks they are free', async () => {
+  it('refuses names under the platform suffix, and hostnames another project answers on', async () => {
     const { svc, orchestrator } = service({});
-    await expect(svc.create('shop', { hostname: 'x.motherbase.app' })).rejects.toThrow(/vanity/);
-    await expect(svc.checkVanity('shop', { subdomain: 'Shop-Prod' })).resolves.toMatchObject({ hostname: 'shop-prod.motherbase.app', available: true });
-    orchestrator.readConfig.mockImplementation(async (name: string) => ({ domain: name === 'other' ? 'taken.motherbase.app' : `${name}.example.com` }));
-    await expect(svc.activateVanity('shop', { subdomain: 'taken' })).rejects.toThrow(/taken/);
+    await expect(svc.create('shop', { hostname: 'x.motherbase.app' })).rejects.toThrow(/belong to the platform/);
+    orchestrator.readConfig.mockImplementation(async (name: string) => ({ domain: name === 'other' ? 'taken.io' : `${name}.example.com` }));
+    await expect(svc.create('shop', { hostname: 'taken.io' })).rejects.toThrow(/another project/);
   });
 
-  it('keeps platform host labels out of vanity subdomains', async () => {
-    const { svc } = service({});
-    await expect(svc.checkVanity('shop', { subdomain: 'console' })).rejects.toThrow(/reserved/);
-    await expect(svc.activateVanity('shop', { subdomain: 'traefik' })).rejects.toThrow(/reserved/);
+  it('keeps serving a vanity subdomain from an earlier release until it is removed', async () => {
+    const files = new Map([['/p/shop/custom-domains.json', JSON.stringify({
+      vanitySubdomain: { subdomain: 'boutique', hostname: 'boutique.motherbase.app', activatedAt: '' },
+      customHostname: { hostname: 'api.shop.io', status: 'verified', verificationToken: 't', checks: [] },
+    })]]);
+    const { svc, orchestrator } = service({}, files);
+    await svc.activate('shop');
+    expect(orchestrator.writeEnvVars).toHaveBeenLastCalledWith('shop', {
+      API_HOST_RULE: 'Host(`shop.example.com`) || Host(`api.shop.io`) || Host(`boutique.motherbase.app`)',
+    });
+    expect((await svc.removeVanity('shop')).vanitySubdomain).toBeNull();
+    expect(orchestrator.writeEnvVars).toHaveBeenLastCalledWith('shop', {
+      API_HOST_RULE: 'Host(`shop.example.com`) || Host(`api.shop.io`)',
+    });
   });
 });

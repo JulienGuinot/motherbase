@@ -122,6 +122,7 @@ Email one-time codes use Better Auth's `emailOTP` defaults, which no variable ch
 |----------|---------|-------------|
 | `STORAGE_DRIVER` | `local` | `local` or `s3` |
 | `STATIC_PATH` | `uploads` | Local storage root directory |
+| `STORAGE_QUOTA_GB` | `0` (none) | Ceiling on all stored files with the `local` driver. An upload past it is a `413`. Console projects set it to their disk quota |
 | `USER_PATH` | `users` | Legacy user-scoped subdirectory |
 | `MAX_UPLOAD_MB` | `25` | Max multipart upload size in MB |
 | `MAX_BACKUP_UPLOAD_MB` | `2048` | Separate ceiling for uploading a backup file into `BACKUP_DIR`. A database dump is routinely far larger than a tenant upload, and raising `MAX_UPLOAD_MB` to fit one would widen the surface on every public upload route |
@@ -150,11 +151,13 @@ Logical buckets are configured in Project Studio and map onto the physical publi
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BACKUP_DIR` | `backups` | Local directory for database dumps and temporary Supabase import files |
-| `BACKUP_ENABLED` | `false` | Enable scheduled automatic database backups |
+| `BACKUP_ENABLED` | `false` | Enable scheduled automatic database backups. The Compose file of Console projects sets `true` |
 | `BACKUP_CRON` | `0 3 * * *` | Schedule for automatic backups |
 | `BACKUP_RETENTION` | `7` | Number of local backups to retain |
-| `BACKUP_OFFSITE` | `false` | Upload scheduled backups to S3-compatible storage |
+| `BACKUP_VERIFY_DAYS` | `7` | Days between two test restores of the newest dump. `0` never runs one |
+| `BACKUP_OFFSITE` | `false` | Copy scheduled backups and stored files to S3-compatible storage. Refused when the only S3 storage configured is on this server |
 | `BACKUP_BUCKET` | `backups` | Dedicated offsite backup bucket |
+| `BACKUP_S3_PREFIX` | empty | Folder inside the bucket, so several projects can share one |
 | `BACKUP_S3_ENDPOINT` | empty | Optional offsite S3 endpoint override |
 | `BACKUP_S3_REGION` | empty | Optional offsite S3 region override |
 | `BACKUP_S3_ACCESS_KEY_ID` | empty | Optional offsite S3 access key override |
@@ -163,7 +166,7 @@ Logical buckets are configured in Project Studio and map onto the physical publi
 
 The Supabase importer writes a temporary dump file under `BACKUP_DIR` and removes it after the import.
 
-Offsite upload happens only when `STORAGE_DRIVER=s3` **and** offsite is enabled. See [backups and restore](/docs/self-hosting/backups-and-restore/).
+Offsite upload needs a destination of its own (`BACKUP_S3_*`), or `STORAGE_DRIVER=s3` with a store that is not on this server. See [backups and restore](/docs/self-hosting/backups-and-restore/).
 
 ---
 
@@ -263,7 +266,7 @@ These configure the API's half of that link.
 | `EDGE_RUNTIME_TOKEN` | empty | Shared secret, sent as `x-edge-runtime-token`. Must match the one the sidecar was started with |
 | `EDGE_RUNTIME_CALLBACK_URL` | `http://api:5001` | This API as the sidecar reaches it, for the `sendMail()` callback |
 | `EDGE_RUNTIME_REPLICAS` | `1` | `0` when the Console left the sidecar out of the stack; the API then reports functions as turned off rather than unreachable |
-| `REALTIME_ENABLED` | `true` | `false` refuses websockets and broadcasts, and queues no change event |
+| `REALTIME_ENABLED` | `true` | `false` refuses websockets and broadcasts, and queues no realtime event |
 
 And these are read by the sidecar process itself, not by the API:
 
@@ -313,41 +316,39 @@ Only needed when running the multi-project Platform Console.
 | `PROJECTS_DIR` | dev: `.dev-projects`, prod: `/srv/projects` | Directory where project stacks are stored |
 | `COMPOSE_FILE` | mode-specific deploy file | Optional project Compose file override |
 | `TRAEFIK_NETWORK` | `traefik_proxy` | Docker network used by Traefik |
-| `UPDATE_CHECK_URL` | empty | Optional release-channel URL used by the Console update status card |
+| `UPDATE_CHECK_URL` | Motherbase's GitHub releases | Where the Console reads the newest version from. `off` checks nothing |
 | `APP_VERSION` | the `package.json` version | The version the Console reports as running and compares against `UPDATE_CHECK_URL` |
 | `CONSOLE_PORT` | `5500` | Console HTTP port |
+| `CONSOLE_WAKE_PORT` | `5502` | Listener that starts a paused project when a request arrives for it |
 | `CONSOLE_JWT_SECRET` | dev fallback only | Signs Console operator sessions. **Required in prod mode, minimum 32 characters** — the Console refuses to boot otherwise |
 | `CONSOLE_ADMIN_EMAIL` | `admin@example.com` | Seeded first owner |
 | `CONSOLE_ADMIN_PASSWORD_HASH_B64` | empty | Base64 of the owner's bcrypt hash. Base64 because Compose mangles `$` through `${}` interpolation |
 | `CONSOLE_ADMIN_PASSWORD_HASH` | empty | Raw hash fallback for non-Compose setups |
 | `CONSOLE_ADMIN_PASSWORD_TEMPORARY` | `false` | Force a password change on first login |
-| `CONSOLE_BASE_URL` | `<scheme>://localhost:<port>` | Public base URL trusted for auth |
+| `CONSOLE_BASE_URL` | `<scheme>://localhost:<port>` | Public address of the Console: trusted for auth, and used in the links it mails |
 | `CONSOLE_TRUSTED_ORIGINS` | empty | Extra comma-separated origins to trust (proxies that rewrite `Host`) |
 | `CONSOLE_RATE_LIMIT_WINDOW_MIN` | `15` | Console auth rate-limit window |
 | `CONSOLE_RATE_LIMIT_AUTH_MAX` | `20` | Console auth attempts per window |
 | `CONSOLE_RATE_LIMIT_PROXY_MAX` | `600` | Requests per window through the Console project proxy |
 | `CONSOLE_AUDIT_MAX_ENTRIES` | `10000` | Audit log retention, clamped to `[1, 1000000]` |
-| `CONSOLE_BILLING_ENABLED` | `false` | Show the Billing tab |
 | `CONSOLE_STUDIO_ENABLED` | `true` | Serve Studio. `false` leaves the API alone, for the CLI |
 | `PROJECT_EDGE_RUNTIME_DEFAULT` | `true` | Whether new projects run the edge runtime |
 | `PROJECT_REALTIME_DEFAULT` | `true` | Whether new projects run realtime |
+| `PROJECT_MINIO_DEFAULT` | `true` | Whether new projects run MinIO, or keep files on the API's volume |
 | `PROJECT_SIZING` | `shared` | `dedicated` sizes the first project to the server |
-| `CONSOLE_STACK_COMPOSE` | `deploy/console/docker-compose.yml` | Stack the self-update targets |
-| `CONSOLE_STACK_SERVICES` | `console orchestrator` | Services in that stack |
 | `PLATFORM_DOMAIN_SUFFIX` | dev: `localhost` | Base domain new project hostnames are derived from |
-| `API_IMAGE` | `motherbase-api:1.0.0` | Image used for new project stacks |
+| `API_IMAGE` | `motherbase-api:<version>-<commit>` | API image new projects start on and existing ones are updated to. `EDGE_RUNTIME_IMAGE` and `POSTGRES_IMAGE` go with it |
 | `CERT_RESOLVER` | `letsencrypt` | Traefik certificate resolver for new projects |
 | `ORCHESTRATION_URL` | `http://orchestrator:5501` | Orchestration daemon address |
 | `ORCHESTRATION_SECRET` | — | Shared bearer secret, minimum 32 characters |
 | `ORCHESTRATION_PORT` | `5501` | Port the daemon listens on |
-| `PREVIEW_ENABLED` | `false` | Preview projects per pull request. Needs `PREVIEW_GITHUB_SECRET` set as well, or it stays off |
-| `PREVIEW_GITHUB_SECRET` | empty | Secret the GitHub webhook is signed with |
-| `PREVIEW_GITHUB_TOKEN` | empty | Token used to post the preview URL back on the PR |
-| `PREVIEW_REPO_ALLOWLIST` | empty | Comma-separated `owner/repo` list allowed to open previews |
-| `PREVIEW_TTL_HOURS` | `72` | Hours a preview stack lives before it is reaped |
+| `PREVIEW_GITHUB_SECRET` | empty | Secret the GitHub webhook is signed with. Empty turns [pull request branches](/docs/console/branches/#a-branch-per-pull-request) off |
+| `PREVIEW_GITHUB_TOKEN` | empty | Token used to comment on the pull request |
+| `PREVIEW_REPOS` | empty | Comma-separated `owner/repo=project` whose pull requests open a branch |
+| `PREVIEW_TTL_HOURS` | `72` | Hours without a push before the branch is deleted, `0` to keep it |
 | `DB_PORT` | allocated | Host port for a project's Postgres, assigned by the Console from `54320-54419` and written into the project's `.env.prod`. Not something you set by hand |
 
-`UPDATE_CHECK_URL` may return `{ "version": "1.2.3" }`, `{ "tags": [...] }`, or a Docker Hub-style `{ "results": [{ "name": "1.2.3" }] }` payload. The Console only checks and displays availability; updates still use the supported setup path. See [Updates](/docs/getting-started/updates).
+`UPDATE_CHECK_URL` may return a GitHub release, `{ "version": "1.2.3" }`, `{ "tags": [...] }`, or a Docker Hub-style `{ "results": [{ "name": "1.2.3" }] }` payload. The Console only checks and displays availability; updates still use the supported setup path. See [Updates](/docs/getting-started/updates).
 
 `setup.sh` and the Console deployment files also use install-time values such as `DOMAIN`, `CONSOLE_DOMAIN`, `ACME_EMAIL`, and Traefik DNS challenge credentials.
 

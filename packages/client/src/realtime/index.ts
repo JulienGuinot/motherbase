@@ -162,7 +162,7 @@ export class RealtimeModule {
     /**
      * @deprecated Legacy low-level table watcher. Prefer the Supabase-shaped
      * `client.channel(topic).on('postgres_changes', { event, schema, table, filter }, cb)`.
-     * Kept for backwards compatibility; scheduled for removal.
+     * Kept for backwards compatibility; removed in the next major version.
      *
      * Subscribe to create/update/delete events for a model table.
      *

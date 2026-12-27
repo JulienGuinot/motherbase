@@ -111,7 +111,7 @@ describe('RealtimeOutboxService', () => {
     expect(claimSql).toContain('FOR UPDATE SKIP LOCKED');
     expect(claimSql).toContain('"status" = \'processing\'');
     expect(claimSql).toContain('"leaseExpiresAt" < NOW()');
-    expect(claimSql).toContain('ORDER BY "createdAt", "id"');
+    expect(claimSql).toContain('ORDER BY "createdAt", "ordinal"');
     expect(harness.updateMany).toHaveBeenCalledWith({
       where: { id: 'event-1', status: 'processing', leaseToken },
       data: expect.objectContaining({
@@ -187,7 +187,7 @@ describe('RealtimeOutboxSchedulerService', () => {
 describe('with realtime turned off', () => {
   afterEach(() => { env.REALTIME_ENABLED = true; });
 
-  it('queues nothing, since no worker would drain it', async () => {
+  it('queues nothing, since nobody can be subscribed', async () => {
     env.REALTIME_ENABLED = false;
     const client = { query: vi.fn() };
     await new RealtimeOutboxService({} as any).enqueue(client as any, model, 'created', [{ id: 'row-1' }]);

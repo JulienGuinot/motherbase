@@ -4,7 +4,7 @@
 // `main.js` builds all help/dispatch from this single map.
 
 const local = require('./local');
-const { alias } = require('./_util');
+const { renamed } = require('./_util');
 const migration = require('./migration');
 
 const registry = {
@@ -21,7 +21,6 @@ const registry = {
   projects: require('./projects'),
   branches: require('./branches'),
   domains: require('./domains').domains,
-  'vanity-subdomains': require('./domains').vanitySubdomains,
 
   // ── Local self-host (docker compose) ───────────────────────────────────────
   init: local.init,
@@ -35,7 +34,7 @@ const registry = {
   backups: require('./backups'),
   migration,
   // The name Motherbase used before it matched Supabase's `migration`.
-  migrations: alias(migration, 'motherbase migrations <new|list|up|down|repair|squash|fetch|diff|get|create|apply|rollback> ... (alias of `migration`)'),
+  migrations: renamed(migration, 'migration'),
   import: require('./import'),
   migrate: require('./migrate'),
   test: require('./test'),
@@ -74,9 +73,9 @@ const registry = {
 // Grouping used only to render a tidy top-level help listing.
 const groups = [
   { title: 'Connection', names: ['login', 'logout', 'whoami', 'link', 'unlink', 'status'] },
-  { title: 'Orgs & projects (Console)', names: ['orgs', 'projects', 'branches', 'domains', 'vanity-subdomains'] },
+  { title: 'Orgs & projects (Console)', names: ['orgs', 'projects', 'branches', 'domains'] },
   { title: 'Local self-host', names: ['init', 'start', 'stop', 'deploy', 'logs'] },
-  { title: 'Database', names: ['db', 'backups', 'migrations', 'migration', 'import', 'test', 'postgres-config'] },
+  { title: 'Database', names: ['db', 'backups', 'migration', 'import', 'test', 'postgres-config'] },
   { title: 'Resources', names: ['rls', 'users', 'storage', 'functions', 'secrets', 'keys', 'realtime', 'webhooks', 'cron', 'queues', 'vault', 'wrappers', 'config', 'inspect', 'snippets', 'network-restrictions', 'ssl-enforcement'] },
   { title: 'Codegen', names: ['gen'] },
   { title: 'AI agents', names: ['mcp'] },

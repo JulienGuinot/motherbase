@@ -135,7 +135,7 @@ export const securityRateLimit: GroupDef = {
     { key: 'windowMin', label: 'Window (minutes)', type: 'number', default: 15,
       help: 'The period every limit below is counted over. Changing it restarts the current '
         + 'window, so in-flight counters reset to zero.' },
-    { key: 'global', label: 'Global (req / window / client)', type: 'number', default: 1000 },
+    { key: 'global', label: 'Global (req / window / client)', type: 'number', default: 5000 },
     { key: 'auth', label: 'Auth endpoints', type: 'number', default: 20,
       help: 'Every /api/auth call together. The per-kind limits (emails, SMS, sign-ins…) are auth.rateLimits.' },
     { key: 'restRead', label: 'REST read (GET)', type: 'number', default: 300 },
@@ -146,7 +146,7 @@ export const securityRateLimit: GroupDef = {
     // A day is already an absurd rate-limit window; the cap exists so a typo
     // cannot park every counter for a year.
     windowMin: z.coerce.number().int().positive().max(1440).default(15),
-    global: z.coerce.number().int().positive().default(1000),
+    global: z.coerce.number().int().positive().default(5000),
     auth: z.coerce.number().int().positive().default(20),
     restRead: z.coerce.number().int().positive().default(300),
     restWrite: z.coerce.number().int().positive().default(120),
@@ -193,19 +193,24 @@ export const backupSchedule: GroupDef = {
     { key: 'enabled', label: 'Enabled', type: 'bool', default: false },
     { key: 'cron', label: 'Cron expression', type: 'text', default: '0 3 * * *', placeholder: '0 3 * * *' },
     { key: 'retention', label: 'Retention (keep newest N)', type: 'number', default: 7 },
-    { key: 'offsite', label: 'Offsite upload to S3', type: 'bool', default: false },
+    { key: 'offsite', label: 'Offsite upload to S3', type: 'bool', default: false,
+      help: 'Copies each dump, and the files that changed, to the BACKUP_S3_* destination.' },
+    { key: 'verifyDays', label: 'Test restore every (days)', type: 'number', default: 7,
+      help: 'Restores the newest dump into a scratch database to prove it works. 0 never does.' },
   ],
   schema: z.object({
     enabled: z.coerce.boolean().default(false),
     cron: z.string().min(1, 'cron is required').default('0 3 * * *'),
     retention: z.coerce.number().int().positive().default(7),
     offsite: z.coerce.boolean().default(false),
+    verifyDays: z.coerce.number().int().min(0).max(365).default(7),
   }),
   envFallback: () => ({
     enabled: process.env.BACKUP_ENABLED === 'true',
     cron: process.env.BACKUP_CRON || '0 3 * * *',
     retention: Number(process.env.BACKUP_RETENTION) || 7,
     offsite: process.env.BACKUP_OFFSITE === 'true',
+    verifyDays: Number(process.env.BACKUP_VERIFY_DAYS || 7),
   }),
 };
 
@@ -532,7 +537,7 @@ export const gitGithub: GroupDef = {
       label: 'Authorization callback URL',
       type: 'text',
       placeholder: 'https://your-domain.example/studio/git/callback',
-      help: 'The Studio page GitHub returns the browser to. Its origin is also where the push webhook is delivered.',
+      help: 'The Studio page GitHub returns the browser to.',
     },
   ],
   schema: z.object({

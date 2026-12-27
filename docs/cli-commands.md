@@ -18,9 +18,11 @@
 | `orgs` | `motherbase orgs <list\|create> ...` | Manage organizations on the Platform Console |
 | `orgs list` | `motherbase orgs list` | List the organizations you belong to |
 | `orgs create` | `motherbase orgs create <name>` | Create an organization |
-| `projects` | `motherbase projects <list\|create\|start\|stop\|restart\|update\|rebuild\|delete\|logs\|info\|limits\|runtime\|api-keys> ...` | Manage projects on the Platform Console |
+| `projects` | `motherbase projects <list\|create\|start\|stop\|restart\|update\|rollback\|rebuild\|delete\|logs\|info\|limits\|runtime\|api-keys> ...` | Manage projects on the Platform Console |
+| `projects update` | `motherbase projects update <id>` | Move a project to this server's release, after backing it up |
+| `projects rollback` | `motherbase projects rollback <id>` | Put a project back on the release it ran before its last update |
 | `projects list` | `motherbase projects list` | List all projects on the console |
-| `projects create` | `motherbase projects create <name> [--domain <domain>] [--edge-functions on\|off] [--realtime on\|off]` | Create a new project |
+| `projects create` | `motherbase projects create <name> [--domain <domain>] [--edge-functions on\|off] [--realtime on\|off] [--minio on\|off]` | Create a new project |
 | `projects delete` | `motherbase projects delete <id> --confirm <name>` | Delete a project (requires --confirm <name>) |
 | `projects logs` | `motherbase projects logs <id> [-f]` | Show recent logs for a project |
 | `projects info` | `motherbase projects info <id>` | Show project details and DNS checks |
@@ -29,7 +31,6 @@
 | `projects start` | `motherbase projects start <id>` | start a project |
 | `projects stop` | `motherbase projects stop <id>` | stop a project |
 | `projects restart` | `motherbase projects restart <id>` | restart a project |
-| `projects update` | `motherbase projects update <id>` | update a project |
 | `projects rebuild` | `motherbase projects rebuild <id>` | rebuild a project |
 | `projects api-keys` | `motherbase projects api-keys [--project-ref <id>]` | List project API keys |
 | `branches` | `motherbase branches <create\|list\|get\|update\|delete\|pause\|unpause\|reset\|merge\|rebase\|switch> ...` | Manage preview branches of the linked project |
@@ -50,11 +51,6 @@
 | `domains reverify` | `motherbase domains reverify` | Check the DNS records again |
 | `domains activate` | `motherbase domains activate` | Serve the API on the verified hostname (TLS is issued on first request) |
 | `domains delete` | `motherbase domains delete` | Stop using the custom hostname |
-| `vanity-subdomains` | `motherbase vanity-subdomains <get\|check-availability\|activate\|delete> ...` | Vanity subdomain under the platform domain |
-| `vanity-subdomains get` | `motherbase vanity-subdomains get` | Show the active vanity subdomain |
-| `vanity-subdomains check-availability` | `motherbase vanity-subdomains check-availability --desired-subdomain <name>` | Is a subdomain free? |
-| `vanity-subdomains activate` | `motherbase vanity-subdomains activate --desired-subdomain <name>` | Serve the API on <name>.<platform domain> as well |
-| `vanity-subdomains delete` | `motherbase vanity-subdomains delete` | Remove the vanity subdomain |
 
 ### Local self-host
 
@@ -70,12 +66,9 @@
 
 | Command | Usage | What it does |
 |---|---|---|
-| `db` | `motherbase db <push\|pull\|diff\|reset\|dump\|seed\|tables\|sql\|backup\|restore\|backups\|lint\|indexes\|types\|roles\|column-privileges\|publications> ...` | Database: tables, SQL, dumps, restores, indexes, types, roles, publications |
+| `db` | `motherbase db <push\|pull\|diff\|reset\|dump\|seed\|tables\|sql\|lint\|indexes\|types\|roles\|column-privileges\|publications> ...` | Database: tables, SQL, dumps, indexes, types, roles, publications |
 | `db tables` | `motherbase db tables` | List database tables |
 | `db sql` | `motherbase db sql -e "select 1" \| motherbase db sql <file.sql>` | Run SQL from -e "..." or a file |
-| `db backup` | `motherbase db backup [file]` | Create a database backup on the server |
-| `db restore` | `motherbase db restore <file> \| --key <remoteKey>  --confirm` | Restore the database from a server dump or offsite key |
-| `db backups` | `motherbase db backups [list] \| motherbase db backups config [--set key=value ...]` | List backups, or manage backup config (`db backups config`) |
 | `db push` | `motherbase db push [--dry-run] [--include-seed] [--include-all]` | Apply pending local migrations to the linked project |
 | `db pull` | `motherbase db pull [name]` | Create a migration from the remote schema changes local files lack |
 | `db diff` | `motherbase db diff [-f <name>]` | Diff the remote schema against local migrations |
@@ -89,22 +82,11 @@
 | `db publications` | `motherbase db publications <list\|create\|alter\|drop> ...` | Logical-replication publications: list, create, alter, drop |
 | `db cron` | `motherbase db cron <list\|get\|run\|create>` | Manage pg_cron jobs |
 | `db lint` | `motherbase db lint [--level critical\|warning\|info]` | Run the security and performance advisor |
-| `backups` | `motherbase backups <list\|restore> ...` | List and restore database backups |
+| `backups` | `motherbase backups <list\|create\|restore\|config> ...` | Database backups on the server: take, list, restore, schedule |
 | `backups list` | `motherbase backups list` | List database backups |
+| `backups create` | `motherbase backups create [file]` | Create a database backup on the server |
 | `backups restore` | `motherbase backups restore <file> \| --key <remoteKey>  --confirm` | Restore the database from a server dump or offsite key |
-| `migrations` | `motherbase migrations <new\|list\|up\|down\|repair\|squash\|fetch\|diff\|get\|create\|apply\|rollback> ... (alias of `migration`)` | Schema migrations: local files and the remote history |
-| `migrations new` | `motherbase migration new <name>` | Scaffold a local migration .sql file |
-| `migrations list` | `motherbase migration list` | List local and remote migrations side by side |
-| `migrations diff` | `motherbase migration diff` | Show a diff between live schema and migrations |
-| `migrations get` | `motherbase migration get <id>` | Show a single migration |
-| `migrations create` | `motherbase migration create --name <name> --up <file.sql> [--down <file.sql>]` | Create a migration from up/down SQL files |
-| `migrations apply` | `motherbase migration apply <id>` | Apply a migration |
-| `migrations rollback` | `motherbase migration rollback <id>` | Roll back a migration |
-| `migrations up` | `motherbase migration up [--include-all] [--dry-run]` | Apply pending local migrations to the linked project |
-| `migrations down` | `motherbase migration down [--last <n>] [--yes]` | Roll back the last n applied migrations with their down SQL |
-| `migrations repair` | `motherbase migration repair <version...> --status applied\|reverted` | Mark migrations applied or reverted in the remote history, without running them |
-| `migrations squash` | `motherbase migration squash [--version <v>] [--linked]` | Squash local migrations into one file |
-| `migrations fetch` | `motherbase migration fetch [--force]` | Write the remote migration history into local files |
+| `backups config` | `motherbase backups config [--set key=value ...]` | Show the backup schedule and retention, or change them |
 | `migration` | `motherbase migration <new\|list\|up\|down\|repair\|squash\|fetch\|diff\|get\|create\|apply\|rollback> ...` | Schema migrations: local files and the remote history |
 | `migration new` | `motherbase migration new <name>` | Scaffold a local migration .sql file |
 | `migration list` | `motherbase migration list` | List local and remote migrations side by side |
@@ -157,17 +139,16 @@
 | `storage cp` | `motherbase storage cp <src> <dst> [-r]   e.g. cp ./a.png ss:///media/  \|  cp -r ss:///media/img ./img` | Copy between local paths and ss:///bucket/key (upload, download or in-bucket copy) |
 | `storage mv` | `motherbase storage mv <ss:///bucket/src> <ss:///bucket/dst> [-r]` | Move objects within a bucket |
 | `storage rm` | `motherbase storage rm <ss:///bucket/key \| fileId>... [-r]` | Delete objects by path (or a file by id) |
-| `functions` | `motherbase functions <list\|get\|new\|deploy\|pull\|download\|serve\|delete\|invoke\|logs> ...` | Edge functions (repo files, deploy, invoke, logs) |
+| `functions` | `motherbase functions <list\|get\|new\|deploy\|download\|serve\|delete\|invoke\|logs> ...` | Edge functions (repo files, deploy, invoke, logs) |
 | `functions list` | `motherbase functions list` | List edge functions |
 | `functions get` | `motherbase functions get <id>` | Get an edge function by id |
-| `functions new` | `motherbase functions new <name> [--template hello-world\|stripe-webhook\|openai\|resend-email\|image-transform\|websocket\|storage-upload]` | Scaffold functions/<name>/index.ts |
+| `functions new` | `motherbase functions new <name> [--template hello-world\|stripe-webhook\|openai\|resend-email\|streaming\|storage-upload]` | Scaffold functions/<name>/index.ts |
 | `functions deploy` | `motherbase functions deploy [name] [--memory <mb>] [--timeout <ms>] [--file <f> --route <r>]` | Deploy local functions (all of them, or one by name) |
-| `functions pull` | `motherbase functions pull [name]` | Write deployed function source back to disk |
+| `functions download` | `motherbase functions download [name]` | Write deployed function source back to disk |
 | `functions serve` | `motherbase functions serve [name]` | Watch local functions and redeploy on every save |
 | `functions delete` | `motherbase functions delete <id>` | Delete an edge function by id |
 | `functions invoke` | `motherbase functions invoke <route> [--body <json>]` | Invoke a deployed edge function by route, as the operator |
 | `functions logs` | `motherbase functions logs <id>` | Show logs for an edge function |
-| `functions download` | `motherbase functions download [name]` | Write deployed function source back to disk |
 | `secrets` | `motherbase secrets <list\|set\|unset> ...` | Edge function secrets |
 | `secrets list` | `motherbase secrets list` | List edge secrets (names only) |
 | `secrets set` | `motherbase secrets set NAME=VALUE [NAME=VALUE ...] [--env-file .env]` | Set one or more secrets |
@@ -207,10 +188,10 @@
 | `vault update` | `motherbase vault update <id> [--name <n>] [--secret <value>] [--description <text>]` | Rename a secret, change its value or its description |
 | `vault reveal` | `motherbase vault reveal <id>` | Print the decrypted value of a secret |
 | `vault delete` | `motherbase vault delete <id>` | Delete a secret |
-| `wrappers` | `motherbase wrappers <list\|enable\|create-server\|drop-server\|credentials\|import\|create-table\|drop-table> ...` | Foreign data wrappers (postgres_fdw, file_fdw) |
+| `wrappers` | `motherbase wrappers <list\|enable\|create-server\|drop-server\|credentials\|import\|create-table\|drop-table> ...` | Foreign data wrappers (postgres_fdw) |
 | `wrappers list` | `motherbase wrappers list` | List wrappers, foreign servers and foreign tables |
-| `wrappers enable` | `motherbase wrappers enable <postgres_fdw\|file_fdw>` | Install a wrapper extension |
-| `wrappers create-server` | `motherbase wrappers create-server <name> --wrapper <postgres_fdw\|file_fdw> [--option k=v ...] [--user <u> --password <p>]` | Create a foreign server; the password goes to the Vault |
+| `wrappers enable` | `motherbase wrappers enable [postgres_fdw]` | Install a wrapper extension |
+| `wrappers create-server` | `motherbase wrappers create-server <name> [--option k=v ...] [--user <u> --password <p>]` | Create a foreign server; the password goes to the Vault |
 | `wrappers drop-server` | `motherbase wrappers drop-server <name>` | Drop a foreign server |
 | `wrappers credentials` | `motherbase wrappers credentials <server> --user <u> --password <p>` | Replace the remote credentials of a foreign server |
 | `wrappers import` | `motherbase wrappers import <server> --remote-schema <s> --local-schema <s> [--tables a,b]` | Import a remote schema as foreign tables |

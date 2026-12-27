@@ -43,7 +43,7 @@ describe('platform routes', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual(created);
-    expect(orch.create).toHaveBeenCalledWith(input);
+    expect(orch.create).toHaveBeenCalledWith(input, {});
   });
 
   it('POST /projects/:id/stop calls orchestrator.stop', async () => {

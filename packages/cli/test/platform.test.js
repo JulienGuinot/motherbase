@@ -57,14 +57,12 @@ test('branches switch relinks the directory to the branch project', async () => 
   assert.strictEqual(config.readLink(ctx.cwd).projectId, 'shop-dev');
 });
 
-test('domains and vanity subdomains use the Supabase flag names', async () => {
+test('domains uses the Supabase flag names', async () => {
   const { fetch, calls } = mockFetch([{ data: { projectDomain: 'shop.x', customHostname: null } }]);
   global.fetch = fetch;
   await run('domains', 'create', [], { 'custom-hostname': 'api.shop.io' });
-  await run('vanity-subdomains', 'activate', [], { 'desired-subdomain': 'shop' });
   assert.strictEqual(calls[0].url, 'http://console.test/api/platform/projects/shop/custom-hostname');
   assert.deepStrictEqual(JSON.parse(calls[0].body), { hostname: 'api.shop.io' });
-  assert.deepStrictEqual(JSON.parse(calls[1].body), { subdomain: 'shop' });
 });
 
 test('network-restrictions update splits repeated CIDRs by family', async () => {
@@ -162,6 +160,18 @@ test('MCP branch tools call the linked project\'s Console routes', async () => {
   assert.deepStrictEqual(JSON.parse(calls[1].body), { name: 'dev', withData: true });
 });
 
+test('projects update follows the update to its end and fails when it was undone', async () => {
+  const running = { data: { status: 'running', current: { version: '1.5.0' } } };
+  const { fetch, calls } = mockFetch([running, { data: { status: 'failed', error: 'was undone', current: { version: '1.5.0' } } }]);
+  global.fetch = fetch;
+  const ctx = createContext({ url: 'http://console.test', token: 'tok', json: true }, {}, os.tmpdir());
+  await assert.rejects(registry.projects.subcommands.update.run(ctx, ['shop']), /shop: was undone/);
+  assert.deepStrictEqual(calls.map(c => `${c.method} ${c.url}`), [
+    'POST http://console.test/api/platform/projects/shop/update',
+    'GET http://console.test/api/platform/projects/shop/release',
+  ]);
+});
+
 test('projects runtime reads without flags and patches only what is named', async () => {
   const { fetch, calls } = mockFetch([{ data: {} }]);
   global.fetch = fetch;
@@ -174,6 +184,9 @@ test('projects runtime reads without flags and patches only what is named', asyn
   assert.strictEqual(calls[1].url, 'http://console.test/api/platform/projects/shop/runtime-options');
   assert.deepStrictEqual(JSON.parse(calls[1].body), { edgeRuntime: false, realtime: true });
   await assert.rejects(runtime.run(ctx, ['shop'], { realtime: 'yes' }), /must be on or off/);
+  await assert.rejects(runtime.run(ctx, ['shop'], { minio: 'off' }), /when the project is created/);
+  await quiet(() => registry.projects.subcommands.create.run(ctx, ['shop'], { minio: 'off' }));
+  assert.deepStrictEqual(JSON.parse(calls[2].body), { name: 'shop', minio: false });
 });
 
 test('login replaces a temporary password before storing the session', async () => {

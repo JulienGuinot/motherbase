@@ -9,11 +9,11 @@ import { assertSafeColumnType, execDdl, quoteIdent, type DdlExecutor } from './s
  * Supabase Wrappers, on the foreign data wrappers Postgres itself ships.
  *
  * Supabase's Wrappers are a Rust extension (Stripe, Firebase, S3, ...) that this
- * image cannot carry. What it can is core Postgres's own: `postgres_fdw` (another
- * Postgres, reached as local tables) and `file_fdw` (a CSV or text file on the
- * database server). The management model is Supabase's: enable a wrapper, create
- * a server with its options and credentials, then bring remote tables in with
- * IMPORT FOREIGN SCHEMA (or, for a file, a foreign table with its columns).
+ * image cannot carry. What it can is core Postgres's own `postgres_fdw`: another
+ * Postgres, reached as local tables. The management model is Supabase's: enable
+ * the wrapper, create a server with its options and credentials, then bring
+ * remote tables in with IMPORT FOREIGN SCHEMA. Servers of any other wrapper,
+ * created from SQL or by an earlier release, are listed and can be dropped.
  *
  * Credentials go to the Vault, as Supabase stores wrapper keys: a server's
  * password is the Vault secret `fdw_<server>`. postgres_fdw cannot read a Vault
@@ -28,7 +28,7 @@ import { assertSafeColumnType, execDdl, quoteIdent, type DdlExecutor } from './s
  * can reach the remote database through a function.
  */
 
-export const WRAPPERS = ['postgres_fdw', 'file_fdw'] as const;
+export const WRAPPERS = ['postgres_fdw'] as const;
 export type WrapperName = (typeof WRAPPERS)[number];
 
 export interface WrapperInfo {
@@ -82,7 +82,7 @@ export interface CreateForeignTableInput {
 
 type Row = Record<string, unknown>;
 
-/** Option names are plain words for both wrappers (host, dbname, filename, header, ...). */
+/** Option names are plain words (host, dbname, fetch_size, ...). */
 const OPTION_NAME_RE = /^[a-z_][a-z0-9_]*$/;
 
 /**
@@ -198,9 +198,6 @@ export class WrapperService extends BaseContext {
         throw new HttpException(`"${key}" belongs to the credentials, not to the server options.`, 400);
       }
     }
-    if (input.wrapper === 'file_fdw' && (input.user || input.password)) {
-      throw new HttpException('file_fdw reads a file on the database server and takes no credentials.', 400);
-    }
     await this.enable(input.wrapper);
     if ((await this.list()).servers.some(s => s.name === name)) {
       throw new HttpException(`Foreign server "${name}" already exists`, 409);
@@ -212,13 +209,11 @@ export class WrapperService extends BaseContext {
         tx,
         `CREATE SERVER ${quoteIdent(name)} FOREIGN DATA WRAPPER ${quoteIdent(input.wrapper)}${optionsClause(input.options)}`,
       );
-      if (input.wrapper === 'postgres_fdw') {
-        await this.run(
-          tx,
-          `CREATE USER MAPPING FOR CURRENT_USER SERVER ${quoteIdent(name)}` +
-            optionsClause({ user: input.user ?? '', password: input.password ?? '' }),
-        );
-      }
+      await this.run(
+        tx,
+        `CREATE USER MAPPING FOR CURRENT_USER SERVER ${quoteIdent(name)}` +
+          optionsClause({ user: input.user ?? '', password: input.password ?? '' }),
+      );
     });
     // After the server exists, so a failed CREATE SERVER leaves no orphan secret.
     if (input.password) await this.storeCredential(name, input.password);

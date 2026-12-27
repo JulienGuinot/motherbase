@@ -234,3 +234,33 @@ Deno.test('the mail callback stays reachable when it is a private address', asyn
     await server.shutdown();
   }
 });
+
+Deno.test('returns a body that is not text as base64', async () => {
+  const pool = new WorkerPool();
+  try {
+    const result = await pool.run(job(`export default () => new Response(new Uint8Array([0xff, 0xd8]));`));
+    assertEquals(result.response?.body, '/9g=');
+    assertEquals(result.response?.encoding, 'base64');
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test('a streamed response still ends at the timeout', async () => {
+  const pool = new WorkerPool();
+  const frames: unknown[] = [];
+  try {
+    const result = await pool.run(
+      job(
+        `export default () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('a')); setInterval(() => {}, 1000); } }));`,
+        { stream: true, limits: { memoryLimitMb: 128, timeoutMs: 3000 } },
+      ),
+      { write: (frame) => Promise.resolve(void frames.push(frame)), signal: new AbortController().signal },
+    );
+    assertEquals(frames.length, 2);
+    assertEquals(result.error, 'Function timed out after 3000ms.');
+    assertEquals(pool.size, 0);
+  } finally {
+    await pool.shutdown();
+  }
+});

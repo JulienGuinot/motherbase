@@ -59,7 +59,7 @@ async function buildApp() {
   admin = await users.create({ email: 'admin@x.com', password: 'password1', role: 'admin', projects: [] });
   developer = await users.create({ email: 'developer@x.com', password: 'password1', role: 'developer', projects: ['alpha'] });
   readOnly = await users.create({ email: 'readonly@x.com', password: 'password1', role: 'read_only', projects: ['alpha'] });
-  member = await users.create({ email: 'member@x.com', password: 'password1', role: 'member', projects: ['alpha'] });
+  member = await users.create({ email: 'member@x.com', password: 'password1', role: 'developer', projects: ['alpha'] });
 
   orchestrator = {
     stop: vi.fn().mockResolvedValue({}),
@@ -108,7 +108,7 @@ describe('RBAC: member', () => {
   });
   it('is blocked (403) from user management', async () => {
     expect((await request(app).get('/api/platform/users').set(auth(tokenFor(member)))).status).toBe(403);
-    expect((await request(app).post('/api/platform/users').set(auth(tokenFor(member))).send({ email: 'n@x.com', password: 'password1', role: 'member' })).status).toBe(403);
+    expect((await request(app).post('/api/platform/users').set(auth(tokenFor(member))).send({ email: 'n@x.com', password: 'password1', role: 'developer' })).status).toBe(403);
   });
   it('cannot operate an assigned project lifecycle', async () => {
     const res = await request(app).post('/api/platform/projects/alpha/stop').set(auth(tokenFor(member)));
@@ -225,7 +225,7 @@ describe('RBAC: owner', () => {
   });
   it('can create a user', async () => {
     const res = await request(app).post('/api/platform/users').set(auth(tokenFor(owner)))
-      .send({ email: 'new@x.com', password: 'password1', role: 'member', projects: ['alpha'] });
+      .send({ email: 'new@x.com', password: 'password1', role: 'developer', projects: ['alpha'] });
     expect(res.status).toBe(201);
     expect(res.body.data.email).toBe('new@x.com');
     expect(res.body.data.passwordHash).toBeUndefined();

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
       <div className="mb-1.5 text-[12px]" style={{ color: 'var(--text-dim)', fontWeight: 500 }}>
@@ -76,7 +76,7 @@ export function SecondFactorField({ code, onCode }: { code: string; onCode: (val
 }
 
 /** Inline notice above the submit button, in the given tone. */
-export function LoginNotice({ tone, children }: { tone: 'amber' | 'red'; children: ReactNode }) {
+export function LoginNotice({ tone, children }: { tone: 'amber' | 'red' | 'green'; children: ReactNode }) {
   return (
     <div
       className="mt-4 border px-3 py-2 text-[12px]"

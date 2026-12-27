@@ -1,3 +1,5 @@
+import { Readable } from 'stream';
+import { createInterface } from 'readline';
 import { env } from '../../config/env';
 import { HttpException } from '../../exceptions/http-exception';
 import {
@@ -5,6 +7,7 @@ import {
   type EdgeLimits,
   type EdgeMailBridge,
   type EdgeRequestInit,
+  type EdgeResponseSink,
   type SandboxResult,
 } from './edge-runtime-contract';
 
@@ -16,6 +19,8 @@ export interface EdgeRuntimeRunOptions {
   mail?: EdgeMailBridge;
   /** Load the module without calling its handler. */
   check?: boolean;
+  /** Takes the function's response as it is produced. */
+  sink?: EdgeResponseSink;
 }
 
 export interface EdgeRuntimeClientOptions {
@@ -48,18 +53,22 @@ export class EdgeRuntimeClient {
   ): Promise<SandboxResult> {
     const startedAt = Date.now();
     const limits = resolveLimits(options.limits);
+    const { sink } = options;
     const request = options.request ?? { method: 'POST', body: JSON.stringify(context ?? {}) };
 
     try {
       const response = await this.fetchImpl(`${this.baseUrl}/invoke`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', [TOKEN_HEADER]: this.token },
-        body: JSON.stringify({ code, context, env: secrets, request, limits, mail: options.mail, check: options.check }),
+        body: JSON.stringify({
+          code, context, env: secrets, request, limits, mail: options.mail, check: options.check, stream: sink ? true : undefined,
+        }),
         // The sidecar kills a worker at its timeout; this only covers a sidecar
         // that stopped answering altogether.
-        signal: AbortSignal.timeout(limits.timeoutMs + 10_000),
+        signal: AbortSignal.any([AbortSignal.timeout(limits.timeoutMs + 10_000), ...(sink ? [sink.signal] : [])]),
       });
-      const payload: unknown = await response.json().catch(() => null);
+      const streaming = sink && response.headers.get('content-type') === 'application/x-ndjson';
+      const payload: unknown = streaming ? await relay(response, sink) : await response.json().catch(() => null);
 
       if (!response.ok) {
         return errorResult(
@@ -75,6 +84,7 @@ export class EdgeRuntimeClient {
       }
       return payload;
     } catch {
+      if (sink?.signal.aborted) return errorResult('The client closed the connection before the response ended.', startedAt);
       return errorResult(
         env.EDGE_RUNTIME_REPLICAS === '0'
           ? 'Edge functions are turned off for this project. Turn them on in the Console (Project Settings > General > Services) and retry.'
@@ -93,6 +103,19 @@ export class EdgeRuntimeClient {
     const result = await this.run(code, {}, {}, { limits: { timeoutMs: 15_000 }, check: true });
     if (result.error) throw new HttpException(`Edge function cannot be deployed: ${result.error}`, 400);
   }
+}
+
+/** Hand the response to `sink` frame by frame. Returns the result line that ends it. */
+async function relay(response: Response, sink: EdgeResponseSink): Promise<unknown> {
+  if (!response.body) return null;
+  const lines = createInterface({ input: Readable.fromWeb(response.body as any), crlfDelay: Infinity });
+  for await (const line of lines) {
+    const message = JSON.parse(line) as { head?: { status: number; headers: [string, string][] }; chunk?: string };
+    if (message.head) sink.head(message.head.status, message.head.headers);
+    else if (message.chunk !== undefined) await sink.write(Buffer.from(message.chunk, 'base64'));
+    else return message;
+  }
+  return null;
 }
 
 function errorResult(error: string, startedAt: number): SandboxResult {

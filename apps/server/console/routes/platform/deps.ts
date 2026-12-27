@@ -5,6 +5,9 @@ import type { OrgAiConfigService } from '../../services/org-ai.service';
 import type { PlatformUsersService } from '../../services/users.service';
 import type { OrgStore } from '../../services/org-store';
 import type { AuditStore } from '../../services/audit.service';
+import type { ConsoleMailService } from '../../services/console-mail.service';
+import type { ServerBackupService } from '../../services/server-backup.service';
+import type { ProjectReleaseService } from '../../services/project-release.service';
 import type { UpstreamProbe } from '../proxy.routes';
 
 export interface PlatformDeps {
@@ -19,7 +22,10 @@ export interface PlatformDeps {
   users?: PlatformUsersService;
   orgs?: OrgStore;
   orgAi?: OrgAiConfigService;
-  updates?: { check: () => Promise<any>; currentVersion: () => string; plan?: () => Promise<any> };
+  serverBackup?: ServerBackupService;
+  mail?: ConsoleMailService;
+  updates?: { check: () => Promise<any>; currentVersion: () => string };
+  releases?: ProjectReleaseService;
   audit?: AuditStore;
   requireSession: RequestHandler;
   /** Overridable so tests can answer the readiness probe without a container. */
@@ -34,9 +40,11 @@ export interface PlatformDeps {
     apiImage?: string;
     certResolver?: string;
     traefikNetwork?: string;
-    newProjects?: { sizing: 'dedicated' | 'shared' };
+    newProjects?: { sizing: 'dedicated' | 'shared'; minio?: boolean };
     alertWebhookUrl?: string;
     alertCpuThreshold?: string;
     alertMemThreshold?: string;
+    alertDiskThreshold?: string;
+    alertEmails?: string;
   };
 }

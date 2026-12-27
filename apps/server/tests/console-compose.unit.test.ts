@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync as readRaw } from 'fs';
 import path from 'path';
-import { composeArgs, DB_PORT_OVERLAY } from '../console/lib/compose';
+import { composeArgs, registryServices, DB_PORT_OVERLAY } from '../console/lib/compose';
 
 // Compared against LF literals below; a CRLF checkout (Windows autocrlf) must not matter.
 const readFileSync = (file: string, encoding: BufferEncoding) => readRaw(file, encoding).replace(/\r\n/g, '\n');
@@ -28,7 +28,7 @@ describe('composeArgs', () => {
   });
 
   it('pulls only registry-backed services', () => {
-    const args = composeArgs(ctx, 'pull');
+    const args = composeArgs(ctx, 'pull', registryServices('API_IMAGE=motherbase-api:1.5.0-abc\n'));
     expect(args).toEqual(expect.arrayContaining(['pull', 'minio', 'minio-init']));
     expect(args).not.toContain('api');
     expect(args).not.toContain('db');
@@ -45,9 +45,14 @@ describe('composeArgs', () => {
   });
 
   it('pulls a configured registry API only when requested', () => {
-    expect(composeArgs(ctx, 'pull', { pullApi: true })).toEqual(
+    expect(composeArgs(ctx, 'pull', registryServices('API_IMAGE=ghcr.io/acme/api:2\n'))).toEqual(
       expect.arrayContaining(['pull', 'minio', 'minio-init', 'api']),
     );
+  });
+
+  it('pulls nothing of MinIO for a project that runs without it', () => {
+    expect(registryServices('MINIO_REPLICAS=0\nAPI_IMAGE=motherbase-api:1.5.0-abc\n')).toEqual([]);
+    expect(registryServices('MINIO_REPLICAS=0\nAPI_IMAGE=ghcr.io/acme/api:2\n')).toEqual(['api']);
   });
 
   it('never returns a single shell string (injection-safe argv)', () => {

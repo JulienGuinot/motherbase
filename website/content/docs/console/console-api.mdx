@@ -14,7 +14,7 @@ Responses use `{ success, data }` / `{ success, message }`. Guards are cumulativ
 |---|---|---|---|
 | `ALL` | `/api/auth/*` | rate-limited, `enforcePasswordRotation` | Better Auth (sign-in, sign-out, 2FA verify, session) |
 | `POST` | `/api/platform/login` | rate-limited | Login adapter: relays Better Auth cookies, reports `twoFactor` and `mustChangePassword` |
-| `POST` | `/api/preview/github` | HMAC signature, no session | GitHub pull-request webhook for [preview projects](/docs/console/preview-projects/); off unless `PREVIEW_GITHUB_SECRET` is set |
+| `POST` | `/api/preview/github` | HMAC signature, no session | GitHub webhook that opens a [branch per pull request](/docs/console/branches/#a-branch-per-pull-request); `404` unless `PREVIEW_GITHUB_SECRET` and `PREVIEW_REPOS` are set |
 
 ## Platform
 
@@ -28,11 +28,14 @@ Source: `apps/server/console/routes/platform.routes.ts`.
 | `GET` | `/api/platform/audit` | `audit.read` | Audit events |
 | `GET` | `/api/platform/logs` | role `owner`/`admin` | Console log buffer |
 | `GET` | `/api/platform/dns` | role `owner`/`admin` | Console + wildcard DNS diagnostics |
-| `GET` | `/api/platform/update/plan` | role `owner`/`admin` | Available update and its plan |
 | `GET` | `/api/platform/metrics` | session | Per-project resource usage |
 | `GET` | `/api/platform/disk` | session | Host filesystem and per-project volume sizes, with disk quotas; a caller below `admin` sees only their projects and no host figures |
 | `GET` | `/api/platform/settings` | role `owner` | Console settings |
 | `PUT` | `/api/platform/settings` | role `owner` | Update Console settings |
+| `GET` `PUT` `DELETE` | `/api/platform/backup-destination` | role `owner` | Off-site backup destination of every project |
+| `POST` | `/api/platform/backup-destination/run` | role `owner` | Archive the server's own data now |
+| `GET` `PUT` `DELETE` | `/api/platform/mail` | role `owner` | The Console's mail server. The password is never returned |
+| `POST` | `/api/platform/mail/test` | role `owner` | Send a test email to yourself |
 | `GET` | `/api/platform/project-defaults` | role `owner` | Defaults for new projects |
 | `PUT` | `/api/platform/project-defaults` | role `owner` | Update those defaults |
 | `GET` | `/api/platform/proxy-metrics` | session | Per-project proxy request counts |
@@ -48,7 +51,9 @@ Source: `apps/server/console/routes/platform.routes.ts`.
 | `POST` | `/api/platform/projects/:id/start` | `runtime.manage` | |
 | `POST` | `/api/platform/projects/:id/stop` | `runtime.manage` | |
 | `POST` | `/api/platform/projects/:id/restart` | `runtime.manage` | |
-| `POST` | `/api/platform/projects/:id/update` | `runtime.manage` | `pull` + `up` |
+| `GET` | `/api/platform/projects/:id/release` | `project.read` | Release it runs, the server's, and the state of the last update |
+| `POST` | `/api/platform/projects/:id/update` | `runtime.manage` | Starts the update and answers at once |
+| `POST` | `/api/platform/projects/:id/rollback` | `runtime.manage` | Same, back to the previous release |
 | `POST` | `/api/platform/projects/:id/rebuild` | `runtime.manage` | |
 | `GET` | `/api/platform/projects/:id/ready` | `project.read` | Whether the stack answers its health probe yet |
 | `GET` | `/api/platform/projects/:id/logs` | `project.read` | Compose logs |
@@ -58,7 +63,7 @@ Source: `apps/server/console/routes/platform.routes.ts`.
 | `PATCH` | `/api/platform/projects/:id/config` | `settings.write` | Patch the above |
 | `GET` | `/api/platform/projects/:id/limits` | `project.read` | CPU/memory quotas |
 | `PATCH` | `/api/platform/projects/:id/limits` | `settings.write` | Patch the quotas |
-| `GET` | `/api/platform/projects/:id/runtime-options` | `project.read` | `edgeRuntime`, `realtime`, `autoPauseMinutes` |
+| `GET` | `/api/platform/projects/:id/runtime-options` | `project.read` | `edgeRuntime`, `realtime`, `minio` (read-only), `autoPauseMinutes` |
 | `PATCH` | `/api/platform/projects/:id/runtime-options` | `runtime.manage` | Patch any; see [runtime options](/docs/console/projects/#runtime-options) |
 
 Unknown project ids return `404 project not found`.
@@ -70,7 +75,7 @@ Source: `console/routes/project-hosting.routes.ts`. Each route checks a capabili
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
-| `GET` | `/api/platform/projects/:id/branches` | `project.read` | The project and its branches. See [Branches](/docs/console/preview-projects/#branches) |
+| `GET` | `/api/platform/projects/:id/branches` | `project.read` | The project and its branches. See [Branches](/docs/console/branches/) |
 | `POST` | `/api/platform/projects/:id/branches` | `project.create` | Create, with `{ name, gitBranch?, withData }` |
 | `GET` | `/api/platform/projects/:id/branches/:branch` | `project.read` | One branch, with the migrations it is ahead and behind |
 | `PATCH` | `/api/platform/projects/:id/branches/:branch` | `settings.write` | Update |
@@ -85,10 +90,7 @@ Source: `console/routes/project-hosting.routes.ts`. Each route checks a capabili
 | `POST` | `/api/platform/projects/:id/custom-hostname/reverify` | `settings.write` | Check the records again (`verified` once they resolve) |
 | `POST` | `/api/platform/projects/:id/custom-hostname/activate` | `settings.write` | Serve the API on it. `409` until verified |
 | `DELETE` | `/api/platform/projects/:id/custom-hostname` | `settings.write` | Remove it |
-| `GET` | `/api/platform/projects/:id/vanity-subdomain` | `project.read` | The active vanity subdomain |
-| `POST` | `/api/platform/projects/:id/vanity-subdomain/check-availability` | `project.read` | Whether `<name>.<platform domain>` is free |
-| `POST` | `/api/platform/projects/:id/vanity-subdomain` | `settings.write` | Serve the API on it as well |
-| `DELETE` | `/api/platform/projects/:id/vanity-subdomain` | `settings.write` | Remove it |
+| `DELETE` | `/api/platform/projects/:id/vanity-subdomain` | `settings.write` | Remove a vanity subdomain. They are no longer offered; an existing one keeps working |
 
 Domain state lives next to the project's manifest in `custom-domains.json`. What reaches Traefik is one variable,
 `API_HOST_RULE` in the project's `.env.prod`, rewritten only on activate and delete, the calls that recreate the API
@@ -104,7 +106,8 @@ Source: `console/routes/users.routes.ts`. Managing users requires the `users.man
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/platform/users` | List operators |
-| `POST` | `/api/platform/users` | Create one |
+| `POST` | `/api/platform/users` | Create one. Without a password, invites them |
+| `POST` | `/api/platform/users/:id/invitation` | Send a new link to choose a password |
 | `PATCH` | `/api/platform/users/:id` | Update role, projects, disabled, password |
 | `DELETE` | `/api/platform/users/:id/sessions` | Revoke all sessions |
 | `DELETE` | `/api/platform/users/:id` | Delete |

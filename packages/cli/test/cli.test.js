@@ -8,6 +8,7 @@ const assert = require('node:assert');
 const { tokenize, normalizeFlags, main } = require('../src/main');
 const { registry } = require('../src/commands');
 const { completionScript } = require('../src/commands/completion');
+const { renderCommandDocs } = require('../src/docs');
 
 function captureStdout(fn) {
   const chunks = [];
@@ -88,8 +89,24 @@ test('Supabase command names resolve to the existing implementations', () => {
   assert.strictEqual(registry.functions.subcommands.download.run, registry.functions.subcommands.pull.run);
   assert.strictEqual(registry.projects.subcommands['api-keys'].run, registry.keys.subcommands.list.run);
   assert.strictEqual(registry.db.subcommands.lint.run, registry.rls.subcommands.lint.run);
-  assert.strictEqual(registry.backups.subcommands.list.run, registry.db.subcommands.backups.run);
+  assert.strictEqual(registry.backups.subcommands.create.run, registry.db.subcommands.backup.run);
   assert.strictEqual(registry.backups.subcommands.restore.run, registry.db.subcommands.restore.run);
+});
+
+test('an old command name still runs, says its new one on stderr, and is listed nowhere', async () => {
+  const written = [];
+  const origErr = process.stderr.write;
+  process.stderr.write = chunk => { written.push(String(chunk)); return true; };
+  try {
+    await captureStdout(() => main(['db', 'backups', '--help']));
+    await captureStdout(() => main(['migrations', 'list', '--help']));
+  } finally {
+    process.stderr.write = origErr;
+  }
+  assert.match(written.join(''), /`db backups` is an old name: use `motherbase backups list\|config`/);
+  assert.match(written.join(''), /`migrations list` is an old name: use `motherbase migration`/);
+  assert.doesNotMatch(completionScript('fish', registry), /-a 'migrations'/);
+  assert.doesNotMatch(renderCommandDocs(), /`(db backup|migrations|functions pull)/);
 });
 
 test('completion scripts list every command path from the registry', () => {

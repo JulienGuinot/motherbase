@@ -21,9 +21,6 @@ export function useProjectDomains(project: string | undefined) {
       success: 'Activated. The certificate is issued on the first request.', failure: 'Activation failed',
     }),
     remove: useToastMutation<void, ProjectDomains>(key, () => domainsApi.remove(id), { success: 'Custom hostname removed', failure: 'Delete failed' }),
-    activateVanity: useToastMutation(key, (subdomain: string) => domainsApi.activateVanity(id, subdomain), {
-      success: 'Vanity subdomain active', failure: 'Activation failed',
-    }),
     removeVanity: useToastMutation<void, ProjectDomains>(key, () => domainsApi.removeVanity(id), { success: 'Vanity subdomain removed', failure: 'Delete failed' }),
   };
 }

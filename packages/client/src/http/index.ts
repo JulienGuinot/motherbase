@@ -7,6 +7,9 @@ import { requestIdOf, withoutTrailingSlash } from "./utils.js";
 import { BackendError } from "./backend-error.js";
 import { AccessTokens, isDataPlanePath } from "./access-token.js";
 
+/** Reading one of these as text would destroy it. SVG is text, and reads as such. */
+const BINARY_TYPE = /^(?:image\/(?!svg)|audio\/|video\/|font\/|application\/(?:octet-stream|pdf|zip|gzip|wasm|vnd\.))/;
+
 export class HttpClient {
     private refreshPromise: Promise<boolean> | null = null;
     private readonly accessTokens?: AccessTokens;
@@ -59,6 +62,21 @@ export class HttpClient {
         const res = await this.sendWithRefresh(path, options);
         const data = options.raw ? await this.parseRaw<T>(res) : await this.parse<T>(res);
         return { data, headers: res.headers, status: res.status };
+    }
+
+    /**
+     * Like `request`, for an endpoint that answers with any content type, as
+     * supabase-js reads a function's response: JSON parsed, an event stream as the
+     * `Response` itself, a form as `FormData`, text as a string, files as a `Blob`.
+     */
+    async requestAny<T>(path: string, options: RequestOptions = {}): Promise<T> {
+        const res = await this.sendWithRefresh(path, options);
+        const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+        if (!res.ok || !type || /[/+]json$/.test(type)) return this.parse<T>(res);
+        if (type === 'text/event-stream') return res as T;
+        if (type === 'multipart/form-data') return await res.formData() as T;
+        if (BINARY_TYPE.test(type)) return await res.blob() as T;
+        return await res.text() as T;
     }
 
     /** Like `request`, but returns the raw Response (for binary downloads). */
@@ -120,6 +138,13 @@ export class HttpClient {
                 if (name.toLowerCase() === 'content-type') delete headers[name];
             }
             body = options.form; // browser/runtime sets the multipart boundary
+        } else if (options.rawBody !== undefined) {
+            if (!Object.keys(headers).some(name => name.toLowerCase() === 'content-type')) {
+                headers['Content-Type'] = typeof options.rawBody === 'string'
+                    ? 'text/plain'
+                    : (options.rawBody instanceof Blob && options.rawBody.type) || 'application/octet-stream';
+            }
+            body = options.rawBody;
         } else if (options.body !== undefined) {
             headers['Content-Type'] = 'application/json';
             body = JSON.stringify(options.body);

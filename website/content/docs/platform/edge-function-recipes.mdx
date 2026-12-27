@@ -1,0 +1,641 @@
+---
+title: "Edge function recipes"
+description: "Ready-to-paste edge functions for services outside the integration catalogue: SMS, chat, CRM, search, analytics and signed webhooks."
+order: 25
+---
+
+The [integration catalogue](/docs/platform/integrations/) installs the functions of six providers for you. For the
+others, this page has the code. Each recipe is one [edge function](/docs/platform/edge-functions/):
+
+1. Store the secrets it names, in **Edge Functions > Secrets** or with `motherbase secrets set NAME=value`.
+2. Create a function with the recipe's name and paste the code.
+
+An action receives what you pass to `functions.invoke()` as `context`. A failure throws, so the caller gets the
+provider's own message.
+
+## Webhook receivers
+
+A receiver is public, so it must prove who is calling before it reads the body. Paste the helpers below at the top of
+each receiver, then the receiver itself. The comparison takes the same time whatever the input, because stopping at the
+first wrong character tells an attacker how much of the signature was right.
+
+```js title="webhook helpers"
+const __enc = new TextEncoder();
+
+/** HMAC over `payload`, returned as raw bytes. */
+async function hmacBytes(secret, payload, hash) {
+  const key = await crypto.subtle.importKey(
+    'raw', __enc.encode(secret), { name: 'HMAC', hash: hash || 'SHA-256' }, false, ['sign'],
+  );
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, __enc.encode(payload)));
+}
+
+const hmacHex = async (secret, payload, hash) =>
+  Array.from(await hmacBytes(secret, payload, hash), b => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * Base64 of the raw digest bytes. Not btoa(String.fromCharCode(...)): btoa here
+ * UTF-8 encodes its input, so every byte above 0x7f would become two and the
+ * signature would never match.
+ */
+const __b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+async function hmacBase64(secret, payload, hash) {
+  const bytes = await hmacBytes(secret, payload, hash);
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i], b1 = bytes[i + 1], b2 = bytes[i + 2];
+    out += __b64[b0 >> 2];
+    out += __b64[((b0 & 3) << 4) | ((b1 === undefined ? 0 : b1) >> 4)];
+    out += b1 === undefined ? '=' : __b64[((b1 & 15) << 2) | ((b2 === undefined ? 0 : b2) >> 6)];
+    out += b2 === undefined ? '=' : __b64[b2 & 63];
+  }
+  return out;
+}
+
+/** Constant-time string compare: an early return would leak the prefix. */
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+const reject = (reason, status) =>
+  new Response(JSON.stringify({ error: reason }), { status: status || 400, headers: { 'content-type': 'application/json' } });
+```
+
+### Shopify webhook
+
+Secrets: `SHOPIFY_WEBHOOK_SECRET`. The secret is the signing secret of your app.
+
+```js title="shopify-webhook"
+// Shopify webhook receiver.
+//
+// Shopify signs the raw body with HMAC-SHA256 and sends it base64 encoded in
+// X-Shopify-Hmac-Sha256. Shopify gives up after a 5 second wait, so keep the
+// work here to a queue insert.
+export default async (req) => {
+  if (req.method !== 'POST') return reject('method not allowed', 405);
+
+  const secret = env.SHOPIFY_WEBHOOK_SECRET;
+  if (!secret) return reject('SHOPIFY_WEBHOOK_SECRET is not set', 500);
+
+  const raw = await req.text();
+  const given = req.headers.get('x-shopify-hmac-sha256') || '';
+  if (!given) return reject('missing X-Shopify-Hmac-Sha256');
+
+  const expected = await hmacBase64(secret, raw);
+  if (!safeEqual(given, expected)) return reject('invalid signature');
+
+  const topic = req.headers.get('x-shopify-topic') || 'unknown';
+  // X-Shopify-Webhook-Id repeats across retries of the same delivery.
+  const deliveryId = req.headers.get('x-shopify-webhook-id') || '';
+  const payload = JSON.parse(raw);
+
+  switch (topic) {
+    case 'orders/create':
+      console.log('order', payload.name, payload.total_price, payload.email);
+      break;
+    case 'orders/cancelled':
+      console.log('order cancelled', payload.name);
+      break;
+    default:
+      console.log('unhandled shopify topic', topic);
+  }
+
+  return Response.json({ received: true, topic, deliveryId });
+};
+```
+
+### Twilio webhook
+
+Secrets: `TWILIO_AUTH_TOKEN`. Set the route as the messaging webhook of your Twilio number.
+
+```js title="twilio-inbound"
+// Twilio inbound message receiver.
+//
+// Twilio signs the full request URL with the form fields appended in sorted key
+// order, HMAC-SHA1, base64, in X-Twilio-Signature. The auth token is the key,
+// so there is no separate webhook secret to store.
+export default async (req) => {
+  if (req.method !== 'POST') return reject('method not allowed', 405);
+
+  const token = env.TWILIO_AUTH_TOKEN;
+  if (!token) return reject('TWILIO_AUTH_TOKEN is not set', 500);
+
+  const raw = await req.text();
+  const given = req.headers.get('x-twilio-signature') || '';
+  if (!given) return reject('missing X-Twilio-Signature');
+
+  const params = new URLSearchParams(raw);
+  const keys = Array.from(params.keys()).sort();
+  let signedPayload = req.url;
+  for (const key of keys) signedPayload += key + params.get(key);
+
+  const expected = await hmacBase64(token, signedPayload, 'SHA-1');
+  if (!safeEqual(given, expected)) return reject('invalid signature');
+
+  const from = params.get('From');
+  const body = params.get('Body');
+  console.log('inbound sms', from, body);
+
+  // TwiML is what Twilio expects back; an empty <Response/> replies nothing.
+  const reply = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
+  return new Response(reply, { status: 200, headers: { 'content-type': 'text/xml' } });
+};
+```
+
+### Calendly webhook
+
+Secrets: `CALENDLY_WEBHOOK_SIGNING_KEY`. The signing key is returned when you create the webhook subscription.
+
+```js title="calendly-webhook"
+// Calendly webhook receiver.
+//
+// Calendly signs with the same scheme Stripe uses: "t=<unix>,v1=<hex hmac>"
+// over "<t>.<raw body>", in the Calendly-Webhook-Signature header.
+const TOLERANCE_SECONDS = 300;
+
+export default async (req) => {
+  if (req.method !== 'POST') return reject('method not allowed', 405);
+
+  const secret = env.CALENDLY_WEBHOOK_SIGNING_KEY;
+  if (!secret) return reject('CALENDLY_WEBHOOK_SIGNING_KEY is not set', 500);
+
+  const raw = await req.text();
+  const header = req.headers.get('calendly-webhook-signature') || '';
+
+  let timestamp = 0;
+  const signatures = [];
+  for (const piece of header.split(',')) {
+    const eq = piece.indexOf('=');
+    if (eq === -1) continue;
+    const key = piece.slice(0, eq).trim();
+    const value = piece.slice(eq + 1).trim();
+    if (key === 't') timestamp = Number(value);
+    else if (key === 'v1') signatures.push(value);
+  }
+  if (!timestamp || signatures.length === 0) return reject('malformed Calendly-Webhook-Signature header');
+
+  if (Math.abs(Math.floor(Date.now() / 1000) - timestamp) > TOLERANCE_SECONDS) {
+    return reject('timestamp outside the replay window');
+  }
+
+  const expected = await hmacHex(secret, timestamp + '.' + raw);
+  if (!signatures.some(candidate => safeEqual(candidate, expected))) return reject('invalid signature');
+
+  const payload = JSON.parse(raw);
+  // Calendly retries until it gets a 2xx, so key your writes on
+  // payload.payload.uri (the invitee URI) rather than inserting blindly.
+  switch (payload.event) {
+    case 'invitee.created':
+      console.log('booked', payload.payload?.email, payload.payload?.scheduled_event?.start_time);
+      break;
+    case 'invitee.canceled':
+      console.log('cancelled', payload.payload?.email);
+      break;
+    default:
+      console.log('unhandled calendly event', payload.event);
+  }
+
+  return Response.json({ received: true });
+};
+```
+
+### Linear webhook
+
+Secrets: `LINEAR_WEBHOOK_SECRET`. Create the webhook in Linear, under Settings > API.
+
+```js title="linear-webhook"
+// Linear webhook receiver.
+//
+// Linear signs the raw body with HMAC-SHA256 (hex) in the Linear-Signature
+// header, and puts a send timestamp in the payload: Linear's own guidance is to
+// reject a payload older than a minute.
+const TOLERANCE_MS = 60_000;
+
+export default async (req) => {
+  if (req.method !== 'POST') return reject('method not allowed', 405);
+
+  const secret = env.LINEAR_WEBHOOK_SECRET;
+  if (!secret) return reject('LINEAR_WEBHOOK_SECRET is not set', 500);
+
+  const raw = await req.text();
+  const given = req.headers.get('linear-signature') || '';
+  if (!given) return reject('missing Linear-Signature');
+
+  const expected = await hmacHex(secret, raw);
+  if (!safeEqual(given, expected)) return reject('invalid signature');
+
+  const payload = JSON.parse(raw);
+  if (payload.webhookTimestamp && Math.abs(Date.now() - Number(payload.webhookTimestamp)) > TOLERANCE_MS) {
+    return reject('timestamp outside the replay window');
+  }
+
+  console.log('linear', payload.type, payload.action, payload.data?.identifier ?? payload.data?.id);
+  return Response.json({ received: true });
+};
+```
+
+### Telegram webhook
+
+Secrets: `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN`. Register the route with Telegram's `setWebhook`, passing the same value as `secret_token`.
+
+```js title="telegram-webhook"
+// Telegram update receiver.
+//
+// Telegram has no body signature: it echoes the secret_token you registered in
+// X-Telegram-Bot-Api-Secret-Token. That is the whole check, so it has to be
+// present and compared in constant time.
+export default async (req) => {
+  if (req.method !== 'POST') return reject('method not allowed', 405);
+
+  const secret = env.TELEGRAM_WEBHOOK_SECRET;
+  if (!secret) return reject('TELEGRAM_WEBHOOK_SECRET is not set', 500);
+
+  const given = req.headers.get('x-telegram-bot-api-secret-token') || '';
+  if (!safeEqual(given, secret)) return reject('invalid secret token', 401);
+
+  const update = JSON.parse(await req.text());
+  const message = update.message ?? update.edited_message ?? update.channel_post;
+  const text = message?.text ?? '';
+
+  // Telegram retries an update it did not get a 2xx for: update_id is the
+  // stable key to deduplicate on.
+  if (text.startsWith('/start')) {
+    await fetch('https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: message.chat.id, text: 'Hello from Motherbase.' }),
+    });
+  } else {
+    console.log('telegram update', update.update_id, text);
+  }
+
+  return Response.json({ ok: true });
+};
+```
+
+## Actions
+
+### Twilio
+
+Send an SMS. Pass `{ "to": "+336…", "body": "hello" }`. Secrets: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`. [API reference](https://www.twilio.com/docs/sms/api)
+
+```js title="twilio-sms"
+// Sends an SMS via the Twilio REST API.
+// The expression sandbox has no btoa, so base64 is inlined here.
+(async (context) => {
+  const b64 = (s) => {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    let out = '';
+    for (let i = 0; i < s.length; i += 3) {
+      const c1 = s.charCodeAt(i), c2 = s.charCodeAt(i + 1), c3 = s.charCodeAt(i + 2);
+      out += chars[c1 >> 2] + chars[((c1 & 3) << 4) | (isNaN(c2) ? 0 : c2 >> 4)]
+        + (isNaN(c2) ? '=' : chars[((c2 & 15) << 2) | (isNaN(c3) ? 0 : c3 >> 6)])
+        + (isNaN(c3) ? '=' : chars[c3 & 63]);
+    }
+    return out;
+  };
+  const sid = env.TWILIO_ACCOUNT_SID;
+  let form = 'To=' + encodeURIComponent(String(context.to ?? ''))
+    + '&From=' + encodeURIComponent(env.TWILIO_FROM)
+    + '&Body=' + encodeURIComponent(String(context.body ?? ''));
+  if (context.statusCallback) form += '&StatusCallback=' + encodeURIComponent(String(context.statusCallback));
+  const res = await fetch('https://api.twilio.com/2010-04-01/Accounts/' + sid + '/Messages.json', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Basic ' + b64(sid + ':' + env.TWILIO_AUTH_TOKEN),
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: form,
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.message ?? 'Twilio error ' + res.status);
+  return { sid: body.sid, status: body.status };
+})(context)
+```
+
+### Telegram
+
+Send a message. Pass `{ "text": "...", "chatId": "..." }`. Secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. [API reference](https://core.telegram.org/bots/api)
+
+```js title="telegram-send"
+// Sends one message through the Telegram Bot API.
+(async (context) => {
+  const chatId = context.chatId ?? env.TELEGRAM_CHAT_ID;
+  if (!chatId) throw new Error('No chatId given and TELEGRAM_CHAT_ID is not set');
+  const res = await fetch('https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: String(context.text ?? ''),
+      parse_mode: context.parseMode,
+      disable_notification: context.silent === true,
+      reply_to_message_id: context.replyTo,
+    }),
+  });
+  const body = await res.json();
+  if (!body.ok) throw new Error(body?.description ?? 'Telegram error ' + res.status);
+  return { messageId: body.result.message_id };
+})(context)
+```
+
+### Discord
+
+Post a message to Discord. Pass `{ "content": "hello" }`. Secrets: `DISCORD_WEBHOOK_URL`. [API reference](https://discord.com/developers/docs/resources/webhook)
+
+```js title="discord-notify"
+// Posts a message to the configured Discord webhook.
+(async (context) => {
+  const content = String(context.content ?? 'Ping from Motherbase');
+  const res = await fetch(env.DISCORD_WEBHOOK_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content, username: context.username, avatar_url: context.avatarUrl }),
+  });
+  if (!res.ok && res.status !== 204) throw new Error('Discord error ' + res.status);
+  return { sent: true };
+})(context)
+```
+
+### SendGrid
+
+Send an email. Pass `{ "to": "a@b.c", "subject": "...", "html": "..." }`. Secrets: `SENDGRID_API_KEY`, `SENDGRID_FROM`. [API reference](https://www.twilio.com/docs/sendgrid/api-reference)
+
+```js title="sendgrid-email"
+// Sends an email via SendGrid v3. A successful send answers 202 with no body.
+(async (context) => {
+  if (!context.to) throw new Error('to is required');
+  const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + env.SENDGRID_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      personalizations: [{ to: [{ email: context.to }] }],
+      from: { email: env.SENDGRID_FROM },
+      subject: context.subject ?? '(no subject)',
+      content: [{ type: context.html ? 'text/html' : 'text/plain', value: context.html ?? context.text ?? '' }],
+    }),
+  });
+  if (!res.ok) throw new Error('SendGrid error ' + res.status + ' ' + (await res.text()));
+  return { sent: true, messageId: res.headers['x-message-id'] };
+})(context)
+```
+
+### Postmark
+
+Send an email. Pass `{ "to": "a@b.c", "subject": "...", "html": "..." }`. Secrets: `POSTMARK_SERVER_TOKEN`, `POSTMARK_FROM`. [API reference](https://postmarkapp.com/developer/api/email-api)
+
+```js title="postmark-email"
+// Sends an email via Postmark.
+(async (context) => {
+  if (!context.to) throw new Error('to is required');
+  const res = await fetch('https://api.postmarkapp.com/email', {
+    method: 'POST',
+    headers: {
+      'X-Postmark-Server-Token': env.POSTMARK_SERVER_TOKEN,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      From: env.POSTMARK_FROM,
+      To: context.to,
+      Cc: context.cc,
+      Bcc: context.bcc,
+      ReplyTo: context.replyTo,
+      Subject: context.subject ?? '(no subject)',
+      HtmlBody: context.html,
+      TextBody: context.text,
+      MessageStream: context.stream ?? 'outbound',
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.Message ?? 'Postmark error ' + res.status);
+  return { id: body.MessageID, submittedAt: body.SubmittedAt };
+})(context)
+```
+
+### Notion
+
+Query the configured database. Pass `{ "pageSize": 25, "filter": {}, "sorts": [] }`. Secrets: `NOTION_TOKEN`, `NOTION_DATABASE_ID`. [API reference](https://developers.notion.com)
+
+```js title="notion-query"
+// Queries the configured Notion database.
+(async (context) => {
+  const res = await fetch('https://api.notion.com/v1/databases/' + env.NOTION_DATABASE_ID + '/query', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + env.NOTION_TOKEN,
+      'Notion-Version': '2022-06-28',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      page_size: Math.min(Number(context.pageSize ?? 25), 100),
+      filter: context.filter,
+      sorts: context.sorts,
+      start_cursor: context.cursor,
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.message ?? 'Notion error ' + res.status);
+  return { results: body.results.map(p => ({ id: p.id, url: p.url, properties: p.properties })), nextCursor: body.next_cursor };
+})(context)
+```
+
+### Airtable
+
+List records. Pass `{ "maxRecords": 25, "filterByFormula": "{Status}='Open'" }`. Secrets: `AIRTABLE_TOKEN`, `AIRTABLE_BASE_ID`, `AIRTABLE_TABLE`. [API reference](https://airtable.com/developers/web/api/introduction)
+
+```js title="airtable-records"
+// Lists records from the configured Airtable base + table.
+(async (context) => {
+  const max = Math.min(Number(context.maxRecords ?? 25), 100);
+  let url = 'https://api.airtable.com/v0/' + env.AIRTABLE_BASE_ID + '/' + encodeURIComponent(env.AIRTABLE_TABLE) + '?maxRecords=' + max;
+  if (context.filterByFormula) url += '&filterByFormula=' + encodeURIComponent(String(context.filterByFormula));
+  if (context.view) url += '&view=' + encodeURIComponent(String(context.view));
+  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + env.AIRTABLE_TOKEN } });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.error?.message ?? 'Airtable error ' + res.status);
+  return body.records.map(r => ({ id: r.id, ...r.fields }));
+})(context)
+```
+
+### HubSpot
+
+Create a contact. Pass `{ "email": "a@b.c", "firstname": "...", "lastname": "..." }`. Secrets: `HUBSPOT_ACCESS_TOKEN`. [API reference](https://developers.hubspot.com/docs/api/crm/contacts)
+
+```js title="hubspot-create-contact"
+// Creates one HubSpot CRM contact.
+(async (context) => {
+  const { email, ...rest } = context;
+  if (!email) throw new Error('email is required');
+  const res = await fetch('https://api.hubapi.com/crm/v3/objects/contacts', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + env.HUBSPOT_ACCESS_TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ properties: { email, ...rest } }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.message ?? 'HubSpot error ' + res.status);
+  return { id: body.id };
+})(context)
+```
+
+### Algolia
+
+Search the configured index. Pass `{ "query": "shoes", "filters": "price < 50" }`. Secrets: `ALGOLIA_APP_ID`, `ALGOLIA_ADMIN_KEY`, `ALGOLIA_INDEX`. [API reference](https://www.algolia.com/doc/rest-api/search/)
+
+```js title="algolia-search"
+// Searches the configured Algolia index.
+(async (context) => {
+  const res = await fetch('https://' + env.ALGOLIA_APP_ID + '-dsn.algolia.net/1/indexes/' + env.ALGOLIA_INDEX + '/query', {
+    method: 'POST',
+    headers: {
+      'X-Algolia-API-Key': env.ALGOLIA_ADMIN_KEY,
+      'X-Algolia-Application-Id': env.ALGOLIA_APP_ID,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      query: String(context.query ?? ''),
+      filters: context.filters,
+      page: context.page,
+      hitsPerPage: Math.min(Number(context.limit ?? 20), 100),
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.message ?? 'Algolia error ' + res.status);
+  return { hits: body.hits, found: body.nbHits, pages: body.nbPages };
+})(context)
+```
+
+### PostHog
+
+Capture an event. Pass `{ "event": "signed_up", "distinctId": "usr_1", "properties": {} }`. Secrets: `POSTHOG_API_KEY`, `POSTHOG_HOST`. [API reference](https://posthog.com/docs/api/capture)
+
+```js title="posthog-capture"
+// Captures one PostHog event. POSTHOG_HOST selects the region, US by default.
+(async (context) => {
+  const base = env.POSTHOG_HOST || 'https://us.i.posthog.com';
+  const host = base.endsWith('/') ? base.slice(0, -1) : base;
+  const res = await fetch(host + '/capture/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      api_key: env.POSTHOG_API_KEY,
+      event: String(context.event ?? 'server_event'),
+      distinct_id: String(context.distinctId ?? 'anonymous'),
+      properties: context.properties ?? {},
+      timestamp: new Date().toISOString(),
+    }),
+  });
+  if (!res.ok) throw new Error('PostHog error ' + res.status + ' ' + (await res.text()));
+  return { captured: true };
+})(context)
+```
+
+### Linear
+
+Create an issue. Pass `{ "title": "...", "description": "...", "teamId": "..." }`. Secrets: `LINEAR_API_KEY`, `LINEAR_TEAM_ID`. [API reference](https://developers.linear.app/docs/graphql/working-with-the-graphql-api)
+
+```js title="linear-create-issue"
+// Creates one Linear issue.
+(async (context) => {
+  const teamId = context.teamId ?? env.LINEAR_TEAM_ID;
+  if (!teamId) throw new Error('No teamId given and LINEAR_TEAM_ID is not set');
+  const res = await fetch('https://api.linear.app/graphql', {
+    method: 'POST',
+    headers: { Authorization: env.LINEAR_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      query: 'mutation($input:IssueCreateInput!){issueCreate(input:$input){success issue{id identifier url}}}',
+      variables: {
+        input: {
+          teamId,
+          title: String(context.title ?? ''),
+          description: context.description,
+          priority: context.priority,
+          labelIds: Array.isArray(context.labelIds) ? context.labelIds : undefined,
+        },
+      },
+    }),
+  });
+  const body = await res.json();
+  if (body.errors) throw new Error(body.errors[0]?.message ?? 'Linear error');
+  return body.data.issueCreate.issue;
+})(context)
+```
+
+### Sentry
+
+List unresolved issues for the configured project. Secrets: `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`. [API reference](https://docs.sentry.io/api/events/list-a-projects-issues/)
+
+```js title="sentry-issues"
+// Lists unresolved Sentry issues for the configured project.
+(async (context) => {
+  const url = 'https://sentry.io/api/0/projects/' + env.SENTRY_ORG + '/' + env.SENTRY_PROJECT +
+    '/issues/?query=' + encodeURIComponent(context.query ?? 'is:unresolved');
+  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + env.SENTRY_AUTH_TOKEN } });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.detail ?? 'Sentry error ' + res.status);
+  return body.map(i => ({ id: i.id, title: i.title, count: i.count, lastSeen: i.lastSeen, permalink: i.permalink }));
+})(context)
+```
+
+### Shopify
+
+List recent orders. Pass `{ "limit": 25, "status": "any" }`. Secrets: `SHOPIFY_SHOP`, `SHOPIFY_ACCESS_TOKEN`. [API reference](https://shopify.dev/docs/api/admin-rest)
+
+```js title="shopify-orders"
+// Lists recent Shopify orders through the Admin REST API.
+(async (context) => {
+  const limit = Math.min(Number(context.limit ?? 25), 250);
+  const res = await fetch('https://' + env.SHOPIFY_SHOP + '/admin/api/2024-10/orders.json?status=' + encodeURIComponent(String(context.status ?? 'any')) + '&limit=' + limit, {
+    headers: { 'X-Shopify-Access-Token': env.SHOPIFY_ACCESS_TOKEN },
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.errors ? JSON.stringify(body.errors) : 'Shopify error ' + res.status);
+  return body.orders.map(o => ({ id: o.id, name: o.name, total: o.total_price, email: o.email, createdAt: o.created_at }));
+})(context)
+```
+
+### Cloudflare
+
+Purge cache. Pass `{ "files": ["https://…"] }`, `{ "tags": ["…"] }`, or nothing to purge everything. Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`. [API reference](https://developers.cloudflare.com/api/operations/zone-purge)
+
+```js title="cloudflare-purge"
+// Purges the Cloudflare cache for the configured zone: by URL, by cache tag,
+// or (with no argument) the whole zone.
+(async (context) => {
+  const files = Array.isArray(context.files) && context.files.length > 0 ? context.files : null;
+  const tags = Array.isArray(context.tags) && context.tags.length > 0 ? context.tags : null;
+  const payload = files ? { files } : tags ? { tags } : { purge_everything: true };
+  const res = await fetch('https://api.cloudflare.com/client/v4/zones/' + env.CLOUDFLARE_ZONE_ID + '/purge_cache', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + env.CLOUDFLARE_API_TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json();
+  if (!body.success) throw new Error(body?.errors?.[0]?.message ?? 'Cloudflare error ' + res.status);
+  return { purged: files ? files.length : tags ? tags.length : 'everything' };
+})(context)
+```
+
+### Calendly
+
+List upcoming scheduled events for the token owner. Secrets: `CALENDLY_TOKEN`. [API reference](https://developer.calendly.com)
+
+```js title="calendly-events"
+// Lists upcoming Calendly events for the authenticated user.
+(async (context) => {
+  const me = await (await fetch('https://api.calendly.com/users/me', {
+    headers: { Authorization: 'Bearer ' + env.CALENDLY_TOKEN },
+  })).json();
+  const uri = me?.resource?.uri;
+  if (!uri) throw new Error('Calendly auth failed');
+  const res = await fetch('https://api.calendly.com/scheduled_events?user=' + encodeURIComponent(uri) + '&status=' + encodeURIComponent(String(context.status ?? 'active')) + '&sort=start_time:asc', {
+    headers: { Authorization: 'Bearer ' + env.CALENDLY_TOKEN },
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.message ?? 'Calendly error ' + res.status);
+  return body.collection.map(e => ({ uri: e.uri, name: e.name, start: e.start_time, end: e.end_time, status: e.status }));
+})(context)
+```

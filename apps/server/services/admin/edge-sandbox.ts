@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { env as appEnv } from '../../config/env';
 import { errorMessage } from '../../lib/errors';
 import { EdgeRuntimeClient } from './edge-runtime-client';
-import { resolveLimits, type EdgeLimits, type EdgeRequestInit, type SandboxResult } from './edge-runtime-contract';
+import { resolveLimits, type EdgeLimits, type EdgeRequestInit, type EdgeResponseSink, type SandboxResult } from './edge-runtime-contract';
 
 export {
   MAX_MEMORY_LIMIT_MB,
@@ -12,6 +12,7 @@ export {
   resolveLimits,
   type EdgeLimits,
   type EdgeRequestInit,
+  type EdgeResponseSink,
   type SandboxResult,
 } from './edge-runtime-contract';
 
@@ -44,6 +45,8 @@ export interface EdgeSandboxDependencies {
   limits?: EdgeLimits;
   /** Set when the function is module-shaped; drives the Request handed to it. */
   request?: EdgeRequestInit;
+  /** Takes the function's `Response` as it is produced. */
+  sink?: EdgeResponseSink;
   runtime?: EdgeRuntimeClient;
 }
 
@@ -123,6 +126,7 @@ export async function runInSandbox(
     return await runtime.run(toDenoSpecifiers(code), context, env, {
       limits: deps.limits ?? resolveLimits(),
       request: deps.request,
+      sink: deps.sink,
       mail: mailToken ? { url: `${appEnv.EDGE_RUNTIME_CALLBACK_URL}${EDGE_MAIL_CALLBACK_PATH}`, token: mailToken } : undefined,
     });
   } finally {

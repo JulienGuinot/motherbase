@@ -3,7 +3,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import type { AuthInstance } from './instance';
 import { isForgedWrite } from '../lib/same-origin';
 
-const USER_ROLES = ['owner', 'admin', 'developer', 'read_only', 'member'] as const;
+const USER_ROLES = ['owner', 'admin', 'developer', 'read_only'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 const USER_ROLE_SET = new Set<unknown>(USER_ROLES);
@@ -12,7 +12,12 @@ export function isUserRole(role: unknown): role is UserRole {
   return USER_ROLE_SET.has(role);
 }
 
+/**
+ * The role an account row stands for. `member` was the first name of
+ * `developer` and is still what older rows hold; anything unknown reads only.
+ */
 export function coerceRole(role: unknown): UserRole {
+  if (role === 'member') return 'developer';
   return isUserRole(role) ? role : 'read_only';
 }
 

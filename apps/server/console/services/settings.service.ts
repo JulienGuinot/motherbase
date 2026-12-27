@@ -17,6 +17,9 @@ export interface PlatformSettings {
   alertWebhookUrl?: string;
   alertCpuThreshold?: string;
   alertMemThreshold?: string;
+  alertDiskThreshold?: string;
+  /** Comma-separated. Blank mails the admin address. */
+  alertEmails?: string;
 }
 
 // Fields a PUT /settings call is allowed to touch. The password is handled by a
@@ -24,13 +27,15 @@ export interface PlatformSettings {
 // projects dir) is deliberately not runtime-editable.
 const SERVER_KEYS = [
   'apiImage', 'certResolver', 'traefikNetwork', 'domainSuffix', 'adminEmail',
-  'alertWebhookUrl', 'alertCpuThreshold', 'alertMemThreshold',
+  'alertWebhookUrl', 'alertCpuThreshold', 'alertMemThreshold', 'alertDiskThreshold', 'alertEmails',
 ] as const;
 type ServerSettingKey = (typeof SERVER_KEYS)[number];
 const CLEARABLE_KEYS = new Set<ServerSettingKey>([
   'alertWebhookUrl',
   'alertCpuThreshold',
   'alertMemThreshold',
+  'alertDiskThreshold',
+  'alertEmails',
 ]);
 
 type Fsx = Pick<ConsoleFs, 'readFile' | 'writeFile' | 'mkdir'>;
