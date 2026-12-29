@@ -90,7 +90,7 @@ function SqlText({ sql }: { sql: string }) {
 }
 
 // Column template shared by the header and every row, so they stay aligned.
-const ROW_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_84px_minmax(120px,170px)_92px_auto] md:items-center md:gap-4';
+const ROW_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_84px_minmax(120px,170px)_92px_84px] md:items-center md:gap-4';
 
 function SlowQueryRow({
   row,
