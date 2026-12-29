@@ -9,6 +9,26 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
+## [1.6.0] - 2026-12-30
+
+- Edge functions: `motherbase functions deploy` sends a function with its
+  sibling files and `functions/_shared/`, and the project bundles them.
+- Edge functions: the handler's second argument carries the verified caller
+  (`(req, { caller })`), its user and its Postgres role.
+- Edge functions: the check made on deploy runs under the function's own memory
+  limit, so one that needs more than 128 MB to load can be saved.
+- REST: `date` and `timestamp` values are returned as Postgres writes them
+  (`"2026-11-02"`, `"2026-11-02T10:00:00"`), no longer converted to a UTC
+  instant that could fall on another day. Code that expected the `Z` form has
+  to be adapted; `timestamptz` is unchanged.
+- REST: `jsonb` and pgvector `vector` columns accept a JSON array.
+- Generated types describe the columns of a `RETURNS TABLE` function.
+- Studio: the Table editor shows rows only. A table's columns are in Database ›
+  Tables, its indexes in Database › Indexes and its policies in
+  Authentication › Policies.
+- Studio: Connect shows the database, S3, types and DNS one tab at a time, and
+  slow SQL queries are one sortable list with a severity.
+
 ## [1.5.0] - 2026-12-23
 
 Update the Console and the projects together: on a project that runs an older
