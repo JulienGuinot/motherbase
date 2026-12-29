@@ -38,8 +38,16 @@ export interface EdgeMailBridge {
   token: string;
 }
 
+/** The verified caller of an HTTP invocation (apps/server edge-runtime-contract.ts). */
+export interface EdgeCaller {
+  role: 'anon' | 'authenticated' | 'service_role';
+  user: { id: string; email: string | null; role: string | null; isAnonymous: boolean } | null;
+}
+
 export interface EdgeJob {
   code: string;
+  /** Absent for a scheduled or Studio run: nobody called over HTTP. */
+  caller: EdgeCaller | null;
   mail?: EdgeMailBridge;
   /** Deploy-time check: load the module, resolving its imports, but do not call it. */
   check?: boolean;
@@ -78,6 +86,7 @@ export function parseJob(raw: unknown): EdgeJob {
 
   return {
     code: input.code,
+    caller: parseCaller(input.caller),
     source: parseSource(input.source),
     mail: parseMail(input.mail),
     check: input.check === true,
@@ -92,6 +101,30 @@ export function parseJob(raw: unknown): EdgeJob {
       headers: isPlainObject(request.headers) ? (request.headers as Record<string, string>) : {},
       body: typeof request.body === 'string' ? request.body : undefined,
     },
+  };
+}
+
+const CALLER_ROLES = new Set(['anon', 'authenticated', 'service_role']);
+
+function parseCaller(raw: unknown): EdgeCaller | null {
+  if (raw === undefined || raw === null) return null;
+  if (!isPlainObject(raw) || typeof raw.role !== 'string' || !CALLER_ROLES.has(raw.role)) {
+    throw new Error('caller.role must be anon, authenticated or service_role');
+  }
+  const user = raw.user;
+  if (user !== null && user !== undefined && (!isPlainObject(user) || typeof user.id !== 'string')) {
+    throw new Error('caller.user must be null or contain an id');
+  }
+  return {
+    role: raw.role as EdgeCaller['role'],
+    user: isPlainObject(user)
+      ? {
+        id: user.id as string,
+        email: typeof user.email === 'string' ? user.email : null,
+        role: typeof user.role === 'string' ? user.role : null,
+        isAnonymous: user.isAnonymous === true,
+      }
+      : null,
   };
 }
 

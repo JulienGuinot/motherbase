@@ -79,6 +79,7 @@ import { registerProjectAuthRoutes } from './auth/routes';
 import { makeIdentityResolver } from './auth/session';
 import { createAuthRateLimiter } from './auth/rate-limits';
 import { REALTIME_OFF_MESSAGE } from './constants/realtime.constants';
+import { LARGE_ADMIN_BODY_LIMIT, LARGE_ADMIN_BODY_PATHS } from './lib/large-admin-bodies';
 // Reuse the same CORS allowlist for Socket.IO instead of a blanket '*'.
 const socketOrigins = parseCorsOrigins(env.CORS_ORIGINS);
 const socketCorsOrigin =
@@ -288,11 +289,13 @@ app.use(
 );
 app.use(cookieParser());
 app.use(express.raw());
-// The CLI's migration workflow sends a whole local migrations directory in one
-// body (`db diff`, `db reset`), which outgrows the 100kb default below on any
-// real project. Parsed here first, the general parser then skips these bodies.
-// Guarded ahead of the routes' own check, so nobody anonymous gets 25 MB parsed.
-app.use('/api/admin/db', adminGuard, express.json({ limit: '25mb' }));
+// The CLI sends whole directories in one body: a project's migrations (`db
+// diff`, `db reset`) and a function with its `_shared/` files (`functions
+// deploy`). Both outgrow the 100kb default below on any real project. Parsed
+// here first, the general parser then skips these bodies. The console proxy
+// re-parses them with the same limit (console/server.ts). Guarded ahead of the
+// routes' own check, so nobody anonymous gets 25 MB parsed.
+app.use(LARGE_ADMIN_BODY_PATHS.map(p => `/api/admin${p}`), adminGuard, express.json({ limit: LARGE_ADMIN_BODY_LIMIT }));
 // `verify` keeps the exact bytes around on the request. Webhook signatures are
 // HMACs over the raw body, and JSON.parse -> JSON.stringify is not byte-stable
 // (key order, whitespace, unicode escapes), so re-serialising the parsed object

@@ -253,7 +253,7 @@ motherbase functions list
 motherbase functions get <id>
 motherbase functions new <name>
 motherbase functions deploy [name] [--memory <mb>] [--timeout <ms>]
-motherbase functions deploy --file <file.ts> --route <route> [--name <name>]
+motherbase functions deploy --file <file.ts> --route <route> [--name <name>] [--memory <mb>] [--timeout <ms>]
 motherbase functions pull [name]
 motherbase functions serve [name]
 motherbase functions delete <id>
@@ -273,13 +273,16 @@ generated and never overwritten — delete it and scaffold again to refresh it.
 session before forwarding there.
 
 `deploy` with no argument deploys every function under the local `functions/`
-directory; with a name, just that one. The `--file` form is the older single-file
-path and is still supported. Either way the deploy upserts by route: it patches the
-existing function when the route is already taken, otherwise it creates one.
+directory; with a name, just that one. A function that imports sibling files or
+`functions/_shared/` is sent with them, and the project API bundles them into one
+source. The `--file` form is the older single-file path and is still supported; it
+honours `--memory` and `--timeout` too. Either way the deploy upserts by route: it
+patches the existing function when the route is already taken, otherwise it creates
+one.
 
 `pull` writes deployed function source back to disk — the inverse of `deploy`, and the way
 to recover a function that was edited in Studio. `serve` watches local function files and
-redeploys on every save, which is the local development loop.
+`_shared/`, and redeploys on every save, which is the local development loop.
 
 ## Secrets
 
@@ -356,7 +359,9 @@ motherbase inspect advisor
 motherbase inspect shield
 ```
 
-Settings map to `/api/admin/settings/:group`. Diagnostics map to admin logs, metrics, advisor, and shield endpoints.
+Settings map to `/api/admin/settings/:group`. `config set` changes only the keys it is given: the API replaces a
+group wholesale, so the CLI reads the group first and sends its other values back unchanged. Diagnostics map to
+admin logs, metrics, advisor, and shield endpoints.
 
 ---
 

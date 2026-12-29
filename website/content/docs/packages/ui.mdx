@@ -29,8 +29,8 @@ The package exports complete pages and composable forms:
 |---|---|
 | Sign in | `LoginPage`, `LoginForm`, `OAuthButtons`, `PasskeyButton`, `MfaChallenge`, `AuthCallback` |
 | Credentials | `SignUpForm`, `ForgotPasswordForm`, `ResetPasswordForm` |
-| Session | `MotherbaseProvider`, `useAuth`, `useUser`, `useMotherbaseClient`, `SignedIn`, `SignedOut`, `AuthLoading`, `SignOutButton` |
-| Account | `UserButton`, `UserProfileForm`, `PasskeyManager`, `MfaSettings`, `SecurityPanel` |
+| Session | `MotherbaseProvider`, `useAuth`, `useUser`, `useSession`, `useMotherbaseClient`, `SignedIn`, `SignedOut`, `AuthLoading`, `SignOutButton` |
+| Account | `UserButton`, `UserProfileForm`, `PasskeyManager`, `MfaSettings`, `SessionsManager`, `ChangePasswordForm`, `SecurityPanel` (`renderSection` wraps each card) |
 
 Pass a `client` to standalone components, or wrap the tree in `MotherbaseProvider`:
 

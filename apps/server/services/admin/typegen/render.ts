@@ -146,9 +146,13 @@ function functionReturnType(fn: TypegenFunction, catalog: TypegenCatalog): strin
     type = schemaRef(catalog.schema, 'CompositeTypes', fn.returnCompositeRef);
   } else if (fn.returnPgType === 'void') {
     type = 'undefined';
+  } else if (fn.returnColumns) {
+    // Columns without `| null`, as supabase-js's generator emits them:
+    // Postgres records no nullability for a function's output columns.
+    type = `{ ${fn.returnColumns.map(column => `${key(column.name)}: ${column.tsType}`).join('; ')} }`;
   } else if (fn.returnPgType === 'record') {
-    // A `RETURNS record` function has no declared shape until the call site
-    // supplies a column definition list, which PostgREST cannot do.
+    // A bare `RETURNS record` function has no declared shape until the call
+    // site supplies a column definition list, which PostgREST cannot do.
     type = 'Record<string, unknown>';
   } else {
     type = fn.returnTsType;

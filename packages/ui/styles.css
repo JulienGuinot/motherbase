@@ -82,6 +82,7 @@
   .mbui-logo { margin-bottom: 1.5rem; }
   .mbui-form, .mbui-provider-list, .mbui-stack { display: grid; gap: 1rem; }
   .mbui-field { display: grid; gap: .4rem; font-size: .84rem; font-weight: 500; }
+  .mbui-checkbox { display: flex; align-items: center; gap: .5rem; font-size: .84rem; }
   .mbui-input { width: 100%; min-height: 2.6rem; padding: .55rem .8rem; color: var(--mbui-ink); background: var(--mbui-surface); border: 1px solid var(--mbui-line-strong); border-radius: var(--mbui-radius); box-shadow: 0 1px 1px oklch(24% .02 200 / .04); }
   .mbui-input::placeholder { color: var(--mbui-muted); opacity: .7; }
   .mbui-input:hover { border-color: var(--mbui-muted); }

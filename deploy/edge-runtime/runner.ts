@@ -58,7 +58,10 @@ export async function runJob(job: EdgeJob, allowedOrigins: Set<string>): Promise
       body: methodAllowsBody(job.request.method) ? job.request.body : undefined,
     });
 
-    const returned = await handler(request);
+    // The second argument carries what the API verified about the caller.
+    // A Supabase-style `(req) => Response` handler ignores it, and Deno.serve's
+    // own handler signature puts its (unused here) info object in that slot.
+    const returned = await handler(request, { caller: job.caller });
 
     if (returned instanceof Response) {
       return {

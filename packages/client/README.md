@@ -301,6 +301,22 @@ client.removeChannel(channel)
 client.functions.invoke(name, { body, method, headers, auth })
 ```
 
+## Edge functions and server jobs: `@motherbase/client/rest`
+
+`createRestClient(url, key, { accessToken })` gives `from()` and `rpc()` with
+none of the rest of the client: no Better Auth, realtime or storage, and no
+package but `@motherbase/contracts`. Pass the caller's token to act under
+their RLS, or a secret key alone for `service_role`.
+
+```ts
+import { createRestClient } from '@motherbase/client/rest';
+
+const db = createRestClient(url, publishableKey, {
+  accessToken: req.headers.get('Authorization')?.replace(/^Bearer /i, ''),
+});
+const { data } = await db.from('notes').select('*');
+```
+
 ## Resumable uploads
 
 Large files go over TUS, exactly as on Supabase: the SDK does not bundle a TUS
@@ -408,7 +424,7 @@ Two backend settings decide whether this works at all:
 | -------- | ------------------------------------------------------------- |
 | Browser  | `localStorageStorage()` or `cookieStorage()`                  |
 | SSR/Node | `memoryStorage()` (default), `serverCookieStorage(cookieMethods)` (getAll/setAll, see `@motherbase/ssr` for Next.js helpers), or a custom `{ get, set }` adapter |
-| Expo/RN  | custom `{ get, set }` backed by `AsyncStorage`                |
+| Expo/RN  | `keyValueStorage(AsyncStorage)`, or over `expo-secure-store` (chunked: see the Expo guide) |
 
 ```ts
 import AsyncStorage from '@react-native-async-storage/async-storage';

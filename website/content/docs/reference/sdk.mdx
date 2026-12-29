@@ -1073,7 +1073,31 @@ await client.functions.invoke('hello', {
 
 ## Subpath exports
 
-Two extra entry points ship in the same package. Neither is loaded by `@motherbase/client` itself.
+Three extra entry points ship in the same package. None is loaded by `@motherbase/client` itself.
+
+### `@motherbase/client/rest`
+
+`from()` and `rpc()` without the rest of the client: no Better Auth, no realtime, no storage. The only package it
+imports is `@motherbase/contracts`. It is meant for an edge function or a server job that only reads and writes
+tables, where loading the full client's npm graph costs memory the function does not have.
+
+There is no sign-in: pass the token to act as. In an edge function, forward the caller's own, so RLS sees them:
+
+```ts
+import { createRestClient } from 'npm:@motherbase/client/rest'
+
+export default async (req: Request) => {
+  const db = createRestClient(Deno.env.get('MOTHERBASE_URL')!, Deno.env.get('MOTHERBASE_PUBLISHABLE_KEY'), {
+    accessToken: req.headers.get('Authorization')?.replace(/^Bearer /i, ''),
+  })
+  const { data, error } = await db.from('notes').select('id,title').order('created_at', { ascending: false })
+  return Response.json(error ?? data)
+}
+```
+
+Without `accessToken` it calls as anon with a publishable key, or as `service_role` with a secret key.
+`createRestClient<Database>()` takes the same generated `Database` as `createClient`. Set the two values
+above as edge secrets; inside the Docker stack the API is reachable at `http://api:5001`.
 
 ### `@motherbase/client/query`
 

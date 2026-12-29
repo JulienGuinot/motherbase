@@ -101,3 +101,23 @@ describe('EdgeRuntimeClient.check', () => {
     });
   });
 });
+
+describe('EdgeRuntimeClient.check', () => {
+  const okResult = () => Response.json({ value: null, stdout: '', error: null, durationMs: 1 });
+
+  // The deploy check used to run at the default 128 MB whatever the function
+  // asked for, so a function that needed 256 MB to load could never be saved.
+  it('loads the module under the memory limit the function will run with', async () => {
+    const bodies: { limits: { memoryLimitMb: number; timeoutMs: number }; check: boolean }[] = [];
+    const client = clientWith(async (_url, init) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return okResult();
+    });
+
+    await client.check('export default () => 1', 256);
+    await client.check('export default () => 1');
+
+    expect(bodies[0]).toMatchObject({ check: true, limits: { memoryLimitMb: 256, timeoutMs: 15_000 } });
+    expect(bodies[1].limits.memoryLimitMb).toBe(128);
+  });
+});

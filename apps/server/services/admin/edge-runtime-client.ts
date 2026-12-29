@@ -2,6 +2,7 @@ import { env } from '../../config/env';
 import { HttpException } from '../../exceptions/http-exception';
 import {
   resolveLimits,
+  type EdgeCaller,
   type EdgeLimits,
   type EdgeMailBridge,
   type EdgeRequestInit,
@@ -16,6 +17,7 @@ export interface EdgeRuntimeRunOptions {
   mail?: EdgeMailBridge;
   /** Load the module without calling its handler. */
   check?: boolean;
+  caller?: EdgeCaller;
 }
 
 export interface EdgeRuntimeClientOptions {
@@ -54,7 +56,7 @@ export class EdgeRuntimeClient {
       const response = await this.fetchImpl(`${this.baseUrl}/invoke`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', [TOKEN_HEADER]: this.token },
-        body: JSON.stringify({ code, context, env: secrets, request, limits, mail: options.mail, check: options.check }),
+        body: JSON.stringify({ code, context, env: secrets, request, limits, mail: options.mail, check: options.check, caller: options.caller }),
         // The sidecar kills a worker at its timeout; this only covers a sidecar
         // that stopped answering altogether.
         signal: AbortSignal.timeout(limits.timeoutMs + 10_000),
@@ -87,10 +89,13 @@ export class EdgeRuntimeClient {
   /**
    * Deploy-time gate: load the module (resolving every import) without calling
    * its handler, so a missing package or a syntax error is a 400 on save
-   * rather than a 500 on the first invocation.
+   * rather than a 500 on the first invocation. It runs under the function's
+   * own memory limit: resolving a large npm graph can need more than the
+   * default, and a function that asks for more must be checked with more.
    */
-  async check(code: string): Promise<void> {
-    const result = await this.run(code, {}, {}, { limits: { timeoutMs: 15_000 }, check: true });
+  async check(code: string, memoryLimitMb?: number | null): Promise<void> {
+    const limits = { timeoutMs: 15_000, ...(memoryLimitMb ? { memoryLimitMb } : {}) };
+    const result = await this.run(code, {}, {}, { limits, check: true });
     if (result.error) throw new HttpException(`Edge function cannot be deployed: ${result.error}`, 400);
   }
 }

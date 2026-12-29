@@ -4,12 +4,13 @@ import type { Request, Response } from 'express';
 import { env as appEnv } from '../../config/env';
 import { errorMessage } from '../../lib/errors';
 import { EdgeRuntimeClient } from './edge-runtime-client';
-import { resolveLimits, type EdgeLimits, type EdgeRequestInit, type SandboxResult } from './edge-runtime-contract';
+import { resolveLimits, type EdgeCaller, type EdgeLimits, type EdgeRequestInit, type SandboxResult } from './edge-runtime-contract';
 
 export {
   MAX_MEMORY_LIMIT_MB,
   MAX_TIMEOUT_MS,
   resolveLimits,
+  type EdgeCaller,
   type EdgeLimits,
   type EdgeRequestInit,
   type SandboxResult,
@@ -44,6 +45,8 @@ export interface EdgeSandboxDependencies {
   limits?: EdgeLimits;
   /** Set when the function is module-shaped; drives the Request handed to it. */
   request?: EdgeRequestInit;
+  /** The verified caller of an HTTP invocation. */
+  caller?: EdgeCaller;
   runtime?: EdgeRuntimeClient;
 }
 
@@ -123,6 +126,7 @@ export async function runInSandbox(
     return await runtime.run(toDenoSpecifiers(code), context, env, {
       limits: deps.limits ?? resolveLimits(),
       request: deps.request,
+      caller: deps.caller,
       mail: mailToken ? { url: `${appEnv.EDGE_RUNTIME_CALLBACK_URL}${EDGE_MAIL_CALLBACK_PATH}`, token: mailToken } : undefined,
     });
   } finally {
@@ -131,6 +135,9 @@ export async function runInSandbox(
 }
 
 /** Deploy-time gate: every import resolves and the module loads. */
-export async function checkEdgeCode(code: string, runtime?: EdgeRuntimeClient): Promise<void> {
-  await (runtime ?? (defaultRuntime ??= new EdgeRuntimeClient())).check(toDenoSpecifiers(code));
+export async function checkEdgeCode(
+  code: string,
+  { memoryLimitMb, runtime }: { memoryLimitMb?: number | null; runtime?: EdgeRuntimeClient } = {}
+): Promise<void> {
+  await (runtime ?? (defaultRuntime ??= new EdgeRuntimeClient())).check(toDenoSpecifiers(code), memoryLimitMb);
 }

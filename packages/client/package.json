@@ -18,6 +18,10 @@
       "types": "./dist/database/query.d.ts",
       "import": "./dist/database/query.js"
     },
+    "./rest": {
+      "types": "./dist/rest.d.ts",
+      "import": "./dist/rest.js"
+    },
     "./testing": {
       "types": "./dist/utils/testing.d.ts",
       "import": "./dist/utils/testing.js"

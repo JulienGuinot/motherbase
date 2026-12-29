@@ -151,6 +151,21 @@ test('storage cp upload → multipart POST /storage/files', async () => {
   assert.strictEqual(calls[0].headers['authorization'], 'Bearer tok');
 });
 
+test('config set changes one field and sends the rest of the group back as it is', async () => {
+  // The settings API replaces a group wholesale: sending only the changed key
+  // used to reset every other field of the group to its default.
+  const { fetch, calls } = mockFetch([
+    { data: { fields: [{ key: 'maxRows', type: 'number' }, { key: 'rpcSecurityDefiner', type: 'text' }], values: { maxRows: 500, rpcSecurityDefiner: ['a', 'b'] } } },
+    { data: {} },
+  ]);
+  global.fetch = fetch;
+  const flags = { url: 'http://console.test', token: 'tok', project: 'proj1', json: true };
+  const ctx = createContext(flags, {}, os.tmpdir());
+  await quiet(() => registry.config.subcommands.set.run(ctx, ['api.rest', 'maxRows=200'], flags));
+  assert.strictEqual(calls[1].method, 'PUT');
+  assert.deepStrictEqual(JSON.parse(calls[1].body), { maxRows: 200, rpcSecurityDefiner: 'a,b' });
+});
+
 test('functions deploy upserts (POST when no existing route)', async () => {
   const { fetch, calls } = mockFetch([{ data: { functions: [] } }, { data: { function: {} } }]);
   global.fetch = fetch;
@@ -309,6 +324,44 @@ test('functions deploy forwards the per-function limits', async () => {
   const body = JSON.parse(calls[1].body);
   assert.strictEqual(body.memoryLimitMb, 256);
   assert.strictEqual(body.timeoutMs, 30000);
+});
+
+test('functions deploy --file forwards the limits too', async () => {
+  const { fetch, calls } = mockFetch([{ data: { functions: [] } }, { data: {} }]);
+  global.fetch = fetch;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-cmd-'));
+  const file = path.join(dir, 'bundle.js');
+  fs.writeFileSync(file, 'export default async () => new Response("b");');
+  const flags = { url: 'http://console.test', token: 'tok', project: 'proj1', json: true, route: 'b', file, timeout: '60000', memory: '256' };
+  const ctx = createContext(flags, {}, dir);
+  await quiet(() => registry.functions.subcommands.deploy.run(ctx, [], flags));
+  const body = JSON.parse(calls[1].body);
+  assert.strictEqual(body.timeoutMs, 60000);
+  assert.strictEqual(body.memoryLimitMb, 256);
+});
+
+test('functions deploy sends a multi-file function with its _shared/ files', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-fn-'));
+  const root = path.join(dir, 'functions');
+  fs.mkdirSync(path.join(root, 'assistant', 'lib'), { recursive: true });
+  fs.mkdirSync(path.join(root, '_shared'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'assistant', 'index.ts'), 'import { ask } from "./lib/ask.ts";\nexport default ask;');
+  fs.writeFileSync(path.join(root, 'assistant', 'lib', 'ask.ts'), 'import { rest } from "../../_shared/rest.ts";\nexport const ask = rest;');
+  fs.writeFileSync(path.join(root, '_shared', 'rest.ts'), 'export const rest = () => new Response("r");');
+  fs.writeFileSync(path.join(root, 'motherbase.d.ts'), 'declare const env: Record<string, string>;');
+  fs.writeFileSync(path.join(root, 'assistant', 'notes.md'), 'not code');
+
+  const { fetch, calls } = mockFetch([{ data: { functions: [] } }, { data: {} }]);
+  global.fetch = fetch;
+  const flags = { url: 'http://console.test', token: 'tok', project: 'proj1', json: true };
+  const ctx = createContext(flags, {}, dir);
+  ctx.cwd = dir;
+  await quiet(() => registry.functions.subcommands.deploy.run(ctx, ['assistant'], flags));
+
+  const body = JSON.parse(calls[1].body);
+  assert.strictEqual(body.code, undefined);
+  assert.strictEqual(body.entry, 'assistant/index.ts');
+  assert.deepStrictEqual(Object.keys(body.files).sort(), ['_shared/rest.ts', 'assistant/index.ts', 'assistant/lib/ask.ts']);
 });
 
 test('functions deploy names the file it expected when the function is not there', async () => {

@@ -2,6 +2,7 @@ import { HttpException } from '../../exceptions/http-exception';
 import { quoteIdent } from '../admin/schema-ddl';
 import type { CatalogFunction } from './catalog';
 import type { createParams } from './sql-compiler';
+import { bindableValue } from './write-values';
 
 type Params = ReturnType<typeof createParams>;
 
@@ -52,9 +53,12 @@ export function bindNamedArgs(fn: CatalogFunction, args: Record<string, unknown>
       // Named notation resolves the function signature first, so an untyped
       // parameter is coerced to the declared argument type by Postgres itself.
       // json/jsonb are the exception: the driver would send an object as a
-      // record literal, so it is serialised here.
+      // record literal, so it is serialised here. An array goes as JSON too,
+      // unless the argument is a Postgres array (see write-values).
       const bound =
-        value !== null && typeof value === 'object' && !Array.isArray(value) ? JSON.stringify(value) : value;
+        value !== null && typeof value === 'object' && !Array.isArray(value)
+          ? JSON.stringify(value)
+          : bindableValue(value, arg.formattedType.endsWith('[]'));
       const cast = arg.pgType === 'json' || arg.pgType === 'jsonb' ? `::${arg.pgType}` : '';
       return `${quoteIdent(arg.name)} := ${params.push(bound ?? null)}${cast}`;
     })

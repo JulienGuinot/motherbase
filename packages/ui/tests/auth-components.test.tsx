@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createClient, memoryStorage } from '@motherbase/client';
-import { MfaSettings, SignOutButton, AuthCallback, AuthLoading, SignedIn, SignedOut, LoginForm, MotherbaseProvider, SignUpForm, UserAvatar, UserButton, avatarSrc } from '../src/index.js';
+import { MfaSettings, SignOutButton, AuthCallback, AuthLoading, SignedIn, SignedOut, LoginForm, MotherbaseProvider, SignUpForm, UserAvatar, UserButton, avatarSrc, useSession } from '../src/index.js';
 
 afterEach(() => {
   cleanup();
@@ -185,6 +185,28 @@ describe('auth UI failures and repeated enrollment', () => {
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Cannot sign out');
     expect(onSignOut).not.toHaveBeenCalled();
     expect((await client.hydrate())?.accessToken).toBe('token');
+  });
+
+  it('renders an unstyled SignOutButton with only the classes it is given', async () => {
+    const { client } = clientWithRoutes({});
+    render(<MotherbaseProvider client={client} initialUser={null}>
+      <SignOutButton className="nav-link" unstyled />
+      <SignOutButton>Default</SignOutButton>
+    </MotherbaseProvider>);
+    expect((await screen.findByRole('button', { name: 'Sign out' })).className).toBe('nav-link');
+    expect(screen.getByRole('button', { name: 'Default' }).className).toBe('mbui-button mbui-button-secondary');
+  });
+
+  it('exposes the stored session through useSession', async () => {
+    const { client } = clientWithRoutes({
+      '/api/auth/sign-in/email': () => ({ body: { token: 'token', user } }),
+    });
+    await client.auth.signIn.email({ email: user.email, password: 'password' });
+    function Token() {
+      return <span>{useSession()?.accessToken ?? 'none'}</span>;
+    }
+    render(<MotherbaseProvider client={client}><Token /></MotherbaseProvider>);
+    expect(await screen.findByText('token')).toBeTruthy();
   });
 
   it('requires a new code when MFA is enabled again in the same component', async () => {

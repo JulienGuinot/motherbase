@@ -59,14 +59,14 @@ already consumed them.
 | --- | --- |
 | Sign in | `LoginPage`, `LoginForm`, `OAuthButtons`, `PasskeyButton`, `MfaChallenge`, `AuthCallback` |
 | Credentials | `SignUpForm`, `ForgotPasswordForm`, `ResetPasswordForm` |
-| Session | `MotherbaseProvider`, `useAuth`, `useUser`, `UserButton` |
-| Account | `UserProfileForm`, `PasskeyManager`, `MfaSettings`, `SecurityPanel` |
+| Session | `MotherbaseProvider`, `useAuth`, `useUser`, `useSession`, `UserButton` |
+| Account | `UserProfileForm`, `PasskeyManager`, `MfaSettings`, `SessionsManager`, `ChangePasswordForm`, `SecurityPanel` |
 
 Pass an explicit `client` to standalone forms, or wrap the tree in
 `MotherbaseProvider`. `UserButton` and `UserProfileForm` use the provider.
 For Next.js, keep authorization in Server Components or route handlers using
-`auth.getSession()`, which asks the server; `useUser()` is for display and is
-based on the locally stored session.
+`auth.getSession()`, which asks the server; `useUser()` and `useSession()` are
+for display and are based on the locally stored session.
 
 The login form shows only the methods you pass: `password`, `providers`, and
 `passkeys`. The backend must have those methods enabled. MFA is different: the
@@ -142,6 +142,23 @@ Each component exports its label type (`LoginLabels`, `SignUpLabels`,
 `MfaSettingsLabels`, `UploadLabels`...). Error messages returned by the server
 are shown as received.
 
+## Account security
+
+`SessionsManager` lists the signed-in devices (browser and OS read from the
+user agent, "This device" marked), and signs one or all of the others out.
+`ChangePasswordForm` asks for the current password, checks the confirmation
+before sending, and signs the other sessions out unless the user unticks it.
+
+`SecurityPanel` stacks the cards: passkeys and MFA by default, `password` and
+`sessions` on request. To fit them into your own layout, `renderSection`
+receives each card with its kind (`'password' | 'passkeys' | 'mfa' | 'sessions'`):
+
+```tsx
+<SecurityPanel password sessions renderSection={(kind, card) => (
+  <SettingsCard icon={icons[kind]}>{card}</SettingsCard>
+)} />
+```
+
 ## Avatars
 
 `UserAvatar` shows the user's image (`image`, or its `user_metadata.image`
@@ -194,7 +211,9 @@ files. Style with `classNames` (`dropzone`, `list`, `message`) or `labels`.
 `SignedIn`, `SignedOut`, `AuthLoading` and `SignOutButton` read the provider.
 `SignedIn` takes an optional `fallback`; the gates render nothing while the
 session loads, so use `AuthLoading` for a skeleton. They only hide UI: keep
-authorization on the server.
+authorization on the server. `SignOutButton` calls `onSignOut` only once the
+server has signed the session out, and shows the error otherwise; pass
+`unstyled` to drop its button classes and style it with `className` alone.
 
 ```tsx
 <SignedIn fallback={<LoginPage client={client} />}><Dashboard /></SignedIn>

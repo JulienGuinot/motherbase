@@ -20,15 +20,17 @@ export function AuthLoading({ children }: { children: ReactNode }) {
   return <>{useAuth().loading ? children : null}</>;
 }
 
-export function SignOutButton({ onSignOut, className, children = 'Sign out' }: {
+export function SignOutButton({ onSignOut, className, unstyled = false, children = 'Sign out' }: {
   onSignOut?: () => void;
   className?: string;
+  /** Drop the `mbui-button` classes, so `className` is the button's only styling (a sidebar link, a menu item). */
+  unstyled?: boolean;
   children?: ReactNode;
 }) {
   const { signOut } = useAuth();
   const { busy, error, run } = useFormAction();
 
-  return <><button type="button" disabled={busy} className={classes('mbui-button mbui-button-secondary', className)} onClick={() => void run(async () => {
+  return <><button type="button" disabled={busy} className={classes(!unstyled && 'mbui-button mbui-button-secondary', className) || undefined} onClick={() => void run(async () => {
     await signOut();
     onSignOut?.();
     return { error: null };

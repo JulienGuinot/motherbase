@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { MotherbaseClient, Passkey } from '@motherbase/client';
 import { useAuth, useMotherbaseClient } from './context.js';
@@ -9,6 +9,8 @@ import type { AuthClassNames, SubmitEvent } from './shared.js';
 import { UserAvatar } from './avatar.js';
 import type { UserAvatarProps } from './avatar.js';
 import { AvatarUpload } from './upload.js';
+import { ChangePasswordForm, SessionsManager } from './sessions.js';
+import type { ChangePasswordLabels, SessionsManagerLabels } from './sessions.js';
 import type { AvatarUploadProps } from './upload.js';
 
 /** The `secret` query parameter of an otpauth:// URI, for manual entry. */
@@ -325,17 +327,38 @@ export function MfaSettings({ client: suppliedClient, renderQr, className, class
   </FormShell>;
 }
 
-export function SecurityPanel({ passkeys = true, mfa = true, renderQr, className, classNames, labels }: {
+export type SecuritySection = 'passkeys' | 'mfa' | 'sessions' | 'password';
+
+/**
+ * The account security cards, in order: password, passkeys, MFA, sessions.
+ * `renderSection` wraps each one (an app's own card, icon or heading) and
+ * gets the section's kind; return `node` unchanged to keep the default.
+ */
+export function SecurityPanel({ passkeys = true, mfa = true, sessions = false, password = false, renderQr, renderSection, className, classNames, labels }: {
   passkeys?: boolean;
   mfa?: boolean;
+  sessions?: boolean;
+  password?: boolean;
   renderQr?: (uri: string) => ReactNode;
+  renderSection?: (kind: SecuritySection, node: ReactNode) => ReactNode;
   className?: string;
-  /** Applied to both cards. */
+  /** Applied to every card. */
   classNames?: AuthClassNames;
-  labels?: { passkeys?: Partial<PasskeyManagerLabels>; mfa?: Partial<MfaSettingsLabels> };
+  labels?: {
+    passkeys?: Partial<PasskeyManagerLabels>;
+    mfa?: Partial<MfaSettingsLabels>;
+    sessions?: Partial<SessionsManagerLabels>;
+    password?: Partial<ChangePasswordLabels>;
+  };
 }) {
+  const sections: [SecuritySection, boolean, ReactNode][] = [
+    ['password', password, <ChangePasswordForm classNames={classNames} labels={labels?.password} />],
+    ['passkeys', passkeys, <PasskeyManager classNames={classNames} labels={labels?.passkeys} />],
+    ['mfa', mfa, <MfaSettings renderQr={renderQr} classNames={classNames} labels={labels?.mfa} />],
+    ['sessions', sessions, <SessionsManager classNames={classNames} labels={labels?.sessions} />],
+  ];
   return <div className={classes('mbui mbui-stack', className)}>
-    {passkeys && <PasskeyManager classNames={classNames} labels={labels?.passkeys} />}
-    {mfa && <MfaSettings renderQr={renderQr} classNames={classNames} labels={labels?.mfa} />}
+    {sections.filter(([, shown]) => shown).map(([kind, , node]) =>
+      <Fragment key={kind}>{renderSection ? renderSection(kind, node) : node}</Fragment>)}
   </div>;
 }

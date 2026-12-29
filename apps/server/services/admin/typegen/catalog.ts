@@ -224,16 +224,11 @@ function buildFunctions(
     .map(row => {
       // `pronargdefaults` counts the trailing INPUT arguments that have a
       // DEFAULT. OUT arguments never take one, so they are filtered out first.
-      const inputs = (argsByOid.get(row.oid) ?? []).filter(arg => arg.mode === 'i' || arg.mode === 'b' || arg.mode === 'v');
+      const allArgs = argsByOid.get(row.oid) ?? [];
+      const inputs = allArgs.filter(arg => arg.mode === 'i' || arg.mode === 'b' || arg.mode === 'v');
       const firstOptional = inputs.length - Math.max(0, row.n_defaults ?? 0);
-
-      const args: TypegenFunctionArg[] = inputs.map((arg, index) => ({
-        // Positional (unnamed) arguments cannot be passed by name over
-        // PostgREST, so they are surfaced as `arg1`, `arg2`, ... and the caller
-        // gets a compile error instead of a silent 404 at runtime.
-        name: arg.name || `arg${index + 1}`,
-        pgType: arg.pg_type,
-        tsType: pgTypeToTsType({
+      const argTsType = (arg: FunctionArgRow): string =>
+        pgTypeToTsType({
           pgType: arg.pg_type,
           typeKind: (arg.type_kind ?? 'b') as PgTypeKind,
           elem: arg.elem_type
@@ -244,9 +239,26 @@ function buildFunctions(
               }
             : null,
           enumValues: snapshot.enum(arg.type_schema, arg.pg_type)?.values ?? null,
-        }),
+        });
+
+      const args: TypegenFunctionArg[] = inputs.map((arg, index) => ({
+        // Positional (unnamed) arguments cannot be passed by name over
+        // PostgREST, so they are surfaced as `arg1`, `arg2`, ... and the caller
+        // gets a compile error instead of a silent 404 at runtime.
+        name: arg.name || `arg${index + 1}`,
+        pgType: arg.pg_type,
+        tsType: argTsType(arg),
         optional: index >= firstOptional,
       }));
+
+      // `RETURNS TABLE (...)` columns are arguments of mode `t`, and OUT/INOUT
+      // parameters are `o`/`b`. With more than one of them the declared return
+      // type is `record`, and these are its columns, in order.
+      const outputs = allArgs.filter(arg => arg.mode === 't' || arg.mode === 'o' || arg.mode === 'b');
+      const returnColumns =
+        row.return_pg_type === 'record' && outputs.length > 0
+          ? outputs.map((arg, index) => ({ name: arg.name || `column${index + 1}`, tsType: argTsType(arg) }))
+          : null;
 
       const returnEnum = snapshot.enum(row.return_type_schema, row.return_pg_type) ? row.return_pg_type : null;
       const returnComposite =
@@ -275,6 +287,7 @@ function buildFunctions(
         returnRelation: row.return_relation ?? null,
         returnEnumRef: returnEnum,
         returnCompositeRef: returnComposite,
+        returnColumns,
       };
     })
     .sort(byName);

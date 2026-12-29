@@ -3,12 +3,15 @@ import { Pool, type PoolClient } from 'pg';
 import { RLS_ROLES, type RlsContext, type RlsRole } from './rls-claims';
 import { APPLICATION_NAME } from './instance';
 import { installInt8Parser } from './pg-int8';
+import { installTemporalParsers } from './pg-temporal';
 import { logActivity } from './activity-log';
 import { errorMessage } from './errors';
 
 // Process-wide (node-postgres keeps parsers on the module), installed here
-// because this pool is the one that serves REST reads. See lib/pg-int8.
+// because this pool is the one that serves REST reads. See lib/pg-int8 and
+// lib/pg-temporal.
 installInt8Parser();
+installTemporalParsers();
 
 const ALLOWED_ROLES = RLS_ROLES;
 

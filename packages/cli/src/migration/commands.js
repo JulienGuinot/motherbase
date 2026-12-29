@@ -18,6 +18,8 @@ const ui = require('../ui');
 const { output, requireArg } = require('../commands/_util');
 const { CliError } = require('../context');
 const files = require('./files');
+const { securityDefinerFunctions } = require('./definers');
+const { updateSettings, writableValues } = require('../settings');
 
 // ── Shared steps ─────────────────────────────────────────────────────────────
 
@@ -42,6 +44,42 @@ async function reconciled(ctx) {
   return { local, remote, rows: files.reconcile(local, remote) };
 }
 
+/**
+ * What the pending migrations mean for the REST definer allowlist: the list
+ * to write (when motherbase/config.json declares one that differs from the
+ * project's), and the definer functions REST will still refuse. Asks the
+ * server only when there is something to compare.
+ */
+async function definerPlan(ctx, pending) {
+  const created = [...new Set(pending.flatMap(file => securityDefinerFunctions(file.sql)))];
+  const declared = files.readRpcSecurityDefiner(ctx.cwd);
+  if (!created.length && declared === null) return { created, update: null, refused: [] };
+
+  const group = await api.adminRequest(ctx, 'GET', '/settings/api.rest');
+  const current = writableValues(group).rpcSecurityDefiner;
+  const remote = String(current || '').split(',').map(name => name.trim()).filter(Boolean);
+  const allowed = declared ?? remote;
+  const same = declared !== null && declared.length === remote.length && declared.every(name => remote.includes(name));
+  return {
+    created,
+    update: declared !== null && !same ? declared : null,
+    refused: created.filter(name => !allowed.includes(name)),
+    allowed,
+  };
+}
+
+function warnRefused(refused, allowed) {
+  if (!refused.length) return;
+  ui.warn(
+    `SECURITY DEFINER function(s) not exposed over REST: ${refused.join(', ')}. ` +
+      `Calls to /rest/v1/rpc/<name> will be refused with 403 until they are allowlisted.`,
+  );
+  ui.warn(
+    `Add them to "api": { "rpc_security_definer": [...] } in motherbase/config.json, or run: ` +
+      `motherbase config set api.rest rpcSecurityDefiner=${[...allowed, ...refused].join(',')}`,
+  );
+}
+
 /** Apply every pending local file in version order, stopping at the first failure. */
 async function pushPending(ctx, _args, flags) {
   const { rows } = await reconciled(ctx);
@@ -49,13 +87,23 @@ async function pushPending(ctx, _args, flags) {
   if (plan.error) throw new CliError(plan.error);
 
   const seeds = flags['include-seed'] ? files.readSeeds(ctx.cwd) : [];
-  const result = { dryRun: Boolean(flags['dry-run']), pending: plan.pending.map(label), applied: [], seeded: [] };
+  const definers = await definerPlan(ctx, plan.pending);
+  const result = {
+    dryRun: Boolean(flags['dry-run']),
+    pending: plan.pending.map(label),
+    applied: [],
+    seeded: [],
+    rpcSecurityDefiner: definers.update,
+    refusedDefiners: definers.refused,
+  };
 
   if (result.dryRun) {
     output(ctx, result, () => {
       if (!plan.pending.length) ui.info('Remote database is up to date.');
       for (const file of plan.pending) ui.print(`Would push migration ${label(file)}`);
       for (const seed of seeds) ui.print(`Would seed data ${seed.path}`);
+      if (definers.update) ui.print(`Would set api.rest rpcSecurityDefiner to: ${definers.update.join(', ') || '(none)'}`);
+      warnRefused(definers.refused, definers.allowed);
     });
     return;
   }
@@ -65,6 +113,10 @@ async function pushPending(ctx, _args, flags) {
     await api.adminRequest(ctx, 'POST', '/db/migrations', { body: asPayload(file) });
     result.applied.push(label(file));
   }
+  // After the migrations, so a migration that fails leaves the allowlist as it was.
+  if (definers.update) {
+    await updateSettings(ctx, 'api.rest', { rpcSecurityDefiner: definers.update.join(',') });
+  }
   if (seeds.length) {
     await api.adminRequest(ctx, 'POST', '/db/seed', { body: { files: seeds } });
     result.seeded = seeds.map(seed => seed.path);
@@ -72,7 +124,9 @@ async function pushPending(ctx, _args, flags) {
   output(ctx, result, () => {
     if (!result.applied.length) ui.info('Remote database is up to date.');
     else ui.success(`Applied ${result.applied.length} migration(s).`);
+    if (definers.update) ui.success(`Set api.rest rpcSecurityDefiner to: ${definers.update.join(', ') || '(none)'}`);
     if (result.seeded.length) ui.success(`Seeded ${result.seeded.join(', ')}`);
+    warnRefused(definers.refused, definers.allowed);
   });
 }
 

@@ -30,9 +30,41 @@ The handler receives a `Request` and returns a `Response`; its status, headers a
 
 `Deno.serve(handler)` works too, which is what makes a Supabase edge function run unchanged — it records the handler instead of binding a port. A module that both exports a default and calls `Deno.serve` is ambiguous, and the explicit `export default` wins.
 
+## Who called
+
+The handler's second argument says who invoked the function, as the API verified it: the same user and Postgres
+role a REST request with the same headers would get. There is no need to re-verify the forwarded
+`Authorization` header yourself.
+
+```ts
+export default async (req: Request, { caller }: { caller: MotherbaseCaller | null }) => {
+  if (caller?.role !== 'authenticated') return new Response('Sign in first', { status: 401 })
+  return Response.json({ hello: caller.user!.id })
+}
+```
+
+| `caller.role` | When |
+|---|---|
+| `authenticated` | A user session (or third-party token) came with the request; `caller.user` holds its `id`, `email`, `role` and `isAnonymous` |
+| `service_role` | A secret project API key came with the request |
+| `anon` | Neither: a public function called by anyone |
+
+`caller` is `null` for a scheduled run and for **Run** in Studio. `MotherbaseCaller` is declared in the
+`functions/motherbase.d.ts` file `motherbase functions new` writes.
+
+To read or write data as that user under RLS, call the project's REST API with the request's own
+`Authorization` header. Inside the Docker stack the API is `http://api:5001`, which the compose files already
+list in `EDGE_ALLOWED_INTERNAL_ORIGINS`:
+
+```ts
+const res = await fetch('http://api:5001/rest/v1/notes?select=*', {
+  headers: { Authorization: req.headers.get('Authorization') ?? '' },
+})
+```
+
 Returning something other than a `Response` is allowed: the value becomes the invocation's payload. It crosses a JSON wire, so a `Date` arrives as an ISO string, a `Map` as `{}`, and a `BigInt` is reported as an error rather than silently dropped.
 
-A multi-file function (an entrypoint plus `_shared/*`) is supported: at most 256 files and 20 MB, written into the worker's own temporary directory for the invocation.
+A multi-file function (an entrypoint plus sibling files and `_shared/*`, the Supabase layout) is supported. `motherbase functions deploy` sends the function's directory and `functions/_shared/`, and the project API bundles the relative imports into the one source a function stores: at most 256 files and 20 MB. `npm:`, `jsr:` and URL imports are left for Deno to resolve. Studio and `functions pull` then show that bundle, not the original files.
 
 ## Expression style (legacy)
 
@@ -148,6 +180,10 @@ There is no queue and no retry. If losing a notification matters, write the row 
 | Source files (multi-file function) | — | 256 files, 20 MB |
 
 A function's own `memoryLimitMb` / `timeoutMs` are a **request**, not an authority: they are clamped into `[8 MB, ceiling]` and `[100 ms, ceiling]`, so one badly configured function cannot decide how much of the host it gets.
+
+The deploy-time check (loading the module and resolving its imports) runs under the function's own memory limit, so a function whose npm graph needs more than 128 MB to load can be deployed by raising `memoryLimitMb` (`--memory`) with it.
+
+An LLM call with a few tool rounds commonly takes 5–20 s: give such a function `--timeout 60000`, since the 5 s default ends it first. The response is returned in one piece once the handler resolves; a streamed (SSE) body is not passed through.
 
 The memory cap is enforced on the whole process, not just the JavaScript heap, so a function filling `ArrayBuffer`s is stopped by it too. Going over it ends the invocation with an error naming the limit.
 

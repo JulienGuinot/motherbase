@@ -34,6 +34,17 @@ declare const env: Record<string, string>;
 declare const context: Record<string, unknown>;
 
 /**
+ * Who invoked the function, as the API verified it: the same user and Postgres
+ * role a REST call with the same headers gets. It is the handler's second
+ * argument: \`export default (req: Request, { caller }: { caller: MotherbaseCaller | null }) => ...\`.
+ * Null for a scheduled or Studio run.
+ */
+interface MotherbaseCaller {
+  role: 'anon' | 'authenticated' | 'service_role';
+  user: { id: string; email: string | null; role: string | null; isAnonymous: boolean } | null;
+}
+
+/**
  * Sends an email through this project's SMTP settings, the same transport the
  * auth emails use: the project API sends it, so there is no mail API to sign up for.
  * Rejects when SMTP is unconfigured, when \`to\` is not an address, or when
@@ -93,12 +104,51 @@ async function upsertFunction(ctx, body) {
   return api.adminRequest(ctx, 'POST', '/edge-functions', { body: { ...body, enabled: true } });
 }
 
+/** `--memory` / `--timeout`, as the admin API names them. Every deploy path applies them. */
+function limitFlags(flags) {
+  const limits = {};
+  if (flags && flags.memory) limits.memoryLimitMb = Number(flags.memory);
+  if (flags && flags.timeout) limits.timeoutMs = Number(flags.timeout);
+  return limits;
+}
+
+// Shared modules sit beside the functions, as in a Supabase project, and are
+// imported as `../_shared/x.ts`. The directory has no entry file, so it is
+// never listed as a function itself.
+const SHARED_DIR = '_shared';
+const SOURCE_FILE = /\.(?:ts|tsx|mts|js|jsx|mjs)$/;
+
+/** Source files under `dir`, keyed by their path from `root` with `/` separators. */
+function collectSources(root, dir, into) {
+  for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (item.name.startsWith('.') || item.name === 'node_modules') continue;
+    const full = path.join(dir, item.name);
+    if (item.isDirectory()) collectSources(root, full, into);
+    else if (SOURCE_FILE.test(item.name) && !item.name.endsWith('.d.ts')) {
+      into[path.relative(root, full).split(path.sep).join('/')] = fs.readFileSync(full, 'utf8');
+    }
+  }
+  return into;
+}
+
+/**
+ * What a deploy sends as the source. A function that is one file goes as
+ * `code`, as it always has. One that imports siblings or `_shared/` goes as
+ * its directory plus `_shared/` (`files`, keyed from the functions root, and
+ * the `entry` key), which the project API bundles into one source.
+ */
+function functionSource(ctx, fn) {
+  const root = functionsDir(ctx);
+  const files = collectSources(root, fn.dir, {});
+  const shared = path.join(root, SHARED_DIR);
+  if (fs.existsSync(shared)) collectSources(root, shared, files);
+  const entry = path.relative(root, fn.entry).split(path.sep).join('/');
+  if (Object.keys(files).length <= 1) return { code: fs.readFileSync(fn.entry, 'utf8') };
+  return { files, entry };
+}
+
 async function deployOne(ctx, fn, flags) {
-  const code = fs.readFileSync(fn.entry, 'utf8');
-  const body = { name: fn.name, route: fn.name, code };
-  if (flags && flags.memory) body.memoryLimitMb = Number(flags.memory);
-  if (flags && flags.timeout) body.timeoutMs = Number(flags.timeout);
-  return upsertFunction(ctx, body);
+  return upsertFunction(ctx, { name: fn.name, route: fn.name, ...functionSource(ctx, fn), ...limitFlags(flags) });
 }
 
 const subcommands = {
@@ -164,7 +214,7 @@ const subcommands = {
         if (!route) throw new CliError('--route is required with --file');
         const code = fs.readFileSync(path.resolve(ctx.cwd, flags.file), 'utf8');
         const name = flags.name || route;
-        const data = await upsertFunction(ctx, { name, route, code });
+        const data = await upsertFunction(ctx, { name, route, code, ...limitFlags(flags) });
         return output(ctx, data, (_d, u) => u.success(`Deployed function ${name} (${route})`));
       }
 
@@ -226,8 +276,9 @@ const subcommands = {
       ui.info('Watching for changes. Ctrl-C to stop.');
 
       const pending = new Map();
+      const shared = path.join(functionsDir(ctx), SHARED_DIR);
       for (const fn of targets) {
-        fs.watch(fn.dir, { recursive: true }, () => {
+        const redeploy = () => {
           // Editors save in bursts (write, rename, truncate). Coalescing them
           // keeps one save from becoming three deploys.
           clearTimeout(pending.get(fn.name));
@@ -242,7 +293,10 @@ const subcommands = {
               }
             }, 150),
           );
-        });
+        };
+        fs.watch(fn.dir, { recursive: true }, redeploy);
+        // Every function bundles `_shared/`, so a change there redeploys them all.
+        if (fs.existsSync(shared)) fs.watch(shared, { recursive: true }, redeploy);
       }
 
       // Hold the process open; the watchers are the work.

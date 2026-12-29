@@ -79,7 +79,9 @@ does not apply to it. Three things still do:
 - **The REST block-list.** Control-plane tables are excluded before the role is
   ever chosen, so they stay unreachable over REST regardless of key.
 - **The `SECURITY DEFINER` allowlist.** An RPC that runs as its owner still has to
-  be named in `api.rest.rpcSecurityDefiner`.
+  be named in `api.rest.rpcSecurityDefiner`. `motherbase db push` warns about a
+  migration's definer functions that are not, and can keep the list in the repo
+  (`api.rpc_security_definer` in `motherbase/config.json`).
 
 <Note>
 A secret key does **not** open the Studio admin API. That surface runs SQL, DDL,

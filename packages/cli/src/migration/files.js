@@ -7,7 +7,8 @@
 //     migrations/<version>_<name>.sql   one migration per file, applied in version order
 //     seed.sql                          data for `db reset` and `db push --include-seed`
 //     tests/*.sql                       pgTAP tests for `motherbase test db`
-//     config.json                       optional: { "db": { "seed": { "sql_paths": [...] } } }
+//     config.json                       optional: { "db": { "seed": { "sql_paths": [...] } },
+//                                                  "api": { "rpc_security_definer": [...] } }
 //
 // A file holds its up SQL, then optionally a `-- @down` line and the SQL that
 // undoes it: the convention the Git sync reads (apps/server migration-files.ts).
@@ -111,6 +112,21 @@ function readConfig(cwd) {
   } catch (err) {
     throw new CliError(`${CONFIG_FILE} is not valid JSON: ${err.message}`);
   }
+}
+
+/**
+ * `api.rpc_security_definer` from motherbase/config.json: the SECURITY DEFINER
+ * functions REST may call, kept in the repo beside the migrations that create
+ * them. `db push` makes the project's `api.rest` allowlist match it. Null when
+ * the file does not declare it, so the project's own setting is left alone.
+ */
+function readRpcSecurityDefiner(cwd) {
+  const list = (readConfig(cwd).api || {}).rpc_security_definer;
+  if (list === undefined) return null;
+  if (!Array.isArray(list) || list.some(name => typeof name !== 'string' || !name.trim())) {
+    throw new CliError(`${CONFIG_FILE}: api.rpc_security_definer must be an array of function names.`);
+  }
+  return [...new Set(list.map(name => name.trim()))];
 }
 
 /** A glob with `*` / `?` in the last segment, like Supabase's `sql_paths`. */
@@ -250,6 +266,7 @@ module.exports = {
   splitDown,
   renderFile,
   readLocalMigrations,
+  readRpcSecurityDefiner,
   readSeeds,
   readTests,
   reconcile,

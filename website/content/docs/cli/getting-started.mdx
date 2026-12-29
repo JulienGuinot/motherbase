@@ -130,7 +130,8 @@ motherbase/
   migrations/<version>_<name>.sql   one migration per file, applied in version order
   seed.sql                          data for `db reset` and `db push --include-seed`
   tests/*.sql                       pgTAP tests for `motherbase test db`
-  config.json                       optional: { "db": { "seed": { "sql_paths": [...] } } }
+  config.json                       optional: { "db": { "seed": { "sql_paths": [...] } },
+                                              "api": { "rpc_security_definer": [...] } }
 ```
 
 A file holds its up SQL, then optionally a `-- @down` line and the SQL that undoes it — the same convention the
@@ -147,6 +148,18 @@ motherbase db reset --confirm          # empty the app schemas, replay local mig
 motherbase db dump -f schema.sql       # pg_dump of the app schemas
 motherbase migration repair <version> --status applied   # rewrite the history only, running no SQL
 ```
+
+A `SECURITY DEFINER` function runs as its owner, so REST refuses to call it (403) unless it is named in the
+`api.rest` setting `rpcSecurityDefiner`. `db push` reads the pending migrations and warns about each definer
+function in `public` that would still be refused. To keep that list in the repo with the migrations, declare it
+in `motherbase/config.json`:
+
+```json
+{ "api": { "rpc_security_definer": ["create_invitation", "accept_invitation"] } }
+```
+
+`db push` then sets the project's allowlist to exactly that list, after the migrations have applied
+(`--dry-run` shows the change). Without the key, the project's own setting is left alone.
 
 The server side is `/api/admin/db/*` (`apps/server/services/admin/db-workflow.service.ts`):
 

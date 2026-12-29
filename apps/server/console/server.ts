@@ -13,6 +13,7 @@ import { Registry } from './services/registry.service';
 import { UpdateService } from './services/update.service';
 import { platformRouter } from './routes/platform.routes';
 import { proxyRouter } from './routes/proxy.routes';
+import { LARGE_ADMIN_BODY_LIMIT, LARGE_ADMIN_BODY_PATHS } from '../lib/large-admin-bodies';
 import { previewRouter, sweepPreviews } from './routes/preview.routes';
 import { usersRouter } from './routes/users.routes';
 import { PlatformUsersService } from './services/users.service';
@@ -158,11 +159,19 @@ async function createConsoleServices(cfg: ConsoleConfig, authCfg: ConsoleAuthCfg
 
 type ConsoleServices = Awaited<ReturnType<typeof createConsoleServices>>;
 
-function mountAuthRoutes(app: Express, { auth, users, audit, logs }: ConsoleServices): void {
+function mountAuthRoutes(app: Express, { auth, guard, users, audit, logs }: ConsoleServices): void {
   const authLimiter = createAuthLimiter();
   // The Better Auth handler owns /api/auth/* and MUST be mounted before
   // express.json(): it reads the raw request body itself.
   app.all('/api/auth/*', authLimiter, enforcePasswordRotation(auth), toNodeHandler(auth));
+  // The proxy re-serialises the parsed body, so a project's large admin bodies
+  // need the same limit here as in the project API, or the console caps them.
+  // Behind the session check, so nobody anonymous gets 25 MB parsed.
+  app.use(
+    LARGE_ADMIN_BODY_PATHS.map(p => `/api/projects/:projectId/admin${p}`),
+    guard,
+    express.json({ limit: LARGE_ADMIN_BODY_LIMIT }),
+  );
   // `verify` keeps the exact bytes alongside the parsed body. The GitHub
   // webhook authenticates by HMAC over them, and re-serialising the parsed
   // object does not reproduce what was signed.

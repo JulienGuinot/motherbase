@@ -24,6 +24,18 @@ export interface EdgeRequestInit {
   body?: string;
 }
 
+/**
+ * Who invoked the function, as the API verified it: the same identity and
+ * Postgres role a REST request with these headers would get. A function reads
+ * it from its handler's second argument (`(req, { caller })`) instead of
+ * re-verifying the forwarded `Authorization` header. `user` is null for anon
+ * and for a secret key used alone; a scheduled or Studio run has no caller.
+ */
+export interface EdgeCaller {
+  role: 'anon' | 'authenticated' | 'service_role';
+  user: { id: string; email: string | null; role: string | null; isAnonymous: boolean } | null;
+}
+
 /** Where the sidecar posts a function's `sendMail()` calls. One invocation only. */
 export interface EdgeMailBridge {
   url: string;

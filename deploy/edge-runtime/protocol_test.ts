@@ -46,3 +46,14 @@ Deno.test('parseJob validates multi-file source paths and entrypoint', () => {
     'invalid source path',
   );
 });
+
+Deno.test('parseJob keeps the verified caller, and no caller means none', () => {
+  const limits = { memoryLimitMb: 128, timeoutMs: 5000 };
+  assertEquals(parseJob({ code: 'x', limits }).caller, null);
+  assertEquals(
+    parseJob({ code: 'x', limits, caller: { role: 'authenticated', user: { id: 'u1', email: 'a@b.c', role: 'user' } } }).caller,
+    { role: 'authenticated', user: { id: 'u1', email: 'a@b.c', role: 'user', isAnonymous: false } },
+  );
+  assertEquals(parseJob({ code: 'x', limits, caller: { role: 'service_role', user: null } }).caller, { role: 'service_role', user: null });
+  assertThrows(() => parseJob({ code: 'x', limits, caller: { role: 'postgres' } }), Error, 'caller.role');
+});

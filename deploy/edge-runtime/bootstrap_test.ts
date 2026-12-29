@@ -209,3 +209,11 @@ Deno.test('sendMail without a bridge throws a catchable error', async () => {
   const result = await runJob(job(code), NO_ORIGINS);
   assertEquals(result.response?.body, 'sendMail is not available in this runtime');
 });
+
+Deno.test('a handler receives the verified caller as its second argument', async () => {
+  const code = `export default (_req: Request, { caller }: any) => Response.json(caller);`;
+  const caller = { role: 'authenticated', user: { id: 'u1', email: null, role: null, isAnonymous: false } };
+  const result = await runJob(job(code, { caller }), NO_ORIGINS);
+  assertEquals(result.error, null);
+  assertEquals(JSON.parse(result.response!.body), caller);
+});

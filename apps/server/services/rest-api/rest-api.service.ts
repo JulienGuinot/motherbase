@@ -37,6 +37,12 @@ import {
   type RestModelMeta,
   type RestTarget,
 } from './rest-model';
+import { bindableValue } from './write-values';
+
+/** Unknown columns are rejected before the bind; treat them as arrays so nothing changes for them. */
+function columnIsPgArray(target: RestTarget, name: string): boolean {
+  return target.table.columns.find(column => column.name === name)?.isArray ?? true;
+}
 
 /** The columns a `deleted` event carries: `id`, or the primary key of a table that has none. */
 function deletedIdentity(target: RestTarget): string[] {
@@ -339,8 +345,11 @@ export class RestApiService extends BaseContext {
 
     // The SET values are bound first, so the filter's placeholders continue from
     // where they stop. One list, one numbering, no manual offset arithmetic.
-    const ctx = createContext(target.table, createParams(Object.values(data)));
     const dataKeys = Object.keys(data);
+    const ctx = createContext(
+      target.table,
+      createParams(dataKeys.map(key => bindableValue(data[key], columnIsPgArray(target, key)))),
+    );
     const sets = dataKeys.map((key, index) => `${quoteIdent(key)} = $${index + 1}`).join(', ');
     const whereSql = parsed.filter ? filterToSql(parsed.filter, ctx).sql : '';
     const sql = `UPDATE ${relationSql(target.model)} SET ${sets}${
@@ -755,7 +764,9 @@ export class RestApiService extends BaseContext {
       row =>
         `(${columns
           .map(column =>
-            Object.prototype.hasOwnProperty.call(row, column) ? params.push(row[column]) : 'DEFAULT',
+            Object.prototype.hasOwnProperty.call(row, column)
+              ? params.push(bindableValue(row[column], columnIsPgArray(target, column)))
+              : 'DEFAULT',
           )
           .join(', ')})`,
     );

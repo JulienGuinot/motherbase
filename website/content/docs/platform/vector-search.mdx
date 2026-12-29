@@ -1,0 +1,101 @@
+---
+title: "Vector search"
+description: "Store embeddings with pgvector, index them with HNSW, and run similarity search over REST with an RPC."
+order: 12
+---
+
+Every project's Postgres image ships [pgvector](https://github.com/pgvector/pgvector), so embeddings live in the
+same database as the rest of your data, under the same row-level security. There is no separate vector service
+to run or keep in sync.
+
+## Enable the extension
+
+Turn on `vector` from **Project Studio → Database → Extensions**, or in a migration:
+
+```sql
+create extension if not exists vector;
+```
+
+## Store embeddings
+
+Size the column to your embedding model's dimensions (1536 below). As with any table REST serves, row-level
+security has to be on, or the table is not exposed:
+
+```sql
+create table documents (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid(),
+  content text not null,
+  embedding vector(1536) not null
+);
+
+alter table documents enable row level security;
+
+create policy "own documents" on documents
+  for all to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+```
+
+Write the embedding as a plain array, the way supabase-js code does. The API sends it to Postgres as `[0.1, …]`,
+the text form `vector` reads:
+
+```ts
+const embedding = await embed(content); // number[] from your embedding model
+await client.from('documents').insert({ content, embedding });
+```
+
+Read back, a `vector` column arrives as that same text (`"[0.1,0.2,…]"`), as it does from PostgREST.
+`JSON.parse` turns it into an array.
+
+## Index for similarity
+
+Without an index every search scans the whole table. An HNSW index makes approximate nearest-neighbour search
+fast; build it with the operator class that matches the distance you query with:
+
+```sql
+create index documents_embedding_idx on documents
+  using hnsw (embedding vector_cosine_ops);
+```
+
+| Distance | Operator | Operator class |
+|---|---|---|
+| Cosine | `<=>` | `vector_cosine_ops` |
+| Euclidean (L2) | `<->` | `vector_l2_ops` |
+| Inner product | `<#>` | `vector_ip_ops` |
+
+## Search with an RPC
+
+The REST filter syntax has no distance operator, so similarity search is a function, called with `rpc()`:
+
+```sql
+create or replace function match_documents(query_embedding vector(1536), match_count int default 5)
+returns table (id bigint, content text, similarity float)
+language sql stable
+as $$
+  select id, content, 1 - (embedding <=> query_embedding) as similarity
+  from documents
+  order by embedding <=> query_embedding
+  limit match_count;
+$$;
+```
+
+```ts
+const { data, error } = await client.rpc('match_documents', {
+  query_embedding: await embed(question),
+  match_count: 5,
+});
+```
+
+The function is `SECURITY INVOKER` (the default), so it runs as the caller and the `own documents` policy
+still decides which rows it can see. Leave it that way: a `SECURITY DEFINER` version would search every user's
+documents, and REST refuses to call one until it is
+[allowlisted](/docs/platform/api-keys/) for exactly that reason. `motherbase gen types typescript` types its
+rows from the `returns table (...)` columns.
+
+## From an edge function
+
+A retrieval-augmented assistant usually runs in an [edge function](/docs/platform/edge-functions/): embed the
+question, call `match_documents`, then send the matches to the model. Give such a function a longer timeout
+(`motherbase functions deploy assistant --timeout 60000`): a model call with a few tool rounds takes longer
+than the 5 s default.

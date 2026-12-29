@@ -6,6 +6,9 @@ import * as apiResponse from '../helpers/api-response.helper';
 import { edgeOptionalAuthMiddleware } from '../middlewares/auth.middleware';
 import { edgeInvokeGuard } from '../middlewares/edge-invoke-guard';
 import { edgeInvokeLimiter } from '../middlewares/rate-limit';
+import { callerFor, presentedToken } from '../middlewares/api-key.middleware';
+import { rlsContextFor } from '../lib/rls-claims';
+import type { EdgeCaller } from '../services/admin/edge-runtime-contract';
 
 /**
  * Express keeps repeated headers as arrays. The function's Headers takes strings,
@@ -36,6 +39,28 @@ export function edgeRequestBody(req: Request): string {
   return JSON.stringify(req.body ?? {});
 }
 
+/**
+ * The caller as REST would see it: the same verified user, and the Postgres
+ * role `rlsContextFor` gives it, so a function can trust `caller` instead of
+ * re-verifying the forwarded `Authorization` header itself. The project API
+ * key is resolved here because no earlier middleware on this route keeps it.
+ */
+export async function edgeCallerFor(req: Request, resolveKey: (token: string) => Promise<Request['apiKey'] | null>): Promise<EdgeCaller> {
+  if (!req.apiKey) {
+    const token = presentedToken(req);
+    const resolved = token ? await resolveKey(token) : null;
+    if (resolved) req.apiKey = resolved;
+  }
+  const rlsUser = callerFor(req);
+  const { role } = rlsContextFor(rlsUser);
+  return {
+    role: role as EdgeCaller['role'],
+    user: rlsUser?.id
+      ? { id: rlsUser.id, email: rlsUser.email ?? null, role: rlsUser.role ?? null, isAnonymous: rlsUser.isAnonymous === true }
+      : null,
+  };
+}
+
 @route(HTTP_ROUTES.edge)
 export default class EdgeInvokeController {
   constructor(private di: IContextContainer) {}
@@ -52,12 +77,13 @@ export default class EdgeInvokeController {
   @before([edgeOptionalAuthMiddleware, edgeInvokeLimiter, edgeInvokeGuard])
   async invokeByRoute(req: Request, res: Response, next: NextFunction) {
     try {
+      const caller = await edgeCallerFor(req, token => this.di.ApiKeyService.resolve(token));
       const result = await this.di.EdgeFunctionService.invokeRoute(req.params.route, req.body ?? {}, {
         method: req.method,
         url: `${req.protocol}://${req.get('host') ?? 'localhost'}${req.originalUrl}`,
         headers: plainHeaders(req.headers),
         body: edgeRequestBody(req),
-      });
+      }, caller);
 
       // A function using the `(req) => Response` shape owns its own status,
       // headers and body. Wrapping that in the envelope would turn a webhook

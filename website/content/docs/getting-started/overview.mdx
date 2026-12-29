@@ -75,6 +75,7 @@ machine have two databases, two storage namespaces and two sets of users.
 
 - **Auth** — [Better Auth](https://www.better-auth.com/): email/password, social login, magic links, email OTP, passkeys, two-factor, organizations, per-org SSO, API keys, JWT/JWKS, live-reloaded config, server-side roles, rate limiting
 - **Database** — PostgreSQL, SQL editor first, Table editor, indexes, extensions, functions, and triggers
+- **Vector search** — [pgvector](/docs/platform/vector-search/) in every project's database: embeddings beside your data, HNSW indexes, similarity search over `rpc()`, under the same RLS
 - **RLS** — Native PostgreSQL row-level security with Supabase-style `auth.uid()`, `auth.jwt()`, `anon`, and `authenticated`
 - **REST API** — Automatic table API under `/rest/v1/:model`, enforced by PostgreSQL RLS
 - **Storage** — Local or S3-compatible storage such as MinIO, AWS S3, Cloudflare R2

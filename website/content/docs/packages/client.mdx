@@ -4,7 +4,7 @@ description: "Complete source-grounded reference for @motherbase/client, includi
 order: 2
 ---
 
-`@motherbase/client` exposes a Supabase-shaped client over Motherbase HTTP and Socket.IO endpoints, with Supabase-style `client.from()` and Prisma-style `client.db` queries over the same REST API, and Better Auth's own client as `client.auth`. Its public barrel is `packages/client/src/index.ts`; the package manifest also exposes two subpaths, `@motherbase/client/query` (`src/database/query.ts`) and `@motherbase/client/testing` (`src/utils/testing.ts`), documented in the [SDK reference](/docs/reference/sdk/#subpath-exports).
+`@motherbase/client` exposes a Supabase-shaped client over Motherbase HTTP and Socket.IO endpoints, with Supabase-style `client.from()` and Prisma-style `client.db` queries over the same REST API, and Better Auth's own client as `client.auth`. Its public barrel is `packages/client/src/index.ts`; the package manifest also exposes three subpaths, `@motherbase/client/rest` (`src/rest.ts`, `from()` and `rpc()` without Better Auth, for edge functions), `@motherbase/client/query` (`src/database/query.ts`) and `@motherbase/client/testing` (`src/utils/testing.ts`), documented in the [SDK reference](/docs/reference/sdk/#subpath-exports).
 
 Its runtime dependencies are `better-auth` and the Better Auth plugin clients (`@better-auth/passkey`, `@better-auth/sso`, `@better-auth/api-key`), `@better-fetch/fetch` and `@motherbase/contracts`; `socket.io-client` is an optional peer, loaded only for realtime.
 

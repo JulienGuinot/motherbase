@@ -6,6 +6,7 @@
 // tools fold them back into the single view an agent expects.
 
 const api = require('../api');
+const { updateSettings } = require('../settings');
 
 /** Setting group -> the tool argument that edits each of its fields. */
 const WRITABLE = {
@@ -77,12 +78,9 @@ function writeStorageTools(ctx) {
       run: async args => {
         const changes = changesByGroup(args);
         if (!Object.keys(changes).length) throw new Error('Pass at least one field to change.');
-        // The settings API replaces a group wholesale, so an untouched field
-        // would fall back to its default unless it is sent back as it is.
         const saved = {};
         for (const [group, fields] of Object.entries(changes)) {
-          const current = valuesOf(await api.adminRequest(ctx, 'GET', `/settings/${group}`));
-          saved[group] = await api.adminRequest(ctx, 'PUT', `/settings/${group}`, { body: { ...current, ...fields } });
+          saved[group] = await updateSettings(ctx, group, fields);
         }
         return saved;
       },

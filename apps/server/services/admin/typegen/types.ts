@@ -61,6 +61,8 @@ export interface TypegenFunction {
   returnRelation: string | null;
   returnEnumRef: string | null;
   returnCompositeRef: string | null;
+  /** Columns of a `RETURNS TABLE (...)` or multi-OUT function; null otherwise. */
+  returnColumns: { name: string; tsType: string }[] | null;
 }
 
 export interface TypegenEnum {

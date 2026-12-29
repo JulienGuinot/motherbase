@@ -9,10 +9,24 @@ import {
   checkEdgeCode,
   resolveLimits,
   runInSandbox,
+  type EdgeCaller,
   type EdgeFunctionInput,
   type EdgeRequestInit,
   type SandboxResult,
 } from './edge-sandbox';
+import { bundleFunctionFiles } from './edge-bundler';
+
+/**
+ * A write from the admin API. The source comes either as `code` or, from
+ * `motherbase functions deploy`, as the function's directory (`files` plus its
+ * `entry`), which is bundled into `code` here: a function row holds one source.
+ */
+export type EdgeFunctionWrite = Partial<EdgeFunctionInput> & { files?: unknown; entry?: unknown };
+
+async function withBundledSource<T extends EdgeFunctionWrite>({ files, entry, ...input }: T) {
+  if (files === undefined) return input;
+  return { ...input, code: await bundleFunctionFiles(files, entry) };
+}
 
 /** Max console lines forwarded per invocation, so one chatty function cannot
  *  evict the whole ring buffer by itself. */
@@ -77,8 +91,9 @@ export class EdgeFunctionService extends BaseContext {
     return fn?.isPublic ?? false;
   }
 
-  async create(input: EdgeFunctionInput) {
-    await checkEdgeCode(input.code);
+  async create(write: EdgeFunctionWrite) {
+    const input = (await withBundledSource(write)) as EdgeFunctionInput;
+    await checkEdgeCode(input.code, { memoryLimitMb: input.memoryLimitMb });
     return prisma.edgeFunction.create({
       data: {
         name: input.name,
@@ -92,8 +107,15 @@ export class EdgeFunctionService extends BaseContext {
     });
   }
 
-  async update(id: string, input: Partial<EdgeFunctionInput>) {
-    if (input.code !== undefined) await checkEdgeCode(input.code);
+  async update(id: string, write: EdgeFunctionWrite) {
+    const input = await withBundledSource(write);
+    if (input.code !== undefined) {
+      // Checked under the limit the function will run with: the one in this
+      // write, or the one already saved.
+      const memoryLimitMb =
+        input.memoryLimitMb !== undefined ? input.memoryLimitMb : (await this.get(id)).memoryLimitMb;
+      await checkEdgeCode(input.code, { memoryLimitMb });
+    }
     return prisma.edgeFunction.update({ where: { id }, data: input });
   }
 
@@ -109,10 +131,11 @@ export class EdgeFunctionService extends BaseContext {
   async invokeRoute(
     route: string,
     context: Record<string, any>,
-    request?: EdgeRequestInit
+    request?: EdgeRequestInit,
+    caller?: EdgeCaller
   ): Promise<SandboxResult> {
     const fn = await this.getByRoute(route);
-    return this.invokeFunction(fn, context, request);
+    return this.invokeFunction(fn, context, request, caller);
   }
 
   async getLogs(id: string) {
@@ -126,7 +149,8 @@ export class EdgeFunctionService extends BaseContext {
   private async invokeFunction(
     fn: { id: string; name?: string; enabled: boolean; code: string; memoryLimitMb?: number | null; timeoutMs?: number | null },
     context: Record<string, any>,
-    request?: EdgeRequestInit
+    request?: EdgeRequestInit,
+    caller?: EdgeCaller
   ) {
     if (!fn.enabled) throw new Error('Function is disabled');
 
@@ -143,6 +167,7 @@ export class EdgeFunctionService extends BaseContext {
       // no HTTP request to pass (a scheduled run): the handler signature is the
       // same either way.
       request: request ?? { method: 'POST', body: JSON.stringify(context ?? {}) },
+      caller,
     });
 
     if (!appEnv.EDGE_SECRETS_ENABLED && READS_ENV.test(fn.code ?? '')) {

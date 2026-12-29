@@ -171,6 +171,78 @@ test('db push --dry-run writes nothing to the remote', async () => {
   assert.deepStrictEqual(calls.map(c => c.method), ['GET']);
 });
 
+// ── SECURITY DEFINER functions and the REST allowlist ────────────────────────
+
+const { securityDefinerFunctions } = require('../src/migration/definers');
+
+test('finds the REST-reachable SECURITY DEFINER functions a migration creates', () => {
+  const sql = [
+    '-- create function commented() security definer',
+    "create or replace function public.create_invitation(email text) returns uuid language plpgsql security definer set search_path = '' as $$ begin return null; end $$;",
+    "create function list_members() returns setof int language sql as $body$ select 'security definer'::text; $body$;",
+    "create function private.hidden() returns void language sql security definer as 'select 1';",
+    `create function "MyFn"() returns void security definer language sql as 'select ''a;b''';`,
+    'alter function Remove_Member(uuid) security definer;',
+  ].join('\n');
+  assert.deepStrictEqual(securityDefinerFunctions(sql), ['create_invitation', 'MyFn', 'remove_member']);
+});
+
+const API_REST = allowlist => ({ data: {
+  fields: [{ key: 'maxRows', type: 'number' }, { key: 'rpcSecurityDefiner', type: 'text' }],
+  values: { maxRows: 500, rpcSecurityDefiner: allowlist },
+} });
+const DEFINER_SQL = 'create function accept_invitation(code text) returns void language sql security definer as $$ select 1 $$;';
+
+test('db push warns about a definer function REST will refuse, and changes no setting', async () => {
+  const dir = project({ 'migrations/20260101000000_family.sql': DEFINER_SQL });
+  const { fetch, calls } = mockFetch([{ data: { migrations: [] } }, API_REST(['other_fn']), { data: { migration: {} } }]);
+  global.fetch = fetch;
+  const ctx = ctxIn(dir, { json: false });
+  const warnings = [];
+  const origErr = process.stderr.write;
+  process.stderr.write = chunk => { warnings.push(String(chunk)); return true; };
+  try {
+    await quiet(() => registry.db.subcommands.push.run(ctx, [], ctx.flags));
+  } finally {
+    process.stderr.write = origErr;
+  }
+  assert.deepStrictEqual(calls.map(c => c.method), ['GET', 'GET', 'POST']);
+  assert.match(warnings.join(''), /accept_invitation/);
+  assert.match(warnings.join(''), /rpcSecurityDefiner=other_fn,accept_invitation/);
+});
+
+test('db push makes the allowlist match motherbase/config.json, keeping the rest of the group', async () => {
+  const dir = project({
+    'migrations/20260101000000_family.sql': DEFINER_SQL,
+    'config.json': JSON.stringify({ api: { rpc_security_definer: ['accept_invitation'] } }),
+  });
+  const { fetch, calls } = mockFetch([
+    { data: { migrations: [] } },
+    API_REST(['old_fn']),
+    { data: { migration: {} } },
+    API_REST(['old_fn']),
+    { data: {} },
+  ]);
+  global.fetch = fetch;
+  const ctx = ctxIn(dir);
+  await quiet(() => registry.db.subcommands.push.run(ctx, [], ctx.flags));
+
+  const put = calls.find(c => c.method === 'PUT');
+  assert.strictEqual(put.url, `${ADMIN}/settings/api.rest`);
+  assert.deepStrictEqual(JSON.parse(put.body), { maxRows: 500, rpcSecurityDefiner: 'accept_invitation' });
+  // The migration lands first: a failed one leaves the allowlist alone.
+  assert.ok(calls.findIndex(c => c.method === 'POST') < calls.indexOf(put));
+});
+
+test('db push asks nothing more when no migration creates a definer and none is declared', async () => {
+  const dir = project({ 'migrations/20260101000000_first.sql': 'create function f() returns int language sql as $$ select 1 $$;' });
+  const { fetch, calls } = mockFetch([{ data: { migrations: [] } }, { data: { migration: {} } }]);
+  global.fetch = fetch;
+  const ctx = ctxIn(dir);
+  await quiet(() => registry.db.subcommands.push.run(ctx, [], ctx.flags));
+  assert.deepStrictEqual(calls.map(c => `${c.method} ${c.url}`), [`GET ${ADMIN}/db/migrations`, `POST ${ADMIN}/db/migrations`]);
+});
+
 test('db push refuses when the remote has a migration the local directory lacks', async () => {
   const dir = project({ 'migrations/20260101000000_first.sql': 'SELECT 1;' });
   global.fetch = mockFetch([{ data: { migrations: [entry('20260101000000', 'first'), entry('20260105000000', 'studio_made')] } }]).fetch;

@@ -1,4 +1,5 @@
 import { HttpException } from '../../exceptions/http-exception';
+import { errorMessage } from '../../lib/errors';
 
 /**
  * esbuild is loaded lazily and required rather than imported: an install
@@ -98,4 +99,48 @@ export async function bundleImportedGraph(
   });
 
   return { code: result.outputFiles?.[0]?.text ?? '', external: [...external] };
+}
+
+// ── Functions deployed as a directory ────────────────────────────────────────
+
+/** The edge runtime's own caps on a multi-file source (deploy/edge-runtime/protocol.ts). */
+export const MAX_FUNCTION_FILES = 256;
+export const MAX_FUNCTION_SOURCE_BYTES = 20 * 1024 * 1024;
+
+/**
+ * A function directory as the CLI sends it: every file under the function and
+ * under `_shared/`, keyed by its path from the functions root
+ * (`assistant/index.ts`, `_shared/rest.ts`), plus the entry's key. The files
+ * never touch a disk, so a path is only a graph key. Checked here so a bad
+ * body is a 400 naming the problem, not an esbuild error.
+ */
+export function functionGraph(files: unknown, entry: unknown): { modules: GraphModule[]; entry: string } {
+  if (!files || typeof files !== 'object' || Array.isArray(files)) {
+    throw new HttpException('files must be an object of { path: source }', 400);
+  }
+  const sources = Object.entries(files as Record<string, unknown>);
+  if (sources.length === 0 || sources.length > MAX_FUNCTION_FILES) {
+    throw new HttpException(`files must contain between 1 and ${MAX_FUNCTION_FILES} files`, 400);
+  }
+  let totalBytes = 0;
+  const modules = sources.map(([specifier, source]) => {
+    if (typeof source !== 'string') throw new HttpException(`files["${specifier}"] must be a string`, 400);
+    totalBytes += Buffer.byteLength(source);
+    return { specifier, source };
+  });
+  if (totalBytes > MAX_FUNCTION_SOURCE_BYTES) throw new HttpException('files exceed the 20 MB source limit', 400);
+  if (typeof entry !== 'string' || !modules.some(m => normalizeGraphPath(m.specifier) === normalizeGraphPath(entry))) {
+    throw new HttpException('entry must name one of files', 400);
+  }
+  return { modules, entry };
+}
+
+/** One source for the function row, with relative imports inlined. */
+export async function bundleFunctionFiles(files: unknown, entry: unknown): Promise<string> {
+  const graph = functionGraph(files, entry);
+  try {
+    return (await bundleImportedGraph(graph.modules, graph.entry)).code;
+  } catch (error: unknown) {
+    throw new HttpException(`Edge function cannot be bundled: ${errorMessage(error)}`, 400);
+  }
 }

@@ -1,6 +1,7 @@
 'use strict';
 
 const api = require('../api');
+const { updateSettings } = require('../settings');
 const { output, requireArg, parseKeyValues } = require('./_util');
 
 const subcommands = {
@@ -33,8 +34,7 @@ const subcommands = {
     usage: 'motherbase config set <group> key=value [key2=value2 ...]',
     async run(ctx, args) {
       const group = requireArg(args[0], 'group');
-      const body = parseKeyValues(args.slice(1));
-      const data = await api.adminRequest(ctx, 'PUT', `/settings/${group}`, { body });
+      const data = await updateSettings(ctx, group, parseKeyValues(args.slice(1)));
       output(ctx, data, (d, ui) => ui.success(`Saved settings for ${group}`));
     },
   },

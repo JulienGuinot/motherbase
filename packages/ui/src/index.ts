@@ -1,10 +1,12 @@
-export { MotherbaseProvider, useAuth, useUser, useMotherbaseClient } from './context.js';
+export { MotherbaseProvider, useAuth, useUser, useSession, useMotherbaseClient } from './context.js';
 export { LoginForm, LoginPage, MfaChallenge, OAuthButtons, PasskeyButton } from './login.js';
 export type { LoginFormProps, LoginLabels, MfaLabels, OAuthLabels, OAuthProvider, PasskeyLabels } from './login.js';
 export { SignUpForm, ForgotPasswordForm, ResetPasswordForm, AuthCallback } from './forms.js';
 export type { AuthCallbackLabels, ForgotPasswordLabels, ResetPasswordLabels, SignUpLabels } from './forms.js';
 export { UserButton, UserProfileForm, PasskeyManager, MfaSettings, SecurityPanel } from './account.js';
-export type { MfaSettingsLabels, PasskeyManagerLabels, UserButtonClassNames, UserButtonLabels, UserMenuItem, UserProfileLabels } from './account.js';
+export type { MfaSettingsLabels, PasskeyManagerLabels, SecuritySection, UserButtonClassNames, UserButtonLabels, UserMenuItem, UserProfileLabels } from './account.js';
+export { SessionsManager, ChangePasswordForm, describeUserAgent } from './sessions.js';
+export type { SessionsManagerLabels, ChangePasswordLabels, SessionRow } from './sessions.js';
 export { FileUpload, FilesUpload, AvatarUpload, acceptsFile, rejectFile } from './upload.js';
 export type { UploadFieldProps, UploadClassNames, UploadLabels, AvatarUploadProps, AvatarUploadLabels, FileRejectionLabels } from './upload.js';
 export { SignedIn, SignedOut, AuthLoading, SignOutButton } from './gates.js';
