@@ -9,12 +9,6 @@ export interface TableMeta {
   schema: string;
 }
 
-export interface IndexInfo {
-  name: string;
-  definition: string;
-  unique: boolean;
-}
-
 export interface SchemaGraph {
   nodes: Array<{
     id: string;
@@ -30,5 +24,3 @@ export interface SchemaGraph {
     toColumn: string;
   }>;
 }
-
-export type TabId = 'data' | 'schema' | 'indexes' | 'graph' | 'policies';

@@ -27,5 +27,7 @@ export function usePreferences(): PreferencesContextValue {
 
 export function useShikiTheme() {
   const { resolvedTheme } = usePreferences();
-  return resolvedTheme === 'dark' ? 'github-dark' : 'github-light';
+  // The One palette, so a snippet reads exactly like the same code in a
+  // CodeMirror editor (SQL, edge functions), which uses oneDark.
+  return resolvedTheme === 'dark' ? 'one-dark-pro' : 'one-light';
 }

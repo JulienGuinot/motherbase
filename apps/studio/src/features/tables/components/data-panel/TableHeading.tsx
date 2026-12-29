@@ -1,4 +1,4 @@
-import { Plus, ShieldCheck, Terminal } from 'lucide-react';
+import { Columns3, Plus, ShieldCheck, Terminal } from 'lucide-react';
 import type { TableMeta } from '@/features/tables/components/table.types';
 
 function RowCount({ total, estimated, loaded, loading }: { total: number | undefined; estimated: boolean; loaded: boolean; loading: boolean }) {
@@ -22,7 +22,8 @@ export function TableHeading({
   loading,
   readOnly,
   onOpenSql,
-  onOpenPermissions,
+  onOpenColumns,
+  onOpenPolicies,
   onNewRow,
 }: {
   activeModel: string | undefined;
@@ -33,7 +34,8 @@ export function TableHeading({
   loading: boolean;
   readOnly: boolean;
   onOpenSql: () => void;
-  onOpenPermissions: () => void;
+  onOpenColumns: () => void;
+  onOpenPolicies: () => void;
   onNewRow: () => void;
 }) {
   return (
@@ -50,7 +52,11 @@ export function TableHeading({
 
       <div className="flex flex-wrap items-center gap-2">
         <button disabled={!meta} onClick={onOpenSql} className="btn btn-ghost" title="Query this table in the SQL editor"><Terminal size={14} /> SQL</button>
-        <button disabled={!meta} onClick={onOpenPermissions} className="btn btn-ghost" title="Row level security for this table"><ShieldCheck size={14} /> Permissions</button>
+        {/* The table's columns and its row level security each have one home
+            (Database > Tables, Authentication > Policies): these are the way
+            there, not a second copy of either. */}
+        <button disabled={!meta} onClick={onOpenColumns} className="btn btn-ghost" title="Add, edit or drop columns (Database > Tables)"><Columns3 size={14} /> Columns</button>
+        <button disabled={!meta} onClick={onOpenPolicies} className="btn btn-ghost" title="Row level security for this table (Authentication > Policies)"><ShieldCheck size={14} /> Policies</button>
         {!readOnly && <button disabled={!meta} onClick={onNewRow} className="btn btn-primary"><Plus size={14} /> New row</button>}
       </div>
     </div>

@@ -3,13 +3,13 @@
 import { useMemo, useState } from 'react';
 import { useDebounced } from '@/shared/hooks/useDebounced';
 import { useTableRows } from '@/features/tables/hooks/useTables';
-import type { RowFilter, TabId } from '@/features/tables/lib/table-editor';
+import type { RowFilter } from '@/features/tables/lib/table-editor';
 import type { TableMeta } from '@/features/tables/components/table.types';
 
 type Column = NonNullable<TableMeta['fields']>[number];
 
 /** Paging, sorting, filtering and the in-page search of the rows grid. */
-export function useRowBrowser(active: string | undefined, tab: TabId, columns: Column[]) {
+export function useRowBrowser(active: string | undefined, columns: Column[]) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -20,7 +20,7 @@ export function useRowBrowser(active: string | undefined, tab: TabId, columns: C
   // `filters` drives the filter bar; this drives the request, so typing in a
   // filter value does not send a SELECT and a COUNT(*) per keystroke.
   const queryFilters = useDebounced(filters, 300);
-  const rowsQuery = useTableRows({ active, tab, page, pageSize, sort, order, filters: queryFilters });
+  const rowsQuery = useTableRows({ active, page, pageSize, sort, order, filters: queryFilters });
   const total = rowsQuery.data?.total;
 
   const rows = useMemo(() => {

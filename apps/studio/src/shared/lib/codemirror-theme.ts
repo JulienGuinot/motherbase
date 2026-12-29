@@ -1,9 +1,27 @@
 'use client';
 
-import { tooltips } from '@codemirror/view';
+import { EditorView, tooltips } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { usePreferences } from '@/shared/lib/theme';
+
+/**
+ * The surface every code view shares: `--code-bg` behind it and the console's
+ * mono face. oneDark paints its own #282c34 and CodeMirror falls back to the
+ * browser's `monospace`, so an editor and a highlighted snippet (CodeBlock)
+ * read as two different products side by side. The syntax colours stay
+ * oneDark's, which CodeBlock's Shiki theme (one-dark-pro) matches.
+ */
+const codeSurface = EditorView.theme({
+  // oneDark sets the same properties on the same selectors, and which of two
+  // equal-specificity theme rules wins depends on mount order: !important
+  // settles it.
+  '&': { backgroundColor: 'var(--code-bg) !important' },
+  '.cm-gutters': { backgroundColor: 'var(--code-bg) !important', borderRight: '1px solid var(--border)' },
+  // Explicit size: the 13px editors had came from the browser's special-casing
+  // of the generic `monospace` family, which a named face does not get.
+  '.cm-scroller': { fontFamily: 'var(--font-mono)', fontSize: '13px' },
+});
 
 /**
  * Lives in its own module, away from `usePreferences`.
@@ -15,9 +33,9 @@ import { usePreferences } from '@/shared/lib/theme';
  * Projects list. Nothing but a CodeMirror instance needs this, and every
  * CodeMirror instance already imports the editor itself.
  */
-export function useCodeMirrorTheme() {
+export function useCodeMirrorTheme(): Extension {
   const { resolvedTheme } = usePreferences();
-  return resolvedTheme === 'dark' ? oneDark : 'light';
+  return resolvedTheme === 'dark' ? [oneDark, codeSurface] : codeSurface;
 }
 
 /**

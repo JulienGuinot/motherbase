@@ -279,12 +279,19 @@ canvas {
 }
 
 /* react-shiki owns token colours; the Studio owns every structural style. */
+/* The container carries the size and family CodeBlock sets inline; only the
+   <pre> Shiki emits inherits them. `font: inherit` on the container itself
+   overrode that inline style, so every highlighted block rendered at the
+   page's 16px sans instead of the code face. */
 .code-highlight,
 .code-highlight pre {
   margin: 0 !important;
   padding: 0 !important;
   background: transparent !important;
   border-radius: 0 !important;
+}
+
+.code-highlight pre {
   font: inherit !important;
   line-height: inherit !important;
 }
@@ -602,6 +609,12 @@ input[type='radio'] {
     transition: background .15s, border-color .15s, box-shadow .15s;
     cursor: pointer;
     border-radius: var(--radius-sm);
+  }
+
+  /* An icon is a fixed-size mark: in a button squeezed by its container
+     (a narrow table cell), flex shrank lucide's 13px svg to a 5px sliver. */
+  .btn > svg {
+    flex-shrink: 0;
   }
 
   .btn:hover {

@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 
 export type Tone = 'neutral' | 'success' | 'warn' | 'danger' | 'info';
 
-const TONE_COLOR: Record<Tone, string> = {
+/** The theme token each tone paints with, for marks that are not a badge. */
+export const TONE_COLOR: Record<Tone, string> = {
   neutral: 'var(--text-mute)',
   success: 'var(--green)',
   warn: 'var(--amber)',

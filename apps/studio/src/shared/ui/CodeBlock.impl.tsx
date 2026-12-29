@@ -36,8 +36,10 @@ export function HighlightedCode({
       className={`code-highlight mono${wrap ? ' code-wrap' : ''}`}
       style={{
         background: 'transparent',
-        fontSize: size === 'sm' ? 11 : 12,
-        lineHeight: 1.65,
+        // 13px is the editors' size: a snippet copied from here into the SQL
+        // editor should not change size on the way.
+        fontSize: size === 'sm' ? 12 : 13,
+        lineHeight: 1.6,
       }}
     >
       {code.trim()}

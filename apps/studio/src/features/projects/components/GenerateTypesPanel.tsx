@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Database, Download, FileCode2 } from 'lucide-react';
+import { Database, Download } from 'lucide-react';
 import { useSchemas } from '@/shared/hooks/useSchemas';
 import { api } from '@/shared/lib/api';
 import { useToast } from '@/shared/lib/toast';
@@ -15,7 +15,7 @@ const TYPES_FILENAME = 'database.types.ts';
  * from the same endpoint and the same emitter the CLI uses, so the download and
  * `motherbase gen types typescript` are byte-identical for a given schema.
  */
-export function GenerateTypesCard() {
+export function GenerateTypesPanel() {
   const { push } = useToast();
   const [schema, setSchema] = useState('public');
   const [busy, setBusy] = useState(false);
@@ -53,34 +53,29 @@ export function GenerateTypesCard() {
   }
 
   return (
-    <div className="card p-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <FileCode2 size={14} style={{ color: 'var(--text-mute)' }} />
-        <div>
-          <div className="text-[13px]" style={{ fontWeight: 600 }}>Generate types</div>
-          <div className="text-[12px]" style={{ color: 'var(--text-mute)' }}>
-            Typed rows, inserts and RPC calls for the SDK. Re-run after every schema change.
-          </div>
-        </div>
-        {/* Wraps and shrinks: the schema picker beside a button labelled with
-            the whole filename is 274px, which does not fit a 320px phone. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto">
-          <Select
-            value={schema}
-            onChange={setSchema}
-            options={schemas.map(s => ({ value: s, label: s }))}
-            label="schema"
-            ariaLabel="Schema to generate types for"
-            leadingIcon={<Database size={12} />}
-          />
-          <button className="btn btn-primary min-w-0" onClick={download} disabled={busy}>
-            <Download size={12} className="shrink-0" />
-            <span className="truncate">{busy ? 'Generating...' : `Download ${TYPES_FILENAME}`}</span>
-          </button>
-        </div>
+    <div className="space-y-4">
+      <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-dim)', maxWidth: '72ch' }}>
+        Typed rows, inserts and RPC calls for the SDK. Re-run after every schema change.
+      </p>
+
+      {/* Wraps and shrinks: the schema picker beside a button labelled with
+          the whole filename is 274px, which does not fit a 320px phone. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <Select
+          value={schema}
+          onChange={setSchema}
+          options={schemas.map(s => ({ value: s, label: s }))}
+          label="schema"
+          ariaLabel="Schema to generate types for"
+          leadingIcon={<Database size={12} />}
+        />
+        <button className="btn btn-primary min-w-0" onClick={download} disabled={busy}>
+          <Download size={12} className="shrink-0" />
+          <span className="truncate">{busy ? 'Generating...' : `Download ${TYPES_FILENAME}`}</span>
+        </button>
       </div>
 
-      <CodeBlock value={command} label="CLI" language="bash" size="sm" maxHeight={120} className="mt-3" />
+      <CodeBlock value={command} label="Or from the CLI" language="bash" size="sm" maxHeight={120} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Plus, Trash2 } from 'lucide-react';
 import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
 import SchemaSelect from '@/shared/ui/SchemaSelect';
@@ -24,7 +25,9 @@ export default function Indexes() {
   const { schema } = useSchema();
   const indexesQuery = useSchemaIndexes(schema);
   const tablesQuery = useSchemaTables(schema);
-  const [table, setTable] = useState(ALL_TABLES);
+  // `?table=` is how a table's own page links here, already filtered.
+  const searchParams = useSearchParams();
+  const [table, setTable] = useState(searchParams.get('table') ?? ALL_TABLES);
   const [creating, setCreating] = useState(false);
 
   const create = useCatalogWrite({

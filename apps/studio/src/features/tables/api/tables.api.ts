@@ -1,10 +1,6 @@
 import type { DataRow } from '@/shared/types/data';
 import { api } from '@/shared/lib/api';
-import type {
-  IndexInfo,
-  SchemaGraph,
-  TableMeta,
-} from '@/features/tables/components/table.types';
+import type { SchemaGraph, TableMeta } from '@/features/tables/components/table.types';
 import type { SchemaTable } from '@/shared/types/schema';
 
 export interface RowsPage {
@@ -50,8 +46,6 @@ export const tablesApi = {
       .then(r => r.data.data as RowsPage),
   schemaTables: (schema: string) =>
     api.get(`/admin/schema/tables?schema=${encodeURIComponent(schema)}`).then(r => r.data.data.tables as SchemaTable[]),
-  indexes: (dbName: string, schema: string) =>
-    api.get(`/admin/schema/tables/${dbName}/indexes?schema=${encodeURIComponent(schema)}`).then(r => r.data.data.indexes as IndexInfo[]),
   graph: (schema: string) =>
     api.get(`/admin/schema/graph?schema=${encodeURIComponent(schema)}`).then(r => r.data.data as SchemaGraph),
 
@@ -73,16 +67,8 @@ export const tablesApi = {
     api.patch(`/admin/schema/tables/${tableName}/columns/${column}/nullable?schema=${encodeURIComponent(schema)}`, { nullable }),
   setColumnDefault: (tableName: string, column: string, schema: string, value: string | null) =>
     api.patch(`/admin/schema/tables/${tableName}/columns/${column}/default?schema=${encodeURIComponent(schema)}`, { value }),
-  createIndex: (
-    tableName: string,
-    schema: string,
-    body: { columns: string[]; unique: boolean; method: string },
-  ) =>
-    api.post(`/admin/schema/tables/${tableName}/indexes?schema=${encodeURIComponent(schema)}`, body),
   dropColumn: (dbName: string, column: string, schema: string) =>
     api.delete(`/admin/schema/tables/${dbName}/columns/${column}?schema=${encodeURIComponent(schema)}`),
-  dropIndex: (name: string, schema: string) =>
-    api.delete(`/admin/schema/indexes/${name}?schema=${encodeURIComponent(schema)}`),
   dropTable: (dbName: string, schema: string) =>
     api.delete(`/admin/schema/tables/${dbName}?schema=${encodeURIComponent(schema)}`),
 };

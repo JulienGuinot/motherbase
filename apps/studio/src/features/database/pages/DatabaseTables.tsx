@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, Search, ShieldCheck, ShieldOff } from 'lucide-react';
+import { Search, ShieldCheck, ShieldOff, Table } from 'lucide-react';
 import { PageHeader, PageShell } from '@/shared/ui/PageHeader';
 import SchemaSelect from '@/shared/ui/SchemaSelect';
 import { QueryState } from '@/shared/ui/QueryState';
@@ -14,6 +14,7 @@ import { formatBytes } from '@/shared/lib/format';
 import { useTables } from '@/features/tables/hooks/useTables';
 import { useTableStats } from '@/features/database/hooks/useCatalog';
 import { NewTableButton } from '@/features/tables/components/NewTableButton';
+import { tableDefinitionPath } from '@/features/tables/lib/table-links';
 
 /** `reltuples` is -1 until the first ANALYZE: "unknown", not zero rows. */
 function rowLabel(estimate: number): string {
@@ -22,7 +23,8 @@ function rowLabel(estimate: number): string {
 
 /**
  * Database > Tables: every relation of a schema with its size on disk,
- * estimated rows and RLS state, one click from the table editor.
+ * estimated rows and RLS state. A name opens the table's columns; "View rows"
+ * opens it in the table editor.
  */
 export default function DatabaseTables() {
   const { schema } = useSchema();
@@ -94,7 +96,13 @@ export default function DatabaseTables() {
                   return (
                     <tr key={table.name}>
                       <td>
-                        <div className="mono text-[12.5px]">{table.name}</div>
+                        {model ? (
+                          <Link href={projectPath(tableDefinitionPath({ model }))} className="mono text-[12.5px] hover:underline" title="Columns of this table">
+                            {table.name}
+                          </Link>
+                        ) : (
+                          <div className="mono text-[12.5px]">{table.name}</div>
+                        )}
                         {table.comment && (
                           <div className="truncate text-[11px]" style={{ color: 'var(--text-mute)', maxWidth: '40ch' }} title={table.comment}>
                             {table.comment}
@@ -119,7 +127,7 @@ export default function DatabaseTables() {
                             className="btn btn-ghost"
                             title="Open in the Table Editor"
                           >
-                            <ExternalLink size={12} /> Open
+                            <Table size={12} /> View rows
                           </Link>
                         )}
                       </td>

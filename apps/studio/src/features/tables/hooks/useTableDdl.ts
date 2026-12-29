@@ -12,14 +12,12 @@ export function useTableDdl({
   schema,
   meta,
   refreshSchema,
-  refreshIndexes,
   notify,
   fail,
 }: {
   schema: string;
   meta: TableMeta | undefined;
   refreshSchema: () => void;
-  refreshIndexes: () => void;
   notify: (title: string) => void;
   fail: (title: string) => (error: unknown) => void;
 }) {
@@ -31,13 +29,6 @@ export function useTableDdl({
     await tablesApi.dropColumn(meta!.dbName, column.name, schema);
     refreshSchema();
     notify('Column dropped');
-  };
-
-  const dropIndex = async (index: { name: string }) => {
-    if (!(await confirmDialog({ title: `Drop index "${index.name}"?`, description: 'Queries relying on it fall back to a sequential scan.', confirmLabel: 'Drop index', tone: 'danger' }))) return;
-    await tablesApi.dropIndex(index.name, schema);
-    refreshIndexes();
-    notify('Index dropped');
   };
 
   const dropTable = async (table: TableMeta) => {
@@ -52,5 +43,5 @@ export function useTableDdl({
     }
   };
 
-  return { dropColumn, dropIndex, dropTable };
+  return { dropColumn, dropTable };
 }

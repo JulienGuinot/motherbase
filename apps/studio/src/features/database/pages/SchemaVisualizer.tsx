@@ -125,8 +125,8 @@ function ErdCanvas({ graph }: { graph: SchemaGraph }) {
 /** Database > Schema Visualizer: an entity-relationship diagram of one schema. */
 export default function SchemaVisualizer() {
   const { schema } = useSchema();
-  // The same query (and cache entry) the table editor's Graph tab reads.
-  const graphQuery = useSchemaGraph(schema, 'graph');
+  // The same query (and cache entry) the table editor reads for its foreign-key links.
+  const graphQuery = useSchemaGraph(schema);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

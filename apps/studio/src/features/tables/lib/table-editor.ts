@@ -1,14 +1,7 @@
 import { SYSTEM_SCHEMAS } from '@/shared/lib/schema';
-import type { TabId } from '@/features/tables/components/table.types';
 
 export { SYSTEM_SCHEMAS };
 export type { RowFilter } from '@/features/tables/lib/filters';
-export type { TabId };
-
-export const TABS: TabId[] = ['data', 'schema', 'indexes', 'graph', 'policies'];
-
-export const isTab = (value: string | null): value is TabId =>
-  Boolean(value && TABS.includes(value as TabId));
 
 /** Primary-key values reach the API as a path segment, so they must be scalar. */
 export const rowId = (value: unknown): string | number =>

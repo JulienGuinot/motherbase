@@ -12,15 +12,16 @@ Every screen that works on one schema has the **schema picker** in its header; t
 
 `/p/:id/database/tables`, `GET /admin/schema/table-stats?schema=`. The schema picker everywhere reads `GET /admin/schema/schemas`. Every table and view of the schema with its type,
 column count, estimated rows (`reltuples`, shown as **Not analyzed** until the first `ANALYZE`), size on disk and RLS
-state, and an **Open** link into the [Table editor](/docs/studio/tables/). The header filters by name and has the
-**New table** button, which creates the table in the selected schema.
+state. A table's name opens its columns (`/p/:id/database/tables/:model`), where they are added, edited and dropped, with
+links to the table's indexes, its policies and its rows; **View rows** opens it in the [Table editor](/docs/studio/tables/).
+The header filters by name and has the **New table** button, which creates the table in the selected schema.
 
 ## Schema Visualizer
 
 `/p/:id/database/schemas`. An entity-relationship diagram of one schema: a card per table (primary keys and foreign-key
 columns marked, `!` after a non-nullable type) and a curve per foreign key. Drag a card by its header to rearrange;
-hovering one highlights its relations; **Auto layout** resets. It reads the same schema graph as the Table editor's
-Graph tab, and has the same **New table** button.
+hovering one highlights its relations; **Auto layout** resets. It reads the same schema graph the Table editor uses
+for its foreign-key links, and has the same **New table** button.
 
 ## Enumerated types
 

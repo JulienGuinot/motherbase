@@ -19,17 +19,16 @@ import { SkeletonList } from '@/shared/ui/Skeleton';
 
 type EditorState = { open: false } | { open: true; initial: PgPolicy | null; template?: string };
 
-// Shared RLS composition: table list (optional) + detail + policy editor panel.
-// Used full-width by the Permissions page (all tables) and scoped to a single
-// table by the Table Editor's policies tab (`table` set → list hidden).
-export function RlsManager({ table, wantTable }: { table?: string; wantTable?: string | null }) {
+// RLS composition for Authentication > Policies: table list + detail + policy
+// editor panel. `wantTable` preselects a table, which is how the table editor
+// and a table's own page link straight to its policies.
+export function RlsManager({ wantTable }: { wantTable?: string | null }) {
   const [tables, setTables] = useState<RlsTable[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [editor, setEditor] = useState<EditorState>({ open: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const single = Boolean(table);
   const id = useProjectId();
 
   const load = useCallback(async () => {
@@ -37,7 +36,6 @@ export function RlsManager({ table, wantTable }: { table?: string; wantTable?: s
       const next = await rlsApi.listTables();
       setTables(next);
       setSelected(prev => {
-        if (single) return next.some(t => t.table === table) ? table! : null;
         if (wantTable && next.some(t => t.table === wantTable)) return wantTable;
         return prev && next.some(t => t.table === prev) ? prev : next[0]?.table ?? null;
       });
@@ -47,7 +45,7 @@ export function RlsManager({ table, wantTable }: { table?: string; wantTable?: s
     } finally {
       setLoading(false);
     }
-  }, [single, table, wantTable]);
+  }, [wantTable]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => { void load(); }, 0);
@@ -59,20 +57,13 @@ export function RlsManager({ table, wantTable }: { table?: string; wantTable?: s
   if (loading) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden border p-4 hairline md:flex-row" style={{ background: 'var(--ink-1)' }}>
-        {!single && (
-          <SkeletonList rows={6} height={32} className="w-full shrink-0 md:w-64" />
-        )}
+        <SkeletonList rows={6} height={32} className="w-full shrink-0 md:w-64" />
         <SkeletonList rows={4} height={64} className="flex-1" />
       </div>
     );
   }
   if (error) return <p className="text-[12px]" style={{ color: 'var(--danger)' }}>Failed to load tables: {error}</p>;
-  if (single && !current) {
-    return (
-      <EmptyState title="RLS metadata unavailable" description="Postgres did not report policy metadata for this table." />
-    );
-  }
-  if (!single && tables.length === 0) {
+  if (tables.length === 0) {
     return (
       <EmptyState
         className="min-h-0 flex-1 border hairline"
@@ -86,13 +77,11 @@ export function RlsManager({ table, wantTable }: { table?: string; wantTable?: s
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto border hairline md:flex-row md:overflow-hidden" style={{ background: 'var(--ink-1)' }}>
-      {!single && (
-        <RlsTableList
-          tables={tables}
-          selected={selected}
-          onSelect={t => { setSelected(t); setEditor({ open: false }); }}
-        />
-      )}
+      <RlsTableList
+        tables={tables}
+        selected={selected}
+        onSelect={t => { setSelected(t); setEditor({ open: false }); }}
+      />
       {current && (
         <RlsTableDetail
           table={current}

@@ -460,6 +460,30 @@ export const handlers: HttpHandler[] = [
   // ── Session / connect ───────────────────────────────────────────────────
   ...admin('get', '/session', () => ok(fx.session)),
   ...admin('get', '/connect-info', () => ok(fx.connectInfo)),
+  ...admin('get', '/database/connection', () =>
+    ok({
+      user: 'postgres',
+      database: 'app',
+      password: 'mock-db-password-9f2c',
+      internalHost: 'db',
+      internalPort: 5432,
+      hostPort: 55432,
+      bind: '127.0.0.1',
+      publiclyBound: false,
+      internalUri: 'postgresql://postgres:mock-db-password-9f2c@db:5432/app',
+    }),
+  ),
+  ...admin('get', '/storage/connection', () =>
+    ok({
+      driver: 's3',
+      endpoint: 'http://minio:9000',
+      region: 'us-east-1',
+      accessKeyId: 'mock-access-key',
+      secretAccessKey: 'mock-secret-key-4b7e',
+      bucket: 'demo-private',
+      publicBucket: 'demo-public',
+    }),
+  ),
 
   // ── Supabase import ─────────────────────────────────────────────────────
   // One endpoint, two modes: api.ts sends `preview: true` for the dry-run and

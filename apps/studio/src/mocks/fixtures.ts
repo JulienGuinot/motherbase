@@ -1311,11 +1311,14 @@ export const performance = {
   slowQueries: {
     available: true as const,
     byMean: [
+      { query: 'SELECT o.*, json_agg(i.*) AS items FROM public.orders o LEFT JOIN public.order_items i ON i.order_id = o.id WHERE o.created_at > $1 GROUP BY o.id ORDER BY o.created_at DESC', calls: 42, meanExecTimeMs: 612.4, totalExecTimeMs: 25721, rows: 8400 },
       { query: 'SELECT * FROM public.orders WHERE customer_id = $1 ORDER BY created_at DESC', calls: 1840, meanExecTimeMs: 48.2, totalExecTimeMs: 88688, rows: 36800 },
       { query: 'SELECT count(*) FROM public.users WHERE email ILIKE $1', calls: 96, meanExecTimeMs: 31.5, totalExecTimeMs: 3024, rows: 96 },
     ],
     byTotal: [
       { query: 'SELECT * FROM public.orders WHERE customer_id = $1 ORDER BY created_at DESC', calls: 1840, meanExecTimeMs: 48.2, totalExecTimeMs: 88688, rows: 36800 },
+      { query: 'SELECT id, name, avatar_url FROM public.profiles WHERE id = $1 LIMIT $2', calls: 21450, meanExecTimeMs: 1.9, totalExecTimeMs: 40755, rows: 21450 },
+      { query: 'SELECT o.*, json_agg(i.*) AS items FROM public.orders o LEFT JOIN public.order_items i ON i.order_id = o.id WHERE o.created_at > $1 GROUP BY o.id ORDER BY o.created_at DESC', calls: 42, meanExecTimeMs: 612.4, totalExecTimeMs: 25721, rows: 8400 },
     ],
   },
   tableScans: [

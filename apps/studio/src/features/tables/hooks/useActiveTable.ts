@@ -10,7 +10,7 @@ import { SYSTEM_SCHEMAS } from '@/features/tables/lib/table-editor';
 
 /**
  * The table on screen, always one that belongs to the selected schema, so
- * the grid, the sidebar, the structure panels and the read-only decision all
+ * the grid, the sidebar and the read-only decision all
  * describe the same table after a schema switch.
  */
 export function useActiveTable() {

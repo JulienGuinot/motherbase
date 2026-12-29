@@ -64,13 +64,15 @@ Your own Console sessions, revocable individually or all-but-current.
 | Recent logs | `GET /admin/logs?limit=200` |
 
 **Connect** (`/p/:id/connect`) renders the URLs and keys an app needs — the values
-you pass to `createClient(url, key)` — with per-framework snippets and a
-**Generate types** action.
+you pass to `createClient(url, key)` — with per-framework snippets.
 
-It also carries a **Database connection** card, for the callers that do not go
-through the SDK: an ORM, a migration tool, psql, a BI client. Three modes (over an
-SSH tunnel, direct, and from another container on the project network), with the
-password masked behind a reveal. See
+Under the snippets, a collapsed **More ways to connect** holds the callers that do not
+go through the SDK, one tab each: **Database** (an ORM, a migration tool, psql, a BI
+client; three modes: over an SSH tunnel, a public port, or from another container on
+the project network), **Storage (S3)** (the S3 endpoint and root keys), **TypeScript
+types** (download, or the CLI command) and **DNS** (each record and whether it
+resolves; shown only when the project has domains to check). Secrets stay masked
+until **Reveal secrets**. See
 [Connecting directly](/docs/platform/database/#connecting-directly).
 
 ## Project Settings

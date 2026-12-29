@@ -10,11 +10,8 @@ import { FRAMEWORKS, buildSteps, frameworkLabel, type ConnectInfo, type Framewor
 import { useConnectDns, useConnectInfo } from '@/features/projects/hooks/useProjects';
 import { useProjectReadiness } from '@/shared/hooks/useProjectReadiness';
 import { ConnectDetail } from '@/features/projects/components/ConnectDetail';
-import { ConnectDnsCard } from '@/features/projects/components/ConnectDnsCard';
-import { DatabaseConnectionCard } from '@/features/projects/components/DatabaseConnectionCard';
-import { StorageConnectionCard } from '@/features/projects/components/StorageConnectionCard';
 import { FrameworkMark } from '@/features/projects/components/FrameworkMark';
-import { GenerateTypesCard } from '@/features/projects/components/GenerateTypesCard';
+import { MoreWaysToConnect } from '@/features/projects/components/MoreWaysToConnect';
 import { StepCard } from '@/features/projects/components/StepCard';
 
 /** Bare hostname of the API URL, which is the host an SSH tunnel targets. */
@@ -108,22 +105,7 @@ export default function Connect() {
         ))}
       </ol>
 
-      {/* Everything below is a different way in (raw DB access, generated
-          types, a DNS check): real, but not what a first-time visitor needs
-          to copy. Collapsed so the steps above stay the thing people see. */}
-      <details className="card p-0">
-        <summary className="cursor-pointer p-4 text-[13px]" style={{ color: 'var(--text-mute)' }}>
-          More ways to connect
-        </summary>
-        <div className="space-y-6 border-t hairline p-4 sm:p-5">
-          <ConnectDnsCard checks={dnsQuery.data ?? []} />
-          {/* Not everyone reaches a project through the SDK: an ORM, a
-              migration tool or a BI client wants the database itself. */}
-          <DatabaseConnectionCard host={hostFromApiUrl(info.apiUrl)} />
-          <StorageConnectionCard />
-          <GenerateTypesCard />
-        </div>
-      </details>
+      <MoreWaysToConnect host={hostFromApiUrl(info.apiUrl)} dnsChecks={dnsQuery.data ?? []} />
 
       {/* Plain anchor: the docs are served by the API, outside the studio basePath. */}
       <a className="btn btn-ghost" href="/docs/sdk.md" target="_blank" rel="noreferrer">

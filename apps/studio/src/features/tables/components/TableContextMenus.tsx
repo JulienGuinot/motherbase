@@ -1,4 +1,4 @@
-import { Clipboard, Code2, Copy, Edit2, ShieldCheck, Trash2 } from 'lucide-react';
+import { Clipboard, Code2, Columns3, Copy, Edit2, ShieldCheck, Trash2 } from 'lucide-react';
 import { ContextMenu } from '@/shared/ui/ContextMenu';
 import type { TableMeta } from '@/features/tables/components/table.types';
 
@@ -19,7 +19,8 @@ interface TableContextMenusProps {
   onDeleteRow: (row: Record<string, unknown>) => void;
   onOpenTable: (table: TableMeta) => void;
   onOpenTableSql: (table: TableMeta) => void;
-  onOpenPermissions: (table: TableMeta) => void;
+  onOpenColumns: (table: TableMeta) => void;
+  onOpenPolicies: (table: TableMeta) => void;
   onDeleteTable: (table: TableMeta) => void;
   onCopied: (title: string) => void;
 }
@@ -35,7 +36,8 @@ export function TableContextMenus({
   onDeleteRow,
   onOpenTable,
   onOpenTableSql,
-  onOpenPermissions,
+  onOpenColumns,
+  onOpenPolicies,
   onDeleteTable,
   onCopied,
 }: TableContextMenusProps) {
@@ -80,7 +82,8 @@ export function TableContextMenus({
           items={[
             { label: 'Open table', action: () => onOpenTable(tableMenu.data) },
             { label: 'Open in SQL editor', icon: <Code2 size={13} />, action: () => onOpenTableSql(tableMenu.data) },
-            { label: 'Permissions', icon: <ShieldCheck size={13} />, action: () => onOpenPermissions(tableMenu.data) },
+            { label: 'Columns', icon: <Columns3 size={13} />, action: () => onOpenColumns(tableMenu.data) },
+            { label: 'Policies', icon: <ShieldCheck size={13} />, action: () => onOpenPolicies(tableMenu.data) },
             ...(readOnly ? [] : [
               { type: 'separator' as const },
               { label: 'Delete table', danger: true, icon: <Trash2 size={13} />, action: () => onDeleteTable(tableMenu.data) },

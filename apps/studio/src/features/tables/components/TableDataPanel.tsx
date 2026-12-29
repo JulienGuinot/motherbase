@@ -41,7 +41,8 @@ interface TableDataPanelProps {
   onRefresh: () => void;
   onOpenSql: () => void;
   onNewRow: () => void;
-  onOpenPermissions: () => void;
+  onOpenColumns: () => void;
+  onOpenPolicies: () => void;
   onOpenForeignTable: (model: string) => void;
   onRowClick: (row: Record<string, unknown>) => void;
   onRowContextMenu: (event: MouseEvent, row: Record<string, unknown>) => void;
@@ -81,7 +82,7 @@ export function TableDataPanel({
   totalEstimated,
   search, filters, sort, order, page, pageSize, totalPages, foreignTableByColumn,
   modelByTable, onSearchChange, onFiltersChange, onSort, onClearSort, onRefresh,
-  onOpenSql, onNewRow, onOpenPermissions, onOpenForeignTable, onRowClick,
+  onOpenSql, onNewRow, onOpenColumns, onOpenPolicies, onOpenForeignTable, onRowClick,
   onRowContextMenu, onPageChange, onPageSizeChange,
   selected, bulkDeleting, onToggleSelected, onToggleSelectAll, onClearSelection,
   onDeleteSelected, onUpdateCell,
@@ -119,7 +120,8 @@ export function TableDataPanel({
         loading={loading}
         readOnly={readOnly}
         onOpenSql={onOpenSql}
-        onOpenPermissions={onOpenPermissions}
+        onOpenColumns={onOpenColumns}
+        onOpenPolicies={onOpenPolicies}
         onNewRow={onNewRow}
       />
 

@@ -1,10 +1,22 @@
 ---
 title: "Table Editor"
-description: "Browsing and editing rows, and the DDL operations the structure panel performs."
+description: "Browsing and editing rows, and where a table's columns, indexes and policies are edited."
 order: 2
 ---
 
 Route: `/p/:id/tables` and `/p/:id/tables/:model`. Source: `apps/studio/src/features/tables`.
+
+The Table editor is the rows of one table and nothing else. Everything else about a table has one home, which the
+editor's header (and the right-click menu on a table) links to:
+
+| Header button | Opens |
+|---|---|
+| **Columns** | Database → Tables → the table (`/p/:id/database/tables/:model`): add, edit and drop columns |
+| **Policies** | Authentication → Policies, on the table (`/p/:id/auth/policies?table=…`) |
+| **SQL** | The SQL editor with a `SELECT` on the table |
+
+Indexes are on Database → Indexes, which the table's Columns page opens already filtered (`?table=…`), and the
+relationship graph is the [Schema Visualizer](/docs/studio/database/#schema-visualizer).
 
 ## Layout
 
@@ -12,10 +24,10 @@ Route: `/p/:id/tables` and `/p/:id/tables/:model`. Source: `apps/studio/src/feat
 |---|---|
 | `TableSidebar` | Schema/table picker |
 | `TableDataPanel` | Paged rows, sorting, inline edit |
-| `TableStructurePanel` | Columns, types, defaults, nullability, indexes, and the relationship graph |
+| `TableColumnsPanel` | Columns, types, defaults and nullability, on Database → Tables → the table |
 | `FilterBar` | Column filters, serialized into the rows query |
 | `NewTableModal` / `NewTableButton` | Create a table, in the selected schema, from generated SQL plus an RLS policy preset. The same button is on Database → Tables and the Schema Visualizer |
-| `AddColumnForm`, `ColumnEditModal`, `CreateIndexForm` | DDL forms |
+| `AddColumnForm`, `ColumnEditModal` | Column DDL forms |
 | `ColumnTypeSelect` | Column type picker, with **New enumerated type** in its footer: creates the enum in this schema and selects it |
 | `TableContextMenus` | Per-table and per-column actions |
 | `CellValue` | Type-aware rendering of a cell |
@@ -27,8 +39,7 @@ Route: `/p/:id/tables` and `/p/:id/tables/:model`. Source: `apps/studio/src/feat
 | Table list | `GET /admin/tables` |
 | Rows | `GET /admin/tables/:model/rows?…` → `{ rows, total, page, pageSize }` |
 | Schema tables | `GET /admin/schema/tables?schema=…` |
-| Indexes | `GET /admin/schema/tables/:name/indexes?schema=…` |
-| Relationship graph | `GET /admin/schema/graph?schema=…` |
+| Foreign keys (cell links) | `GET /admin/schema/graph?schema=…` |
 
 The rows query carries `page`, `pageSize`, `sort`, `order` and `filters`; filters are parsed server-side by `apps/server/services/admin/row-filters.ts`.
 
@@ -55,8 +66,6 @@ Sensitive columns never reach the browser. `apps/server/constants/admin.constant
 | Set nullable | `PATCH /admin/schema/tables/:name/columns/:col/nullable` |
 | Set default | `PATCH /admin/schema/tables/:name/columns/:col/default` |
 | Drop column | `DELETE /admin/schema/tables/:name/columns/:col?schema=` |
-| Create index | `POST /admin/schema/tables/:name/indexes?schema=` with `{ columns, unique, method }` |
-| Drop index | `DELETE /admin/schema/indexes/:name?schema=` |
 
 Creating a table sends the generated `CREATE TABLE`, qualified with the selected schema, **plus** a `policyPreset`, so a new table can come out of the modal with RLS already configured rather than fully open. See [Row Level Security](/docs/platform/rls/).
 

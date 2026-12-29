@@ -1,7 +1,7 @@
 import { getErrorMessage } from '@/shared/lib/errors';
 import { useProjectId } from '@/shared/hooks/useRouteParam';
 import type React from 'react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Gauge, Zap, Database, HardDrive, Activity, Terminal, Lightbulb } from 'lucide-react';
@@ -11,6 +11,18 @@ import { formatBytes, formatMs } from '@/shared/lib/format';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { CodeBlock } from '@/shared/ui/CodeBlock';
 import { IndexAdvisorModal } from '@/features/logs/components/IndexAdvisorModal';
+import { Badge, TONE_COLOR, type Tone } from '@/shared/ui/Badge';
+import { Segmented, type SegmentedOption } from '@/shared/ui/Segmented';
+import {
+  formatExecTime,
+  rankSlowQueries,
+  SLOW_MEAN_MS,
+  VERY_SLOW_MEAN_MS,
+  tokenizeSql,
+  type RankedSlowQuery,
+  type SlowQuerySort,
+  type SqlTokenKind,
+} from '@/features/logs/lib/slow-queries';
 import type {
   PerformanceReport,
   RouteMetric,
@@ -32,7 +44,8 @@ function PerformanceSection({
 }: {
   icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
   title: string;
-  meta?: string | number;
+  /** A string or number renders as a chip; anything else as given. */
+  meta?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -42,73 +55,200 @@ function PerformanceSection({
           <Icon size={14} style={{ color: 'var(--text-mute)' }} />
           <span className="text-[13px]" style={{ fontWeight: 600 }}>{title}</span>
         </div>
-        {meta !== undefined && <span className="chip">{meta}</span>}
+        {typeof meta === 'string' || typeof meta === 'number' ? <span className="chip">{meta}</span> : meta}
       </div>
       {children}
     </section>
   );
 }
 
-function SlowQueryTable({ title, rows }: { title: string; rows: SlowQueryMetric[] }) {
+const SORTS: SegmentedOption<SlowQuerySort>[] = [
+  { value: 'total', label: 'Total time' },
+  { value: 'mean', label: 'Mean time' },
+  { value: 'calls', label: 'Calls' },
+];
+
+const SQL_COLOR: Record<SqlTokenKind, string | undefined> = {
+  keyword: 'var(--blue)',
+  string: 'var(--green)',
+  number: 'var(--amber)',
+  param: 'var(--purple)',
+  text: undefined,
+};
+
+function SqlText({ sql }: { sql: string }) {
+  const tokens = useMemo(() => tokenizeSql(sql), [sql]);
+  return (
+    <>
+      {tokens.map((token, i) => (
+        <span key={i} style={{ color: SQL_COLOR[token.kind], fontWeight: token.kind === 'keyword' ? 600 : undefined }}>
+          {token.text}
+        </span>
+      ))}
+    </>
+  );
+}
+
+// Column template shared by the header and every row, so they stay aligned.
+const ROW_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_84px_minmax(120px,170px)_92px_auto] md:items-center md:gap-4';
+
+function SlowQueryRow({
+  row,
+  onAdvise,
+  onOpenInSql,
+}: {
+  row: RankedSlowQuery;
+  onAdvise: () => void;
+  onOpenInSql: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const color = TONE_COLOR[row.severity.tone];
+
+  return (
+    <li
+      className={`flex flex-col gap-2 border-b hairline px-4 py-3 last:border-b-0 ${ROW_GRID}`}
+      style={{ boxShadow: `inset 3px 0 0 ${color}` }}
+    >
+      <div className="min-w-0">
+        <button
+          type="button"
+          onClick={() => setExpanded(v => !v)}
+          aria-expanded={expanded}
+          title={expanded ? 'Collapse' : 'Show the full statement'}
+          className={`mono block w-full text-left text-[11.5px] leading-[1.55] [overflow-wrap:anywhere] ${expanded ? 'whitespace-pre-wrap' : 'line-clamp-2'}`}
+          style={{ color: 'var(--text-dim)' }}
+        >
+          <SqlText sql={row.query} />
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 md:contents">
+        <div>
+          <div className="label md:hidden">Mean</div>
+          <div className="tabular-nums text-[13px]" style={{ color, fontWeight: 600 }}>
+            {formatExecTime(row.meanExecTimeMs)}
+          </div>
+          <div className="text-[11px]" style={{ color }}>{row.severity.label}</div>
+        </div>
+
+        <div className="min-w-[120px]">
+          <div className="label md:hidden">Total time</div>
+          <div className="tabular-nums text-[13px]">{formatExecTime(row.totalExecTimeMs)}</div>
+          <div
+            className="mt-1 h-1.5 w-full overflow-hidden rounded-full"
+            style={{ background: 'var(--surface-2)' }}
+            title={`${Math.round(row.shareOfMax * 100)}% of the heaviest statement`}
+          >
+            <div
+              className="h-full rounded-full"
+              style={{ width: `${Math.max(row.shareOfMax * 100, 2)}%`, background: 'var(--series)' }}
+            />
+          </div>
+        </div>
+
+        <div>
+          <div className="label md:hidden">Calls</div>
+          <div className="tabular-nums text-[13px]">{row.calls.toLocaleString()}</div>
+          <div className="tabular-nums text-[11px]" style={{ color: 'var(--text-mute)' }}>
+            {row.rowsPerCall < 10 ? row.rowsPerCall.toFixed(1) : Math.round(row.rowsPerCall).toLocaleString()} rows/call
+          </div>
+        </div>
+
+        <div className="ml-auto flex items-center justify-end gap-0.5 md:ml-0">
+          <button type="button" onClick={onAdvise} className="btn btn-ghost" title="Index advisor" aria-label="Index advisor">
+            <Lightbulb size={13} />
+          </button>
+          <button type="button" onClick={onOpenInSql} className="btn btn-ghost" title="Open in SQL editor" aria-label="Open in SQL editor">
+            <Terminal size={13} />
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function SlowQueryList({ rows }: { rows: RankedSlowQuery[] }) {
   const navigate = useRouter();
   const id = useProjectId();
   const openInSql = (query: string) => navigate.push(`/p/${id}/sql?q=${encodeURIComponent(query)}`);
   const [advising, setAdvising] = useState<string | null>(null);
 
+  if (!rows.length) {
+    return <EmptyState title="No slow queries" description="pg_stat_statements has not recorded any statement yet." />;
+  }
+
   return (
-    <div className="min-w-0 border-t hairline xl:border-t-0 xl:border-l first:xl:border-l-0">
-      <div className="border-b hairline px-4 py-2">
-        <span className="label">{title}</span>
+    <>
+      <div
+        className={`hidden border-b hairline px-4 py-2 text-[11px] ${ROW_GRID}`}
+        style={{ color: 'var(--text-mute)' }}
+        aria-hidden
+      >
+        <span>Statement</span>
+        <span>Mean</span>
+        <span>Total time</span>
+        <span>Calls</span>
+        <span />
       </div>
-      {!rows.length ? (
-        <EmptyState title="No slow queries" description="Nothing in pg_stat_statements crossed the slow threshold in this window." />
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="console w-full">
-            <thead>
-              <tr>
-                <th>Query</th>
-                <th>Calls</th>
-                <th>Mean</th>
-                <th>Total</th>
-                <th>Rows</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, i) => (
-                <tr key={`${title}-${i}-${row.query}`}>
-                  <td className="max-w-[520px] whitespace-pre-wrap break-all">
-                    <span className="mono text-[11px]">{row.query}</span>
-                  </td>
-                  <td>{row.calls.toLocaleString()}</td>
-                  <td>{formatMs(row.meanExecTimeMs)}</td>
-                  <td>{formatMs(row.totalExecTimeMs)}</td>
-                  <td>{row.rows.toLocaleString()}</td>
-                  <td className="whitespace-nowrap text-right">
-                    <button
-                      onClick={() => setAdvising(row.query)}
-                      className="btn btn-ghost"
-                      title="Index advisor"
-                    >
-                      <Lightbulb size={13} />
-                    </button>
-                    <button
-                      onClick={() => openInSql(row.query)}
-                      className="btn btn-ghost"
-                      title="Open in SQL editor"
-                    >
-                      <Terminal size={13} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <ul>
+        {rows.map(row => (
+          <SlowQueryRow
+            key={row.query}
+            row={row}
+            onAdvise={() => setAdvising(row.query)}
+            onOpenInSql={() => openInSql(row.query)}
+          />
+        ))}
+      </ul>
       {advising && <IndexAdvisorModal query={advising} onClose={() => setAdvising(null)} />}
+    </>
+  );
+}
+
+function SeverityLegend() {
+  const steps: { tone: Tone; text: string }[] = [
+    { tone: 'success', text: `under ${SLOW_MEAN_MS}ms` },
+    { tone: 'warn', text: `${SLOW_MEAN_MS}–${VERY_SLOW_MEAN_MS}ms` },
+    { tone: 'danger', text: `${VERY_SLOW_MEAN_MS}ms and more` },
+  ];
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style={{ color: 'var(--text-mute)' }}>
+      <span>Mean time</span>
+      {steps.map(step => (
+        <span key={step.tone} className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2 w-2 rounded-full" style={{ background: TONE_COLOR[step.tone] }} />
+          {step.text}
+        </span>
+      ))}
     </div>
+  );
+}
+
+function SlowQueriesSummary({ byMean, byTotal }: { byMean: SlowQueryMetric[]; byTotal: SlowQueryMetric[] }) {
+  const rows = useMemo(() => rankSlowQueries(byMean, byTotal, 'total'), [byMean, byTotal]);
+  const verySlow = rows.filter(row => row.severity.tone === 'danger').length;
+  const slow = rows.filter(row => row.severity.tone === 'warn').length;
+  return (
+    <div className="flex items-center gap-1.5">
+      {verySlow > 0 && <Badge tone="danger" dot>{verySlow} very slow</Badge>}
+      {slow > 0 && <Badge tone="warn" dot>{slow} slow</Badge>}
+      <Badge>{rows.length} {rows.length === 1 ? 'statement' : 'statements'}</Badge>
+    </div>
+  );
+}
+
+function SlowQueriesBody({ byMean, byTotal }: { byMean: SlowQueryMetric[]; byTotal: SlowQueryMetric[] }) {
+  const [sort, setSort] = useState<SlowQuerySort>('total');
+  const rows = useMemo(() => rankSlowQueries(byMean, byTotal, sort), [byMean, byTotal, sort]);
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline px-4 py-2">
+        <Segmented label="Sort by" options={SORTS} value={sort} onChange={setSort} />
+        <SeverityLegend />
+      </div>
+      <SlowQueryList rows={rows} />
+    </>
   );
 }
 
@@ -174,13 +314,13 @@ export function SlowQueriesSection({ slowQueries }: { slowQueries: SlowQueriesRe
     );
   }
 
-  const total = slowQueries.byMean.length + slowQueries.byTotal.length;
   return (
-    <PerformanceSection icon={Database} title="Slow SQL queries" meta={`${total} rows`}>
-      <div className="grid gap-0 xl:grid-cols-2">
-        <SlowQueryTable title="By mean time" rows={slowQueries.byMean} />
-        <SlowQueryTable title="By total time" rows={slowQueries.byTotal} />
-      </div>
+    <PerformanceSection
+      icon={Database}
+      title="Slow SQL queries"
+      meta={<SlowQueriesSummary byMean={slowQueries.byMean} byTotal={slowQueries.byTotal} />}
+    >
+      <SlowQueriesBody byMean={slowQueries.byMean} byTotal={slowQueries.byTotal} />
     </PerformanceSection>
   );
 }

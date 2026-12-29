@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { keepPreviousFor } from '@/shared/lib/query';
 import { tablesApi } from '@/features/tables/api/tables.api';
-import type { TabId, TableMeta } from '@/features/tables/components/table.types';
+import type { TableMeta } from '@/features/tables/components/table.types';
 import { serializeFilters, type RowFilter } from '@/features/tables/lib/filters';
 
 export function useTables() {
@@ -13,14 +13,13 @@ export function useTables() {
 
 export function useTableRows(args: {
   active: string | undefined;
-  tab: TabId;
   page: number;
   pageSize: number;
   sort: string | null;
   order: 'asc' | 'desc';
   filters: RowFilter[];
 }) {
-  const { active, tab, page, pageSize, sort, order, filters } = args;
+  const { active, page, pageSize, sort, order, filters } = args;
   const filterParam = serializeFilters(filters);
   return useQuery({
     // Hold the current page of rows while a *new page, sort or filter of the
@@ -30,7 +29,7 @@ export function useTableRows(args: {
     // `shared/lib/query`, which this case is the reason for.
     placeholderData: keepPreviousFor(active),
     queryKey: ['rows', active, page, pageSize, sort, order, filterParam],
-    enabled: Boolean(active) && tab === 'data',
+    enabled: Boolean(active),
     queryFn: () => {
       const params = new URLSearchParams();
       params.set('page', String(page));
@@ -57,19 +56,10 @@ export function useTableSchema(schema: string, meta: TableMeta | undefined) {
   });
 }
 
-export function useTableIndexes(schema: string, meta: TableMeta | undefined, tab: TabId) {
-  return useQuery({
-    queryKey: ['indexes', schema, meta?.dbName],
-    enabled: Boolean(meta?.dbName) && tab === 'indexes',
-    queryFn: () => tablesApi.indexes(meta!.dbName, schema),
-  });
-}
-
-export function useSchemaGraph(schema: string, tab: TabId) {
+export function useSchemaGraph(schema: string) {
   return useQuery({
     queryKey: ['schema-graph', schema],
-    // Loaded for the graph tab and to render foreign-key cell links in the data grid.
-    enabled: tab === 'graph' || tab === 'data',
+    // The foreign keys, so a referencing cell in the grid links to its row.
     queryFn: () => tablesApi.graph(schema),
     staleTime: 30_000,
   });

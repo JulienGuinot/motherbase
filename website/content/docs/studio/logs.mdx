@@ -47,6 +47,10 @@ Derived from `lib/shield-telemetry.ts`: per-route `count`, `errors`, `slow` (> 1
 POST /admin/schema/extensions/pg_stat_statements
 ```
 
+**Slow SQL queries** merges the report's two `pg_stat_statements` lists (top 15 by mean and by total time) into one,
+sortable by total time, mean time or calls. Each statement is graded on its mean time (under 20 ms fast, up to 200 ms
+slow, beyond very slow), shows its total time as a bar against the heaviest statement, and its rows per call.
+
 The **index advisor** plans a query over hypothetical indexes (Supabase's `index_advisor`): nothing is built and the
 query never runs. `GET /admin/performance/index-advisor` says whether this database image can run it,
 `POST /admin/performance/index-advisor/enable` installs it, and `POST /admin/performance/index-advisor` with
