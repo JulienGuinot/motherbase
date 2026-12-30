@@ -3,6 +3,7 @@
 const api = require('../api');
 const { output, requireArg, parseKeyValues } = require('./_util');
 const { CliError } = require('../context');
+const { secretInput } = require('../secret-input');
 
 const enc = encodeURIComponent;
 
@@ -68,12 +69,13 @@ const subcommands = {
   'create-server': {
     summary: 'Create a foreign server; the password goes to the Vault',
     usage:
-      'motherbase wrappers create-server <name> --wrapper <postgres_fdw|file_fdw> [--option k=v ...] [--user <u> --password <p>]',
+      'motherbase wrappers create-server <name> --wrapper <postgres_fdw|file_fdw> [--option k=v ...] [--user <u> [--password <p> | --password-stdin]]',
     async run(ctx, args, flags) {
       const name = requireArg(args[0], 'name');
       const body = { name, wrapper: requireArg(flags.wrapper, '--wrapper'), options: options(flags) };
       if (typeof flags.user === 'string') body.user = flags.user;
-      if (typeof flags.password === 'string') body.password = flags.password;
+      const password = await secretInput(flags, 'password');
+      if (password !== undefined) body.password = password;
       const data = await api.adminRequest(ctx, 'POST', '/wrappers/servers', { body });
       output(ctx, data, (_d, ui) => ui.success(`Created foreign server ${name}`));
     },
@@ -89,13 +91,11 @@ const subcommands = {
   },
   credentials: {
     summary: 'Replace the remote credentials of a foreign server',
-    usage: 'motherbase wrappers credentials <server> --user <u> --password <p>',
+    usage: 'motherbase wrappers credentials <server> --user <u> [--password <p> | --password-stdin]',
     async run(ctx, args, flags) {
       const name = requireArg(args[0], 'server');
-      if (typeof flags.user !== 'string' || typeof flags.password !== 'string') {
-        throw new CliError('--user and --password are required');
-      }
-      const body = { user: flags.user, password: flags.password };
+      if (typeof flags.user !== 'string') throw new CliError('--user is required');
+      const body = { user: flags.user, password: await secretInput(flags, 'password', { required: true }) };
       const data = await api.adminRequest(ctx, 'PUT', `/wrappers/servers/${enc(name)}/credentials`, { body });
       output(ctx, data, (_d, ui) => ui.success(`Updated credentials of ${name}`));
     },

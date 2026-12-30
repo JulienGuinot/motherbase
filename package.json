@@ -23,7 +23,7 @@
   },
   "scripts": {
     "preinstall": "node ./scripts/check-node-version.cjs",
-    "install:all": "npm ci --legacy-peer-deps",
+    "install:all": "npm ci",
     "setup": "bash ./setup.sh",
     "build": "turbo run build",
     "verify": "npm run lint && npm run build && npm test",

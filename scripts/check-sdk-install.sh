@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install the packed SDK into an empty project, the way an app does, with npm's
-# default peer resolution. The monorepo installs with --legacy-peer-deps, so its
+# default peer resolution. The monorepo installs from its lockfile, so its
 # own `npm ci` cannot see a peer set that consumers cannot resolve: 2.2.1 shipped
 # one, and `npm install` crashed or never finished on npm 10, 11 and 12.
 #

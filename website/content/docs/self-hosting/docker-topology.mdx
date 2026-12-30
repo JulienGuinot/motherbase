@@ -115,7 +115,7 @@ Neither service declares a Compose health check. See [Traefik and TLS](/docs/sel
 
 | File | Purpose |
 |------|---------|
-| `deploy/deps.Dockerfile` | Starts from `node:22-bookworm-slim`, installs OpenSSL plus the Python/C++ native build toolchain, then runs cached `npm ci --legacy-peer-deps` for every workspace. |
+| `deploy/deps.Dockerfile` | Starts from `node:22-bookworm-slim`, installs OpenSSL plus the Python/C++ native build toolchain, then runs cached `npm ci` for every workspace. |
 | Root `Dockerfile` | Builds all workspaces from `DEPS_IMAGE`, prunes dev dependencies, then copies apps/packages into `node:22-bookworm-slim`; installs OpenSSL and PostgreSQL client 17; exposes `5001`. |
 | `apps/server/console/Dockerfile` | Builds the server and Studio bundle from `DEPS_IMAGE`; starts `apps/server/dist/console/server.js`. It intentionally contains no Docker CLI. |
 | `apps/server/console/Orchestration.Dockerfile` | Copies the Docker CLI and Compose plugin from `DOCKER_CLI_IMAGE` into `CONSOLE_IMAGE`; starts the orchestration server. |

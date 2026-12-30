@@ -26,4 +26,4 @@ COPY packages/create-app/package.json ./packages/create-app/
 COPY packages/ssr/package.json ./packages/ssr/
 COPY packages/ui/package.json ./packages/ui/
 # --mount=type=cache keeps npm's cache across rebuilds (needs BuildKit).
-RUN --mount=type=cache,target=/root/.npm npm ci --legacy-peer-deps
+RUN --mount=type=cache,target=/root/.npm npm ci

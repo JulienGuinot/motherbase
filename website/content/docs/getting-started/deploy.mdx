@@ -49,7 +49,11 @@ curl -fsSL https://www.motherbase.site/install.sh | bash -s -- --yes
 ```
 
 `./deploy/update.sh` later fetches the bundle of whatever release is then the latest. Every bundle also carries a
-signed build provenance attestation, so you can check it was built by this repository's release workflow:
+signed build provenance attestation, which proves it was built by this repository's release workflow. The
+published checksum does not: whoever could replace the bundle could replace it too.
+
+Both scripts check the attestation when the [GitHub CLI](https://cli.github.com) is installed and signed in, and
+say so when it is not. Set `MOTHERBASE_REQUIRE_ATTESTATION=1` to refuse a bundle that was not checked. By hand:
 
 ```bash
 gh attestation verify motherbase-deploy.tar.gz --repo JulienGuinot/motherbase

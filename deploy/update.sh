@@ -12,6 +12,24 @@ set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
+# Kept in step with install.sh, which runs before there is a lib.sh to share.
+# The checksum comes from the same place as the bundle, so it only catches a bad
+# download. The attestation says who built it: GitHub signs it in this repository's
+# release workflow. Checking it takes the GitHub CLI, signed in, which a fresh
+# server does not have, so it is required only when asked for.
+verify_attestation() {
+  local bundle="$1"
+  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    gh attestation verify "$bundle" --repo "${MOTHERBASE_BUNDLE_REPO:-JulienGuinot/motherbase}" >/dev/null \
+      || die "The bundle's build attestation could not be verified. Refusing to install it."
+    info "Build attestation verified"
+  elif [ "${MOTHERBASE_REQUIRE_ATTESTATION:-0}" = "1" ]; then
+    die "MOTHERBASE_REQUIRE_ATTESTATION=1 needs the GitHub CLI, signed in (gh auth login)."
+  else
+    info "Build attestation not checked: that needs the GitHub CLI, signed in"
+  fi
+}
+
 pull=1
 for arg in "$@"; do
   case "$arg" in
@@ -61,6 +79,8 @@ if [ "$pull" = "1" ] && [ ! -e .git ]; then
   [ -n "$expected" ] || die "The published checksum is empty. Refusing to install an unverified bundle."
   actual="$(sha256sum "$staging/bundle.tar.gz" | awk '{print $1}')"
   [ "$actual" = "$expected" ] || die "Bundle checksum mismatch (expected $expected, got $actual). Refusing to install it."
+
+  verify_attestation "$staging/bundle.tar.gz"
 
   # Only now does anything touch the install directory.
   info "Unpacking the bundle"

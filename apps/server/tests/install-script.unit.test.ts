@@ -26,12 +26,31 @@ function writeDigest(digest: string) {
   fs.writeFileSync(`${bundle}.sha256`, `${digest}\n`);
 }
 
-function install(...args: string[]) {
+/** A `gh` that is signed in and gives this verdict on the bundle. */
+function fakeGh(verdict: 0 | 1): NodeJS.ProcessEnv {
+  const bin = path.join(work, 'bin');
+  fs.mkdirSync(bin);
+  const script = `#!/usr/bin/env bash\n[ "$1" = auth ] && exit 0\necho "$@" > "${work}/gh-args"\nexit ${verdict}\n`;
+  fs.writeFileSync(path.join(bin, 'gh'), script, { mode: 0o755 });
+  return { PATH: `${bin}:${process.env.PATH}` };
+}
+
+/** A `gh` that nobody signed in to, as good as none. */
+function signedOutGh(): NodeJS.ProcessEnv {
+  const env = fakeGh(0);
+  fs.writeFileSync(path.join(work, 'bin/gh'), '#!/usr/bin/env bash\nexit 1\n', { mode: 0o755 });
+  return env;
+}
+
+function installWith(env: NodeJS.ProcessEnv, ...args: string[]) {
   return spawnSync('bash', [installScript, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, MOTHERBASE_DIR: installDir, MOTHERBASE_BUNDLE_URL: `file://${bundle}` },
+    env: { ...process.env, ...env, MOTHERBASE_DIR: installDir, MOTHERBASE_BUNDLE_URL: `file://${bundle}` },
   });
 }
+
+// Never the real gh of whoever runs the tests.
+const install = (...args: string[]) => installWith(signedOutGh(), ...args);
 
 beforeEach(() => {
   work = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-install-'));
@@ -71,5 +90,30 @@ describe('install.sh', () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('./deploy/update.sh');
     expect(fs.readFileSync(path.join(installDir, '.env'), 'utf8')).toContain('keep-me');
+  });
+
+  describe('the build attestation', () => {
+    beforeEach(() => writeDigest(createHash('sha256').update(fs.readFileSync(bundle)).digest('hex')));
+
+    it('is checked against the repository when gh is signed in', () => {
+      expect(installWith(fakeGh(0), '--yes').status).toBe(0);
+      expect(fs.readFileSync(path.join(work, 'gh-args'), 'utf8')).toMatch(/^attestation verify .*bundle\.tar\.gz --repo JulienGuinot\/motherbase/);
+    });
+
+    it('stops the install when it does not verify', () => {
+      const result = installWith(fakeGh(1), '--yes');
+      expect(result.status).not.toBe(0);
+      expect(fs.existsSync(path.join(installDir, 'setup.sh'))).toBe(false);
+    });
+
+    it('can be required, and is reported as unchecked otherwise', () => {
+      const env = signedOutGh();
+      const required = installWith({ ...env, MOTHERBASE_REQUIRE_ATTESTATION: '1' }, '--yes');
+      expect(required.status).not.toBe(0);
+      expect(fs.existsSync(path.join(installDir, 'setup.sh'))).toBe(false);
+      const optional = installWith(env, '--yes');
+      expect(optional.status).toBe(0);
+      expect(optional.stdout).toContain('attestation not checked');
+    });
   });
 });

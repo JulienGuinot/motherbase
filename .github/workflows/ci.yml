@@ -89,10 +89,10 @@ jobs:
       - name: Install workspace dependencies
         run: npm ci
 
-      # Critical only: the remaining highs (awilix chain, @parse/node-apn) have no upstream fix yet.
-      # Raise to high once they ship patched releases.
+      # Fails from `high` up. The accepted advisories, with why and until when,
+      # are listed in the script.
       - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=critical
+        run: node scripts/audit.mjs
 
       - name: Generate Prisma client
         run: npm run prisma:generate
@@ -173,6 +173,7 @@ jobs:
           cache-dependency-path: website/package-lock.json
 
       - run: npm ci
+      - run: node ../scripts/audit.mjs
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm test

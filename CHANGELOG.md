@@ -48,6 +48,14 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
   as the superuser, but as `motherbase_api`. A `RESET ROLE` injected into one of
   their queries now reaches no session, key or setting. The role is created on
   upgrade. A function that tests `session_user = 'postgres'` sees the new name.
+- Security: `better-auth` 1.7.32 and `axios` 1.23, which fix high-severity
+  advisories. CI now fails on a high advisory instead of only a critical one, and
+  audits the documentation site too.
+- CLI: passwords and secrets can be piped in with `--password-stdin` and
+  `--secret-stdin`, or typed at a masked prompt, instead of sitting in the shell
+  history. The existing flags still work.
+- `install.sh` and `deploy/update.sh` check the bundle's signed build attestation
+  when the GitHub CLI is signed in. `MOTHERBASE_REQUIRE_ATTESTATION=1` insists.
 - SQL editor: shows the first 1,000 rows of a result instead of loading all of
   it, which could take the API down, and exports every row as CSV. The API and
   `motherbase db sql` answer an error for a result over about 16 MB.

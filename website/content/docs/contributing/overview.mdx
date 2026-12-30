@@ -26,7 +26,7 @@ data/              runtime data (assistant store, etc.)
 
 ```bash
 nvm use            # or fnm use
-npm run install:all   # npm ci --legacy-peer-deps
+npm run install:all   # npm ci
 ```
 
 ## Turborepo
@@ -51,7 +51,7 @@ npm run lint    # turbo run lint
 | Script | What it does |
 |---|---|
 | `preinstall` | `scripts/check-node-version.cjs`: refuses an unsupported Node before anything installs |
-| `install:all` | `npm ci --legacy-peer-deps` |
+| `install:all` | `npm ci` |
 | `setup` | `bash ./setup.sh` |
 | `verify` | `lint && build && test` — the same three CI runs, in one command |
 | `dev` | Project API (`@motherbase/server`) |
