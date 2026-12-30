@@ -12,6 +12,8 @@ import { Readable } from 'stream';
 import { HttpException } from '../../exceptions/http-exception';
 
 const BLOCK = 512;
+/** How much of an entry is held in memory while it is extracted. */
+const CHUNK = 256 * 1024;
 /** Far above the 1024 characters a storage key may have, far below a hostile allocation. */
 const MAX_LONG_NAME = 8192;
 /** USTAR stores the size as 11 octal digits, so this is the largest it can hold. */
@@ -171,6 +173,9 @@ export async function* tarFiles(file: FileHandle): AsyncGenerator<TarFileEntry> 
     if (bytesRead !== size) throw new HttpException('The archive is truncated', 400);
     return data;
   };
+  async function* slices(start: number, size: number) {
+    for (let done = 0; done < size; done += CHUNK) yield await read(start + done, Math.min(CHUNK, size - done));
+  }
   const isZero = (block: Buffer) => block.every(byte => byte === 0);
 
   let offset = 0;
@@ -197,6 +202,11 @@ export async function* tarFiles(file: FileHandle): AsyncGenerator<TarFileEntry> 
       if (!size || size > MAX_LONG_NAME) throw new HttpException('Invalid archive entry name', 400);
       longName = (await read(offset, size)).toString('utf8').split('\0')[0];
     } else {
+      // "5": a directory, which a file's own path creates anyway.
+      if (typeflag === 0x35 && size === 0) {
+        longName = undefined;
+        continue;
+      }
       // "0" or a zero byte: a regular file. No links, no devices.
       if (typeflag !== 0x30 && typeflag !== 0) throw new HttpException('Unsupported archive entry type', 400);
       const name = longName ?? head.toString('utf8', 0, 100).split('\0')[0];
@@ -205,8 +215,8 @@ export async function* tarFiles(file: FileHandle): AsyncGenerator<TarFileEntry> 
       yield {
         name,
         size,
-        body: () =>
-          size ? file.createReadStream({ start, end: start + size - 1, autoClose: false }) : Readable.from([]),
+        // Not createReadStream: each would leave a listener on `file` until the end.
+        body: () => Readable.from(slices(start, size)),
       };
     }
     offset += Math.ceil(size / BLOCK) * BLOCK;

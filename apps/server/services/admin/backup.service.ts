@@ -9,11 +9,17 @@ import { env } from '../../config/env';
 import { logActivity } from '../../lib/activity-log';
 import { HttpException } from '../../exceptions/http-exception';
 import { BACKUP_UPLOAD_DIR } from '../../helpers/multer.helper';
-import { BackupRemote, type BackupDestination, type RemoteBackup } from './backup-remote';
-import { loadDump, restoreDump, STAGING_PREFIX } from './backup-restore';
+import { describeError } from '../../lib/errors';
+import { reloadFromDatabase } from '../settings-effects';
+import { BackupRemote, SCHEDULED_DUMP, type BackupDestination, type RemoteBackup } from './backup-remote';
+import { dropAbandonedScratch, loadDump, restoreDump, STAGING_PREFIX } from './backup-restore';
 import { runCommand, toLibpqUrl, type CommandResult } from './pg-command';
 import { invalidateSigningKeys, revokeAccessTokens } from '../../auth/access-tokens';
 import { tarFiles, tarStream, type TarStreamEntry } from './tar-writer';
+
+/** A dump still being written. */
+const PARTIAL_SUFFIX = '.part';
+const BEFORE_RESTORE_DUMP = /^motherbase-before-restore-/;
 
 /**
  * What a file in the backup directory actually is, and what can be done to it.
@@ -66,6 +72,7 @@ function timestamp(): string {
 export class BackupService extends BaseContext {
   // S3 wrapper for offsite backups. Overridable in tests (inject a fake client).
   protected remote = new BackupRemote();
+  private restoring = false;
 
   private root(): string {
     return path.resolve(process.cwd(), env.BACKUP_DIR);
@@ -91,16 +98,15 @@ export class BackupService extends BaseContext {
   }
 
   /**
-   * Keep the newest `retention` local *database dumps*; delete the rest.
-   *
-   * Only `kind === 'database'`. The retention window belongs to the scheduled
-   * `.sql` job. Full-project `.tar` and `.json` exports are never pruned: they
-   * are the one kind of file in here nothing else reproduces.
+   * Keep the newest `retention` dumps the schedule wrote, and as many of the
+   * copies restores leave; delete the older ones. Counted apart, so that a day of
+   * restores cannot push the nightly backups out. Uploads and project exports are
+   * never pruned: nothing else reproduces them.
    */
   async pruneLocal(retention: number): Promise<string[]> {
     const keep = Math.max(0, Math.floor(retention));
-    const files = (await this.list()).filter(f => f.kind === 'database'); // already newest-first
-    const stale = files.slice(keep);
+    const files = await this.list(); // already newest-first
+    const stale = [SCHEDULED_DUMP, BEFORE_RESTORE_DUMP].flatMap(kind => files.filter(f => kind.test(f.name)).slice(keep));
     for (const f of stale) {
       await fs.unlink(this.resolveInsideRoot(f.name));
     }
@@ -144,9 +150,18 @@ export class BackupService extends BaseContext {
   }
 
   /** Combined local + (offsite when enabled) backup listing. */
-  async listAll(): Promise<{ local: BackupFile[]; remote: RemoteBackup[] }> {
-    const [local, remote] = await Promise.all([this.list(), this.listRemote()]);
-    return { local, remote };
+  async listAll(): Promise<{ local: BackupFile[]; remote: RemoteBackup[]; remoteError: string | null }> {
+    // The day the bucket is unreachable may be the day a local dump is needed.
+    let remoteError: string | null = null;
+    const [local, remote] = await Promise.all([
+      this.list(),
+      this.listRemote().catch((error: unknown) => {
+        logActivity('error', 'job', `[backup] could not list the offsite copies: ${describeError(error)}`);
+        remoteError = error instanceof HttpException ? error.message : 'The backup bucket could not be read.';
+        return [];
+      }),
+    ]);
+    return { local, remote, remoteError };
   }
 
   /**
@@ -168,7 +183,7 @@ export class BackupService extends BaseContext {
     const entries = await fs.readdir(this.root(), { withFileTypes: true });
     const files = await Promise.all(
       entries
-        .filter(entry => entry.isFile())
+        .filter(entry => entry.isFile() && !entry.name.endsWith(PARTIAL_SUFFIX))
         .map(async entry => this.describe(path.join(this.root(), entry.name)))
     );
     return files.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -186,6 +201,8 @@ export class BackupService extends BaseContext {
   ): Promise<BackupResult> {
     const file = this.resolveInsideRoot(outputName);
     await fs.mkdir(path.dirname(file), { recursive: true });
+    // Under its name only once complete: a truncated dump would count as a backup.
+    const partial = `${file}${PARTIAL_SUFFIX}`;
     const result = await this.run('pg_dump', [
       '--dbname',
       toLibpqUrl(env.DATABASE_URL),
@@ -197,8 +214,12 @@ export class BackupService extends BaseContext {
       '--no-owner',
       ...(options.clean ? ['--clean', '--if-exists'] : []),
       '--file',
-      file,
-    ]);
+      partial,
+    ]).catch(async (error: unknown) => {
+      await fs.rm(partial, { force: true });
+      throw error;
+    });
+    await fs.rename(partial, file);
     return { file: await this.describe(file), ...result };
   }
 
@@ -219,8 +240,10 @@ export class BackupService extends BaseContext {
     }
     const file = this.resolveInsideRoot(input.file);
     await this.assertReadable(file);
+    if (this.restoring) throw new HttpException('A restore is already running. Wait for it to finish.', 409);
+    this.restoring = true;
     try {
-      return await restoreDump(file, env.DATABASE_URL, (command, args) => this.run(command, args), {
+      const result = await restoreDump(file, env.DATABASE_URL, (command, args) => this.run(command, args), {
         // The way back from restoring the wrong file: the database as it was,
         // listed with the other dumps.
         beforeLive: async () => {
@@ -228,7 +251,13 @@ export class BackupService extends BaseContext {
           logActivity('info', 'job', `[backup] saved the current database as ${before.name} before restoring`);
         },
       });
+      // The restore is done: a reload that fails must not report it as failed.
+      await reloadFromDatabase(this.di).catch((error: unknown) =>
+        logActivity('error', 'job', `[backup] restored, but restart the API: ${describeError(error)}`)
+      );
+      return result;
     } finally {
+      this.restoring = false;
       // Users, sessions and signing keys may all be other rows now: nothing
       // this process remembers about access tokens describes the database any more.
       invalidateSigningKeys();
@@ -429,13 +458,15 @@ export class BackupService extends BaseContext {
       return entries.filter(matches).map(entry => path.join(dir, entry.name));
     };
     const paths = [
+      ...(await candidates(this.root(), entry => entry.isFile() && entry.name.endsWith(PARTIAL_SUFFIX))),
       ...(await candidates(this.root(), entry => entry.isDirectory() && entry.name.startsWith(STAGING_PREFIX))),
       ...(await candidates(path.join(this.root(), BACKUP_UPLOAD_DIR), entry => entry.isFile())),
     ];
     for (const file of paths) {
-      const { mtimeMs } = await fs.stat(file);
-      if (Date.now() - mtimeMs > olderThanMs) await fs.rm(file, { recursive: true, force: true });
+      const age = await fs.stat(file).then(({ mtimeMs }) => Date.now() - mtimeMs, () => 0); // finished meanwhile
+      if (age > olderThanMs) await fs.rm(file, { recursive: true, force: true });
     }
+    if (!this.restoring) await dropAbandonedScratch(env.DATABASE_URL, (command, args) => this.run(command, args));
   }
 
   /** Validated, existing path to a local dump, for streaming it back to the operator. */

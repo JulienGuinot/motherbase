@@ -25,7 +25,7 @@ const DELETE_BATCH_SIZE = 1_000;
 const DELETE_CONCURRENCY = 4;
 const CHECK_TIMEOUT_MS = 15_000;
 /** What the scheduled job names its dumps. Retention never deletes anything else. */
-const SCHEDULED_DUMP = /^motherbase-db-\d{4}-[\dT-]+Z\.sql$/;
+export const SCHEDULED_DUMP = /^motherbase-db-\d{4}-[\dT-]+Z\.sql$/;
 
 function toReadable(body: unknown): Readable {
   if (body instanceof Readable) return body;
@@ -223,6 +223,8 @@ export class BackupRemote {
   }
 
   async download(key: string, destination: string | Writable): Promise<void> {
+    // The bucket may hold other projects' dumps, under prefixes of their own.
+    if (!key.startsWith(this.prefix())) throw new HttpException('Backup not found', 404);
     const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket(), Key: key }));
     const body = toReadable(res.Body);
     if (typeof destination !== 'string') {

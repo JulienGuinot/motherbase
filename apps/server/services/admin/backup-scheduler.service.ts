@@ -1,5 +1,5 @@
 import BaseContext from '../../context/base-context';
-import { errorMessage } from '../../lib/errors';
+import { describeError, errorMessage } from '../../lib/errors';
 import { logActivity } from '../../lib/activity-log';
 import type { BackupScheduleConfig } from './backup.service';
 import { nodeCronScheduler, type ScheduledTask, type Scheduler } from '../../lib/schedulers';
@@ -34,7 +34,10 @@ export class BackupSchedulerService extends BaseContext {
   /** Start the schedule when enabled. Safe to call repeatedly. */
   async start(): Promise<void> {
     this.stop();
-    await this.di.BackupService.removeAbandonedFiles();
+    // Housekeeping: it must never keep the schedule from starting.
+    await this.di.BackupService.removeAbandonedFiles().catch((error: unknown) =>
+      logActivity('error', 'job', `[backup] could not clean up abandoned files: ${describeError(error)}`)
+    );
     const cfg = await this.di.BackupService.config();
     if (!cfg.enabled) return;
     this.task = this.scheduler.schedule(cfg.cron, () => {

@@ -132,6 +132,36 @@ describe('restoring a backup of this project', { timeout: 30_000 }, () => {
     expect(await notes()).not.toContain('half');
   });
 
+  it('refuses a script with a transaction of its own, which would commit half of it', async () => {
+    await fs.writeFile(path.join(dir, 'seed.sql'), "BEGIN;\nINSERT INTO public.notes (body) VALUES ('half');\nCOMMIT;\nSELECT 1/0;\n");
+    await expect(restore('seed.sql')).rejects.toMatchObject({ statusCode: 400 });
+    expect(await notes()).toHaveLength(3);
+  });
+
+  it('never takes a dump of public alone for the whole project', async () => {
+    await backups.backupDatabase('whole.sql');
+    const whole = await fs.readFile(path.join(dir, 'whole.sql'), 'utf8');
+    const publicOnly = whole.replace(/^CREATE SCHEMA (?!public).*$/gm, '');
+    await fs.writeFile(path.join(dir, 'public.sql'), publicOnly);
+    await expect(restore('public.sql')).rejects.toThrow();
+    expect(await sql(`SELECT 1 FROM pg_namespace WHERE nspname IN ('auth', 'storage', 'platform')`)).toHaveLength(3);
+  });
+
+  it('restores large objects over the ones already there', async () => {
+    const [{ oid }] = await sql<{ oid: number }>(`SELECT lo_from_bytea(0, 'before') AS oid`);
+    await backups.backupDatabase('lo.sql');
+    await sql(`SELECT lo_put(${oid}, 0, 'after!')`);
+    await restore('lo.sql');
+    expect(await sql(`SELECT convert_from(lo_get(${oid}), 'UTF8') AS body`)).toEqual([{ body: 'before' }]);
+    await sql(`SELECT lo_unlink(${oid})`);
+  });
+
+  it('sweeps the disposable database of a restore that did not survive', async () => {
+    await sql(`CREATE DATABASE mb_validate_${'0'.repeat(32)}`, base.toString());
+    await backups.removeAbandonedFiles();
+    expect(await scratchDatabases()).toEqual([]);
+  });
+
   it('restores a pg_dump 17 preamble, which Postgres 16 does not know', async () => {
     const { file } = await backups.backupDatabase('from-17.sql');
     await fs.writeFile(file.path, (await fs.readFile(file.path, 'utf8')).replace(/^SET lock_timeout/m, 'SET transaction_timeout = 0;\n$&'));

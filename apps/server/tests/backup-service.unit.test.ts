@@ -43,35 +43,29 @@ describe('BackupService remote-op gating', () => {
     expect(await svc.pruneRemote(3)).toEqual([]);
   });
 
-  it('pruneLocal keeps exactly N newest and unlinks the rest', async () => {
+  it('pruneLocal keeps N scheduled dumps and N safety copies, and deletes nothing else', async () => {
     const svc = new BackupService({} as any);
-    vi.spyOn(svc as any, 'list').mockResolvedValue(
-      ['n1', 'n2', 'n3', 'n4', 'n5'].map(name => ({ name, path: name, size: 1, createdAt: name, kind: 'database' }))
-    );
+    const scheduled = ['05', '04', '03'].map(day => `motherbase-db-2026-12-${day}T03-00-00-000Z.sql`);
+    const safety = ['3', '2', '1'].map(n => `motherbase-before-restore-${n}.sql`);
+    // A safety copy, an upload or an export is not a nightly backup: counting
+    // them together let a day of restores delete every nightly one.
+    const others = ['motherbase-uploaded-1.sql', 'full.tar', 'project.json', 'mine.sql'];
+    vi.spyOn(svc as any, 'list').mockResolvedValue([...safety, ...others, ...scheduled].map(name => ({ name })));
     const unlink = vi.spyOn(fs, 'unlink').mockResolvedValue(undefined as any);
-    const deleted = await svc.pruneLocal(2);
-    expect(deleted).toEqual(['n3', 'n4', 'n5']);
-    expect(unlink).toHaveBeenCalledTimes(3);
+    expect(await svc.pruneLocal(2)).toEqual([scheduled[2], safety[2]]);
+    expect(unlink).toHaveBeenCalledTimes(2);
     unlink.mockRestore();
   });
 
-  it('pruneLocal never touches a full archive or a project export', async () => {
-    // The retention window belongs to the scheduled .sql job. This used to walk
-    // every file in the directory, so a daily dump with retention 2 deleted the
-    // operator's full-project .tar a couple of days after it was taken.
-    const svc = new BackupService({} as any);
-    vi.spyOn(svc as any, 'list').mockResolvedValue([
-      { name: 'db-3.sql', path: 'db-3.sql', size: 1, createdAt: '3', kind: 'database' },
-      { name: 'full.tar', path: 'full.tar', size: 1, createdAt: '2', kind: 'full' },
-      { name: 'db-2.sql', path: 'db-2.sql', size: 1, createdAt: '2', kind: 'database' },
-      { name: 'project.json', path: 'project.json', size: 1, createdAt: '1', kind: 'export' },
-      { name: 'db-1.sql', path: 'db-1.sql', size: 1, createdAt: '1', kind: 'database' },
-    ]);
-    const unlink = vi.spyOn(fs, 'unlink').mockResolvedValue(undefined as any);
-    const deleted = await svc.pruneLocal(2);
-    expect(deleted).toEqual(['db-1.sql']);
-    expect(unlink).toHaveBeenCalledTimes(1);
-    unlink.mockRestore();
+  it('still lists local dumps when the offsite bucket cannot be read', async () => {
+    const svc = new BackupService({ SettingsService: { get: async () => ({ offsite: true }) } } as any);
+    vi.spyOn(svc as any, 'list').mockResolvedValue([{ name: 'local.sql' }]);
+    (svc as any).remote = { list: vi.fn().mockRejectedValue(new Error('ECONNREFUSED 10.0.0.1')) };
+    expect(await svc.listAll()).toEqual({
+      local: [{ name: 'local.sql' }],
+      remote: [],
+      remoteError: 'The backup bucket could not be read.',
+    });
   });
 
   it('importBackup stores the upload under a generated name, not the uploaded one', async () => {

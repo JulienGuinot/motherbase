@@ -641,6 +641,7 @@ export const backupsList = {
       extractable: false,
     },
   ],
+  remoteError: null,
   remote: [
     {
       key: 's3://mb-offsite/demo/motherbase-db-2026-07-05-0300.sql',

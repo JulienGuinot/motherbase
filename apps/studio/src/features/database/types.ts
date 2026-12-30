@@ -225,6 +225,8 @@ interface RemoteBackup extends BackupContract {
 export interface BackupList {
   local: LocalBackup[];
   remote: RemoteBackup[];
+  /** Why the offsite copies could not be listed. */
+  remoteError: string | null;
 }
 
 export interface BackupConfig {

@@ -33,7 +33,7 @@ The effective config is the `backup.schedule` settings group, which overrides th
 
 `BackupSchedulerService` runs in-process via node-cron, because `pg_cron` cannot run `pg_dump` — that is a shell command, not SQL. Overlapping runs are skipped, and the schedule is rebuilt live when you save the config (no restart).
 
-Each cycle: dump, upload when offsite is on, prune local to `retention`, then prune remote. A failed upload marks the run as failed but local dumps are still pruned, so an unreachable bucket does not fill the disk.
+Each cycle: dump, upload when offsite is on, prune local to `retention`, then prune remote. Pruning only touches the dumps the schedule wrote and the copies restores leave, never an upload or an export. A failed upload marks the run as failed but local dumps are still pruned, so an unreachable bucket does not fill the disk.
 
 ## What a backup is
 
@@ -65,7 +65,7 @@ BACKUP_S3_REGION=auto
 
 Create the bucket yourself, private and used for nothing else. Its credentials need to list, read, write and delete objects. All four are tried on a small probe object, along with a request without credentials that must be refused, when you turn offsite on and before each upload.
 
-Copies are stored under `BACKUP_PREFIX`, which is the project's domain by default, so projects can share a bucket. Retention only deletes the dumps the schedule wrote under that prefix. The main `S3_*` credentials are never sent to another endpoint.
+Copies are stored under `BACKUP_PREFIX`, which is the project's domain by default, so projects can share a bucket. The prefix keeps their dumps apart in Motherbase, not in S3: give each project credentials limited to its own prefix. One dump can be 5 GB at most, the limit of a single upload on Amazon S3. Retention only deletes the dumps the schedule wrote under that prefix. The main `S3_*` credentials are never sent to another endpoint.
 
 ## Restore
 
@@ -82,7 +82,13 @@ A backup of a whole project **replaces** the database:
 2. The current database is saved as `motherbase-before-restore-<timestamp>.sql`.
 3. Everything in the live database is dropped and the dump loaded, in one transaction. An error or a lost connection rolls back to what was there.
 
-Anything created since the backup is removed, tables included. Any other script, such as a dump of one table or a seed, is applied on top of what is there, also in one transaction and after the same safety copy. Do not put `COMMIT` in it: that would end the transaction early.
+Anything created since the backup is removed, tables included. Any other script, such as a dump of one table or a seed, is applied on top of what is there, also in one transaction and after the same safety copy. A script with its own `BEGIN`, `COMMIT` or `ROLLBACK` is refused: it would commit half of itself. One restore runs at a time.
+
+Once done, the API reads its settings again and restarts its schedules.
+
+<Warning>
+Pause your app first. It can still write while steps 1 and 2 run, and what it writes then is neither in the restored database nor, once the safety copy has started, in that copy.
+</Warning>
 
 <Warning>
 Count on free disk space of about three times the dump plus the size of the restored database. The live database is locked while it is replaced. When the backup comes from an older version, restart the API afterwards so it applies the missing migrations.
@@ -90,7 +96,7 @@ Count on free disk space of about three times the dump plus the size of the rest
 
 ### Undo a restore
 
-Restore the `motherbase-before-restore-…` file it left in the list. These files count towards local retention: download the one you want to keep.
+Restore the `motherbase-before-restore-…` file it left in the list. As many are kept as `retention` says, counted apart from the scheduled backups: download the one you want to keep.
 
 ## Project export
 

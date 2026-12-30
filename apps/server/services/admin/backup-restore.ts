@@ -4,6 +4,8 @@ import fs from 'fs/promises';
 import path from 'path';
 import { pipeline } from 'stream/promises';
 import { HttpException } from '../../exceptions/http-exception';
+import { logActivity } from '../../lib/activity-log';
+import { describeError } from '../../lib/errors';
 import { neutralizeUnsupportedSettings, PORTABLE_DUMP_SETTINGS } from './dump-compat';
 import { toLibpqUrl, type CommandResult, type runCommand } from './pg-command';
 
@@ -16,8 +18,61 @@ const PSQL_BASE = ['-X', '--no-password', '--set', 'ON_ERROR_STOP=1'];
 /** Longest line start the cron filter needs to recognise a statement. */
 const LINE_HEAD_BYTES = 1024;
 const CREATE_CRON = 'CREATE EXTENSION IF NOT EXISTS pg_cron';
-/** Both are in every dump of a whole Motherbase project, and in no dump of one table or of another app. */
-const PROJECT_MARKERS = ['CREATE TABLE public._prisma_migrations', '20260602123744_init'];
+/**
+ * All are in every dump of a whole Motherbase project. The schemas tell it from
+ * a dump of `public` alone, which would otherwise replace the others with nothing.
+ */
+const PROJECT_MARKERS = [
+  'CREATE TABLE public._prisma_migrations',
+  '20260602123744_init',
+  'CREATE SCHEMA auth;',
+  'CREATE SCHEMA storage;',
+  'CREATE SCHEMA platform;',
+];
+/** A transaction statement of the script's own, on its own line. */
+const OWN_TRANSACTION = /\n[ \t]*(?:BEGIN|START TRANSACTION|COMMIT|ROLLBACK)(?: WORK| TRANSACTION)?[ \t]*;/i;
+const SCRATCH_PREFIX = 'mb_validate_';
+/** What pg_cron would have created, for the views and policies that read it. */
+const CRON_STUB = `CREATE SCHEMA cron;
+CREATE TABLE cron.job (jobid bigint, schedule text, command text, nodename text, nodeport integer,
+  database text, username text, active boolean, jobname text);
+CREATE TABLE cron.job_run_details (jobid bigint, runid bigint, job_pid integer, database text, username text,
+  command text, status text, return_message text, start_time timestamptz, end_time timestamptz);`;
+
+/** How pg_dump opens and closes the transaction it puts around large objects. */
+const BLOB_BEGIN = "\nBEGIN;\n\nSELECT pg_catalog.lo_open('";
+const BLOB_COMMIT = '\nSELECT pg_catalog.lo_close(0);\n\nCOMMIT;\n';
+
+/**
+ * Blank out that BEGIN and COMMIT, streaming: the restore is one transaction
+ * already, and the COMMIT would end it half-way. Same length, so nothing moves.
+ */
+export async function* withoutBlobTransactions(source: AsyncIterable<Buffer>): AsyncGenerator<Buffer> {
+  const held = Math.max(BLOB_BEGIN.length, BLOB_COMMIT.length) - 1;
+  const blank = (buffer: Buffer, marker: string, keyword: string) => {
+    const at = marker.indexOf(keyword);
+    for (let i = buffer.indexOf(marker); i !== -1; i = buffer.indexOf(marker, i + 1)) {
+      buffer.fill(' ', i + at, i + at + keyword.length);
+    }
+  };
+  let carry: Buffer = Buffer.alloc(0);
+  for await (const chunk of source) {
+    const buffer = Buffer.concat([carry, chunk]);
+    blank(buffer, BLOB_BEGIN, 'BEGIN;');
+    blank(buffer, BLOB_COMMIT, 'COMMIT;');
+    const ready = Math.max(0, buffer.length - held);
+    if (ready) yield buffer.subarray(0, ready);
+    carry = buffer.subarray(ready);
+  }
+  yield carry;
+}
+
+interface StagedDump {
+  wholeProject: boolean;
+  usesCron: boolean;
+  /** It opens or ends a transaction itself, which would commit half of it. */
+  ownTransaction: boolean;
+}
 
 /**
  * Copy a dump to `staged`, made loadable by this project's psql, without ever
@@ -26,7 +81,7 @@ const PROJECT_MARKERS = ['CREATE TABLE public._prisma_migrations', '202606021237
  * Reports what the restore has to know about it: whether it is a whole project,
  * and whether it creates pg_cron.
  */
-async function stageDump(source: string, staged: string): Promise<{ wholeProject: boolean; usesCron: boolean }> {
+async function stageDump(source: string, staged: string): Promise<StagedDump> {
   const file = await fs.open(source, 'r');
   try {
     const { size } = await file.stat();
@@ -66,17 +121,19 @@ async function stageDump(source: string, staged: string): Promise<{ wholeProject
       if (end > start) yield* file.createReadStream({ start, end: end - 1, autoClose: false });
       yield Buffer.from(stripEnd(tail), 'latin1');
     }
+    let ownTransaction = false;
     async function* watched(): AsyncGenerator<Buffer> {
       let carry: Buffer = Buffer.alloc(0);
-      for await (const chunk of chunks()) {
+      for await (const chunk of withoutBlobTransactions(chunks())) {
         const window = Buffer.concat([carry, chunk]);
         for (const marker of missing) if (window.includes(marker)) missing.delete(marker);
+        ownTransaction ||= OWN_TRANSACTION.test(window.toString('latin1'));
         carry = window.subarray(Math.max(0, window.length - overlap));
         yield chunk;
       }
     }
     await pipeline(watched(), createWriteStream(staged, { flags: 'wx', mode: 0o600 }));
-    return { wholeProject: !PROJECT_MARKERS.some(marker => missing.has(marker)), usesCron: !missing.has(CREATE_CRON) };
+    return { wholeProject: !PROJECT_MARKERS.some(marker => missing.has(marker)), usesCron: !missing.has(CREATE_CRON), ownTransaction };
   } finally {
     await file.close();
   }
@@ -148,6 +205,9 @@ export function dropStatements(cleanDump: string): string {
     .replace(/^SET transaction_timeout\b.*$/gm, '');
 }
 
+/** pg_dump leaves them out of a schema-only dump, and their ids would clash with the ones restored. */
+const DROP_LARGE_OBJECTS = '\nSELECT pg_catalog.lo_unlink(oid) FROM pg_catalog.pg_largeobject_metadata;\n';
+
 /**
  * A script applied in one transaction, or not at all. A COMMIT inside it would
  * end --single-transaction early: releasing a savepoint taken before the script
@@ -204,7 +264,7 @@ export async function restoreDump(
   options: RestoreOptions = {}
 ): Promise<CommandResult> {
   const target = toLibpqUrl(url);
-  const name = `mb_validate_${randomUUID().replaceAll('-', '')}`;
+  const name = `${SCRATCH_PREFIX}${randomUUID().replaceAll('-', '')}`;
   const scratchUrl = new URL(target);
   scratchUrl.pathname = `/${name}`;
   scratchUrl.searchParams.delete('dbname');
@@ -213,8 +273,14 @@ export async function restoreDump(
 
   return withStagingDir(source, async dir => {
     const staged = path.join(dir, 'database.sql');
-    const { wholeProject, usesCron } = await stageDump(source, staged);
+    const { wholeProject, usesCron, ownTransaction } = await stageDump(source, staged);
     if (!wholeProject) {
+      if (ownTransaction) {
+        throw new HttpException(
+          'This script has its own BEGIN, COMMIT or ROLLBACK. Remove them: it is applied in one transaction already, so that a failure changes nothing.',
+          400
+        );
+      }
       await options.beforeLive?.();
       return loadAtomically(run, target, [staged]);
     }
@@ -227,16 +293,34 @@ export async function restoreDump(
 
     await query(`CREATE DATABASE ${name} TEMPLATE template0`);
     try {
+      if (usesCron) await run('psql', [...PSQL_BASE, '--dbname', scratch, '--quiet', '-c', CRON_STUB]);
       await loadAtomically(run, scratch, [rehearsal]);
     } finally {
-      await query(`DROP DATABASE ${name} WITH (FORCE)`);
+      // Never over the error that explains a failed rehearsal: the next start sweeps it.
+      await query(`DROP DATABASE ${name} WITH (FORCE)`).catch(error =>
+        logActivity('error', 'job', `[backup] could not drop ${name}: ${describeError(error)}`)
+      );
     }
 
     await options.beforeLive?.();
     const live = path.join(dir, 'live.sql');
     const drops = path.join(dir, 'drops.sql');
     await run('pg_dump', ['--dbname', target, '--schema-only', '--clean', '--if-exists', '--no-owner', '--file', live]);
-    await fs.writeFile(drops, dropStatements(await fs.readFile(live, 'utf8')), { mode: 0o600 });
+    await fs.writeFile(drops, dropStatements(await fs.readFile(live, 'utf8')) + DROP_LARGE_OBJECTS, { mode: 0o600 });
     return loadAtomically(run, target, [drops, staged]);
   });
+}
+
+/**
+ * Drop the disposable databases of restores the process did not survive: each is
+ * a full copy of the project. One in use belongs to a restore running elsewhere.
+ */
+export async function dropAbandonedScratch(url: string, run: typeof runCommand): Promise<void> {
+  const psql = (sql: string) =>
+    run('psql', [...PSQL_BASE, '--dbname', toLibpqUrl(url), '--tuples-only', '--no-align', '-c', sql]);
+  const { stdout } = await psql(
+    `SELECT datname FROM pg_database d WHERE datname ~ '^${SCRATCH_PREFIX}[0-9a-f]{32}$'
+       AND NOT EXISTS (SELECT FROM pg_stat_activity a WHERE a.datid = d.oid)`
+  );
+  for (const name of stdout.split('\n').filter(Boolean)) await psql(`DROP DATABASE IF EXISTS ${name}`);
 }

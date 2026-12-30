@@ -53,3 +53,19 @@ describe('dropStatements', () => {
     expect(sql).not.toMatch(/CREATE|restrict|transaction_timeout/);
   });
 });
+
+describe('withoutBlobTransactions', () => {
+  it('removes the transaction pg_dump puts around large objects, wherever chunks are cut', async () => {
+    const { withoutBlobTransactions } = await import('../services/admin/backup-restore');
+    const dump = "COPY t FROM stdin;\nBEGIN;\nCOMMIT;\n\\.\n\nBEGIN;\n\nSELECT pg_catalog.lo_open('1', 131072);\nSELECT pg_catalog.lo_close(0);\n\nCOMMIT;\n\n-- end\n";
+    const expected = dump.replace("BEGIN;\n\nSELECT", "      \n\nSELECT").replace('lo_close(0);\n\nCOMMIT;', 'lo_close(0);\n\n       ');
+    for (const size of [1, 7, 64, dump.length]) {
+      const source = (async function* () {
+        for (let i = 0; i < dump.length; i += size) yield Buffer.from(dump.slice(i, i + size));
+      })();
+      const out: Buffer[] = [];
+      for await (const part of withoutBlobTransactions(source)) out.push(part);
+      expect(Buffer.concat(out).toString()).toBe(expected);
+    }
+  });
+});

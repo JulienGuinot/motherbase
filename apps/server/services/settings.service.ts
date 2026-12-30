@@ -50,6 +50,11 @@ export class SettingsService extends BaseContext {
     return value;
   }
 
+  /** Read every group again: the rows were replaced without going through `set`. */
+  forgetAll(): void {
+    this.cache.clear();
+  }
+
   /** Raw (still-encrypted) stored value object for a group, or {}. */
   private async rawStored(key: string): Promise<Record<string, any>> {
     const row = await this.di.prisma.appSetting.findUnique({ where: { key } });

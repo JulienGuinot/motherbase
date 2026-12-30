@@ -22,8 +22,12 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
 - Backups: `offsite` no longer depends on `STORAGE_DRIVER=s3`, and a bucket that
   cannot be used is refused when offsite is turned on. An install that had
   `offsite` on without a usable bucket now reports failed runs.
-- Backups: retention only deletes the dumps the schedule wrote. It used to
-  delete any other object in the bucket too.
+- Backups: retention only deletes the dumps the schedule wrote and, counted
+  apart, the safety copies restores leave. It used to delete uploads, and any
+  other object in the bucket.
+- Backups: offsite copies now go in a folder named after the project's domain
+  (`BACKUP_PREFIX`). Copies made by earlier releases stay at the root of the
+  bucket, where Studio no longer lists or prunes them.
 - Backups: uploads, restores and archive extraction no longer load the file in
   memory, nor go through the RAM-backed `/tmp`.
 - Edge functions: `EDGE_MAX_WORKERS` is now a hard cap, sized to the container's

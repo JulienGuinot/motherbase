@@ -22,7 +22,8 @@ export function RestoreModal({ target, pending, onClose, onConfirm }: {
           <p className="text-[12px]" style={{ color: 'var(--text-dim)' }}>
             A project backup replaces the whole database: anything created since, tables included, is removed. A
             script holding only part of a project is applied on top instead. If it fails, nothing changes. The
-            current database is saved as a new backup first.
+            current database is saved as a new backup first. Pause your app before you start: what it writes while
+            this runs is lost, and is not in that backup.
           </p>
         </div>
         <Field label="Backup">

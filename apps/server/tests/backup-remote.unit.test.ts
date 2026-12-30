@@ -135,6 +135,20 @@ describe('BackupRemote', () => {
     await fs.unlink(file).catch(() => {});
   });
 
+  it("refuses to download another project's dump from a shared bucket", async () => {
+    const send = vi.fn();
+    const remote = new BackupRemote({ send } as any);
+    const { env } = await import('../config/env');
+    const before = env.BACKUP_PREFIX;
+    env.BACKUP_PREFIX = 'a.example.com';
+    try {
+      await expect(remote.download('b.example.com/motherbase-db.sql', '/dev/null')).rejects.toMatchObject({ statusCode: 404 });
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      env.BACKUP_PREFIX = before;
+    }
+  });
+
   it('removes a partial file when the S3 download stream fails', async () => {
     const body = Readable.from(
       (async function* () {
