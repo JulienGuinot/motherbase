@@ -77,6 +77,9 @@ describe('EdgeRuntimeClient.run', () => {
   it('tells a refusal at capacity from a function that failed', async () => {
     const full = clientWith(async () => Response.json({ error: 'at capacity' }, { status: 503 }));
     expect(await full.run('x', {}, {})).toMatchObject({ saturated: true, error: 'at capacity' });
+    const crowded = clientWith(async () =>
+      Response.json({ value: null, stdout: '', error: 'out of memory', durationMs: 1, overCapacity: true }));
+    await expect(crowded.check('x')).rejects.toMatchObject({ statusCode: 503, expose: true });
     // The code was not checked, so it is not a bad deploy.
     await expect(full.check('x')).rejects.toMatchObject({ statusCode: 503 });
   });

@@ -7,6 +7,11 @@ import { computeNextRun } from '../../helpers/cron.helper';
 import { HttpException } from '../../exceptions/http-exception';
 import type { JobTrigger } from './job-ledger.service';
 import { windowFor, type JobDescriptor } from './job-inventory.service';
+import type { SandboxResult } from './edge-runtime-contract';
+
+/** Tries of a run the runtime has no room for, a few seconds further apart each time. */
+const CAPACITY_ATTEMPTS = 8;
+const CAPACITY_RETRY_MS = 5_000;
 
 export interface AppJobStatus {
   name: string;
@@ -173,11 +178,28 @@ export class EdgeFunctionSchedulerService extends BaseContext {
     return this.runOne(functionId, entry, 'manual');
   }
 
+  /**
+   * Functions sharing a schedule start together, and the runtime refuses those
+   * past its capacity. A refused one has not run, so it is safe to try again
+   * rather than skip its turn, which may be a day away.
+   */
+  private async invokeWhenThereIsRoom(id: string): Promise<SandboxResult> {
+    for (let attempt = 1; ; attempt++) {
+      const result = await this.di.EdgeFunctionService.invoke(id, {});
+      if (!result.saturated || attempt === CAPACITY_ATTEMPTS) return result;
+      await this.pause(CAPACITY_RETRY_MS * (attempt + Math.random()));
+    }
+  }
+
+  protected pause(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms).unref());
+  }
+
   private async runOne(id: string, entry: Entry, trigger: JobTrigger = 'schedule'): Promise<unknown> {
     const status = entry.status;
     entry.running = true;
     try {
-      const result = await this.di.EdgeFunctionService.invoke(id, {});
+      const result = await this.invokeWhenThereIsRoom(id);
       status.lastRunAt = new Date().toISOString();
       status.lastStatus = result.error ? 'error' : 'ok';
       status.lastError = result.error ?? null;

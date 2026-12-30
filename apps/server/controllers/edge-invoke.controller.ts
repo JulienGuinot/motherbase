@@ -2,13 +2,13 @@ import { before, DELETE, GET, PATCH, POST, PUT, route } from 'awilix-express';
 import { NextFunction, Request, Response } from 'express';
 import { HTTP_ROUTES } from '@motherbase/contracts';
 import IContextContainer from '../context/icontext-container';
-import { HttpException } from '../exceptions/http-exception';
 import * as apiResponse from '../helpers/api-response.helper';
 import { edgeOptionalAuthMiddleware } from '../middlewares/auth.middleware';
 import { edgeInvokeGuard } from '../middlewares/edge-invoke-guard';
 import { edgeInvokeLimiter } from '../middlewares/rate-limit';
 import { callerFor, presentedToken } from '../middlewares/api-key.middleware';
 import { rlsContextFor } from '../lib/rls-claims';
+import { capacityError } from '../services/admin/edge-runtime-client';
 import type { EdgeCaller } from '../services/admin/edge-runtime-contract';
 
 /**
@@ -86,11 +86,11 @@ export default class EdgeInvokeController {
         body: edgeRequestBody(req),
       }, caller);
 
-      // The function never ran, so the sender has to retry: a 200 describing the
-      // refusal would read as a delivery.
-      if (result.saturated) {
+      // The sender has to retry: a 200 describing the refusal would read as a
+      // delivery.
+      if (result.saturated || result.overCapacity) {
         res.setHeader('Retry-After', '1');
-        throw new HttpException(result.error!, 503);
+        throw capacityError(result);
       }
 
       // A function using the `(req) => Response` shape owns its own status,

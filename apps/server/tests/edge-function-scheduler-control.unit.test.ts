@@ -31,6 +31,7 @@ function harness(fns: Fn[]) {
       super(di);
       this.scheduler = scheduler;
     }
+    protected async pause() {}
   }
   return { service: new Testable(), update, invoke, note, ticks };
 }
@@ -84,6 +85,18 @@ describe('scheduled edge functions in the console', () => {
 
     expect(update).toHaveBeenCalledWith('fn1', { schedule: '*/15 * * * *' });
     expect(service.describe()[0].schedule).toBe('*/15 * * * *');
+  });
+
+  it('tries again when the runtime has no room, instead of skipping the turn', async () => {
+    const { service, invoke, note } = harness([
+      { id: 'fn1', name: 'nightly-report', schedule: '0 2 * * *', enabled: true },
+    ]);
+    const refused = { value: undefined, stdout: '', error: 'at capacity', durationMs: 0, saturated: true };
+    invoke.mockResolvedValueOnce(refused as never).mockResolvedValueOnce(refused as never);
+    await service.start();
+    await service.runNow('edge:fn1');
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(note.mock.calls.map(call => (call as unknown[])[1])).toEqual(['ok']);
   });
 
   it('records what a forced run printed and returned, tagged manual', async () => {

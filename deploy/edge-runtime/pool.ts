@@ -78,6 +78,8 @@ export interface PoolOptions {
   queueTimeoutMs?: number;
   /** What all workers may hold together, in megabytes. Null: no shared limit. */
   memoryBudgetMb?: number | null;
+  /** What the container's RAM-backed files hold, in megabytes: it comes out of the same budget. */
+  ramFilesMb?: () => number;
   idleTtlMs?: number;
   maxInvocations?: number;
   runnerPath?: string;
@@ -115,6 +117,8 @@ interface Worker {
   ephemeral: boolean;
   /** Which memory limit the watchdog killed the process for. */
   overMemory: 'function' | 'pool' | null;
+  /** Being stopped, and still holding its memory until it is reaped. */
+  dying: boolean;
   /** Resident size at the last watchdog reading. */
   rssMb: number;
 }
@@ -150,13 +154,35 @@ export function capacityFor(containerMb: number | null): { maxWorkers: number; m
 
 const CAPACITY = capacityFor(containerMemoryMb());
 
+/**
+ * /tmp is a tmpfs, so the modules Deno downloads there count against the
+ * container's memory like the workers do.
+ */
+function containerRamFilesMb(): number {
+  for (const path of ['/sys/fs/cgroup/memory.stat', '/sys/fs/cgroup/memory/memory.stat']) {
+    try {
+      return Number(/^shmem (\d+)/m.exec(Deno.readTextFileSync(path))?.[1] ?? 0) / 1024 / 1024;
+    } catch {
+      // Not this cgroup version.
+    }
+  }
+  return 0;
+}
+
+/** A whole number from the environment, or the default. Compose forwards an unset variable as ''. */
+export function wholeNumber(raw: string | undefined, min: number, fallback: number): number {
+  const value = Number(raw || NaN);
+  return Number.isInteger(value) && value >= min ? value : fallback;
+}
+
 const DEFAULTS = {
-  // `||`: Compose forwards an unset variable as an empty string.
-  maxWorkers: Number(Deno.env.get('EDGE_MAX_WORKERS')) || CAPACITY.maxWorkers,
-  maxQueue: Number(Deno.env.get('EDGE_MAX_QUEUE') || 64),
+  maxWorkers: wholeNumber(Deno.env.get('EDGE_MAX_WORKERS'), 1, CAPACITY.maxWorkers),
+  maxQueue: wholeNumber(Deno.env.get('EDGE_MAX_QUEUE'), 0, 64),
   // Capped: the API gives up on the sidecar 10 s after the function's own timeout.
-  queueTimeoutMs: Math.min(Number(Deno.env.get('EDGE_QUEUE_TIMEOUT_MS')) || 5_000, 8_000),
+  queueTimeoutMs: Math.min(wholeNumber(Deno.env.get('EDGE_QUEUE_TIMEOUT_MS'), 0, 5_000), 8_000),
   memoryBudgetMb: CAPACITY.memoryBudgetMb,
+  // Outside a container the figure would be the whole machine's.
+  ramFilesMb: CAPACITY.memoryBudgetMb === null ? () => 0 : containerRamFilesMb,
   idleTtlMs: Number(Deno.env.get('EDGE_WORKER_IDLE_TTL_MS') ?? 300_000),
   maxInvocations: Number(Deno.env.get('EDGE_WORKER_MAX_INVOCATIONS') ?? 500),
 };
@@ -179,6 +205,7 @@ export class WorkerPool {
   /** Processes started or being started, and not yet reaped. Never above maxWorkers. */
   private slots = 0;
   private readonly waiting: Array<() => void> = [];
+  private closed = false;
   private rejected = 0;
   private overBudget = 0;
   private readonly options: Required<PoolOptions>;
@@ -194,6 +221,7 @@ export class WorkerPool {
       maxQueue: options.maxQueue ?? DEFAULTS.maxQueue,
       queueTimeoutMs: options.queueTimeoutMs ?? DEFAULTS.queueTimeoutMs,
       memoryBudgetMb: options.memoryBudgetMb === undefined ? DEFAULTS.memoryBudgetMb : options.memoryBudgetMb,
+      ramFilesMb: options.ramFilesMb ?? DEFAULTS.ramFilesMb,
       idleTtlMs: options.idleTtlMs ?? DEFAULTS.idleTtlMs,
       maxInvocations: options.maxInvocations ?? DEFAULTS.maxInvocations,
       runnerPath: options.runnerPath ?? new URL('./runner.ts', import.meta.url).href,
@@ -247,6 +275,7 @@ export class WorkerPool {
         stdout: '',
         error: await this.explain(err, job, worker),
         durationMs: Date.now() - start,
+        ...(worker.overMemory === 'pool' ? { overCapacity: true as const } : {}),
       };
     } finally {
       clearInterval(watchdog);
@@ -263,7 +292,10 @@ export class WorkerPool {
   }
 
   async shutdown(): Promise<void> {
-    await Promise.all([...this.workers.keys()].map((key) => this.destroy(key)));
+    this.closed = true;
+    this.workers.clear();
+    for (const wake of this.waiting.splice(0)) wake();
+    await Promise.all([...this.live].map((worker) => this.kill(worker)));
   }
 
   /**
@@ -275,13 +307,14 @@ export class WorkerPool {
     const deadline = Date.now() + this.options.queueTimeoutMs;
     let queued = false;
     for (;;) {
+      if (this.closed) throw new PoolSaturatedError(this.options.maxWorkers);
       const warm = this.workers.get(key);
       if (warm && !warm.busy) {
         // Both flags are baked into the process, so a changed memory limit, or an
         // API container that came back on another address, needs a new one.
         if (warm.memoryLimitMb === memoryLimitMb && warm.denyNet === denyNet) return this.reuse(key, warm);
-        await this.destroy(key);
-        continue;
+        await this.takeSlotOf(key, warm);
+        return await this.start(key, memoryLimitMb, denyNet);
       }
 
       if (this.slots < this.options.maxWorkers) {
@@ -292,8 +325,8 @@ export class WorkerPool {
       // Map order is recency order (see reuse), so this is the least recently used.
       const idle = [...this.workers].find(([, worker]) => !worker.busy);
       if (idle) {
-        await this.destroy(idle[0]);
-        continue;
+        await this.takeSlotOf(...idle);
+        return await this.start(key, memoryLimitMb, denyNet);
       }
 
       if (Date.now() >= deadline || (!queued && this.waiting.length >= this.options.maxQueue)) {
@@ -304,6 +337,16 @@ export class WorkerPool {
       await this.waitForRelease(deadline - Date.now(), queued);
       queued = true;
     }
+  }
+
+  /**
+   * Stop an idle worker and keep its slot. Releasing it would wake the next call
+   * in the queue, which would take the slot ahead of the one that made room.
+   */
+  private async takeSlotOf(key: string, worker: Worker): Promise<void> {
+    this.workers.delete(key);
+    this.live.delete(worker);
+    await this.kill(worker);
   }
 
   private reuse(key: string, worker: Worker): Worker {
@@ -322,6 +365,7 @@ export class WorkerPool {
   /** Start a process in a slot already counted, and give the slot back if it cannot start. */
   private async start(key: string, memoryLimitMb: number, denyNet: string): Promise<Worker> {
     try {
+      if (this.closed) throw new PoolSaturatedError(this.options.maxWorkers);
       const worker = await this.spawn(key, memoryLimitMb, denyNet);
       // A concurrent call of a function already running gets a process of its
       // own for that one call. Killing the busy worker to make room would fail
@@ -357,7 +401,7 @@ export class WorkerPool {
   }
 
   private memoryMb(): number {
-    return [...this.live].reduce((total, worker) => total + worker.rssMb, 0);
+    return [...this.live].reduce((total, worker) => total + worker.rssMb, this.options.ramFilesMb());
   }
 
   private async spawn(key: string, memoryLimitMb: number, denyNet: string): Promise<Worker> {
@@ -412,6 +456,7 @@ export class WorkerPool {
       workDir,
       ephemeral: false,
       overMemory: null,
+      dying: false,
       rssMb: 0,
     };
     this.live.add(worker);
@@ -486,6 +531,7 @@ export class WorkerPool {
   }
 
   private async kill(worker: Worker): Promise<void> {
+    worker.dying = true;
     if (worker.idleTimer !== null) clearTimeout(worker.idleTimer);
     try {
       worker.process.kill('SIGKILL');
@@ -513,10 +559,11 @@ export class WorkerPool {
       if (worker.rssMb > limitMb) return terminate(worker, 'function');
       const budget = this.options.memoryBudgetMb;
       if (budget === null || this.memoryMb() <= budget) return;
+      // One at a time: its memory is only back once it has exited.
+      if ([...this.live].some((candidate) => candidate.dying)) return;
       const idle = [...this.workers].find(([, candidate]) => !candidate.busy);
       if (idle) return void this.destroy(idle[0]);
       const largest = [...this.live].reduce((a, b) => (b.rssMb > a.rssMb ? b : a));
-      if (largest.overMemory) return; // already on its way out
       this.overBudget++;
       terminate(largest, 'pool');
     }, WATCHDOG_INTERVAL_MS);
@@ -556,6 +603,7 @@ function residentMb(pid: number): number {
 
 function terminate(worker: Worker, reason: 'function' | 'pool'): void {
   worker.overMemory = reason;
+  worker.dying = true;
   try {
     worker.process.kill('SIGKILL');
   } catch {

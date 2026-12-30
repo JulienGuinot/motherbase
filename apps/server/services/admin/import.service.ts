@@ -931,7 +931,12 @@ export class ImportService extends BaseContext {
         if (isPublic) madePublic.push(fn.slug);
         const failure = await this.di.EdgeFunctionService.create({ name: fn.slug, route, code: source, enabled: true, isPublic })
           .then(() => null)
-          .catch((error: unknown) => errorMessage(error));
+          .catch((error: unknown) => {
+            // The runtime was busy: that says nothing about this function, and
+            // importing it disabled would report a working one as incompatible.
+            if (error instanceof HttpException && error.statusCode === 503) throw error;
+            return errorMessage(error);
+          });
 
         if (failure !== null) {
           // Straight to prisma, deliberately: `create()` runs the deploy check

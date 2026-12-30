@@ -111,9 +111,14 @@ export class EdgeRuntimeClient {
   async check(code: string, memoryLimitMb?: number | null): Promise<void> {
     const limits = { timeoutMs: 15_000, ...(memoryLimitMb ? { memoryLimitMb } : {}) };
     const result = await this.run(code, {}, {}, { limits, check: true });
-    if (result.saturated) throw new HttpException(result.error!, 503);
+    if (result.saturated || result.overCapacity) throw capacityError(result);
     if (result.error) throw new HttpException(`Edge function cannot be deployed: ${result.error}`, 400);
   }
+}
+
+/** For a run the runtime had no room for: nothing is wrong with the function, and a retry can work. */
+export function capacityError(result: SandboxResult): HttpException {
+  return new HttpException(result.error ?? 'The edge runtime is at capacity.', 503, undefined, { expose: true });
 }
 
 function errorResult(error: string, startedAt: number): SandboxResult {

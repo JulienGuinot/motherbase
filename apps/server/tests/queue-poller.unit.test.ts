@@ -46,17 +46,25 @@ describe('QueuePoller', () => {
     instance.stop();
   });
 
-  it('keeps one timer when woken during a pass', async () => {
-    const pass = vi.fn(() => new Promise<boolean>(resolve => setTimeout(() => resolve(true), 100)));
+  it('runs once more, at once, when woken during a pass that found nothing', async () => {
+    let active = 0;
+    let peak = 0;
+    const pass = vi.fn(async () => {
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setTimeout(resolve, 100));
+      active--;
+      return false;
+    });
     const { instance } = poller(pass);
     await vi.advanceTimersByTimeAsync(2_050);
     instance.wake();
     instance.wake();
-    await vi.advanceTimersByTimeAsync(1_000);
-    pass.mockClear();
-    await vi.advanceTimersByTimeAsync(21_000);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(pass).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(pass).toHaveBeenCalledTimes(2);
+    expect(peak).toBe(1);
     instance.stop();
-    expect(pass.mock.calls.length).toBeLessThanOrEqual(11);
   });
 
   it('retries at the busy pace after an error, and while its wake-up signal is down', async () => {

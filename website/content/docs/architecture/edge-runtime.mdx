@@ -62,7 +62,7 @@ set, for an imported multi-file function).
   that is running a call.
 - When every process is busy, a call waits up to `EDGE_QUEUE_TIMEOUT_MS` (default `5000`) for one,
   behind at most `EDGE_MAX_QUEUE` (default `64`) others. Past either limit the function is not run
-  and the caller gets a `503` with `Retry-After: 1`, which webhook senders retry.
+  and the caller gets a `503` with `Retry-After: 1`, which webhook senders retry. A scheduled function is tried again, up to 8 times over a few minutes.
 - Any failure reading a worker's answer retires it: a worker in an unknown state is never reused.
 
 A limit change is treated as a redeploy of the limits — the memory flag is baked into the
@@ -107,7 +107,8 @@ The watchdog reads `/proc`, so on Linux the pool refuses to start when it cannot
 worse than a startup failure.
 
 Functions also share one budget: the container's memory limit minus 128 MB for the sidecar. When
-they are together over it, the pool stops idle workers first, then the largest function running.
+they are together over it, the pool stops idle workers first, then the largest function running, whose
+caller gets a `503`. Modules downloaded to the RAM-backed `/tmp` come out of the same budget.
 Without that the kernel would choose, and could kill the sidecar with every call in it.
 
 `GET /stats` (same token as `/invoke`) reports running, idle and waiting calls, memory, and how

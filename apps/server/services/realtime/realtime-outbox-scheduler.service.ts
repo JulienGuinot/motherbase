@@ -13,6 +13,10 @@ const MAX_EVENTS_PER_RUN = 100;
 // poll goes back to its busy pace meanwhile, so this only affects push latency,
 // never correctness.
 const LISTEN_RETRY_MS = 2_000;
+// A connection whose other end vanished reports no error by itself, and the
+// poll trusts it to announce new events. So ask it something now and then.
+const LISTEN_CHECK_MS = 30_000;
+const LISTEN_CHECK_TIMEOUT_MS = 5_000;
 
 type RunResult = { ran: boolean; claimed: number };
 
@@ -36,6 +40,7 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
     mayBackOff: () => this.listening,
   });
   private listening = false;
+  private listenCheck: NodeJS.Timeout | null = null;
   private currentRun: Promise<RunResult> | null = null;
   private listenClient: Client | null = null;
   private listenStopped = false;
@@ -82,14 +87,18 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
   /** Open a dedicated connection that LISTENs for outbox NOTIFYs and drains on each. */
   private startListener(): void {
     if (this.listenStopped) return;
-    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    const client = new Client({
+      connectionString: process.env.DATABASE_URL,
+      keepAlive: true,
+      query_timeout: LISTEN_CHECK_TIMEOUT_MS,
+    });
     this.listenClient = client;
 
     const onFailure = (error: unknown) => {
       if (this.listenClient !== client) return; // already replaced/torn down
       logActivity('error', 'realtime', `[realtime-outbox] LISTEN connection lost: ${errorMessage(error)}`);
       this.listenClient = null;
-      this.listening = false;
+      this.stopListenCheck();
       this.poller.wake();
       client.removeAllListeners();
       void client.end().catch(() => {});
@@ -107,15 +116,23 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
       .then(() => {
         if (this.listenClient !== client) return; // torn down meanwhile
         this.listening = true;
+        this.listenCheck = setInterval(() => void client.query('SELECT 1').catch(onFailure), LISTEN_CHECK_MS);
+        this.listenCheck.unref();
         this.poller.wake();
       })
       .catch(onFailure);
   }
 
+  private stopListenCheck(): void {
+    this.listening = false;
+    if (this.listenCheck) clearInterval(this.listenCheck);
+    this.listenCheck = null;
+  }
+
   private async teardownListener(): Promise<void> {
     const client = this.listenClient;
     this.listenClient = null;
-    this.listening = false;
+    this.stopListenCheck();
     if (!client) return;
     client.removeAllListeners();
     try {

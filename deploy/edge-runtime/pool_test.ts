@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { parseJob } from './protocol.ts';
-import { capacityFor, egressEnv, PoolSaturatedError, WorkerPool } from './pool.ts';
+import { capacityFor, egressEnv, PoolSaturatedError, wholeNumber, WorkerPool } from './pool.ts';
 
 function job(code: string, extra: Record<string, unknown> = {}) {
   return parseJob({ code, limits: { memoryLimitMb: 128, timeoutMs: 5000 }, ...extra });
@@ -244,11 +244,62 @@ Deno.test({
       `export default async () => { const held = new Uint8Array(110 * 1024 * 1024).fill(1); await new Promise(r => setTimeout(r, 1500)); return new Response(String(held.length)); };`,
     ));
     assert(large.error?.includes('150 MB'), `got: ${large.error}`);
+    assertEquals(large.overCapacity, true);
     assertEquals((await small).response?.body, 'small');
     assertEquals(pool.stats().overBudget, 1);
   } finally {
     await pool.shutdown();
   }
+});
+
+Deno.test('serves waiting calls in order, also when each has to replace an idle worker', async () => {
+  const pool = new WorkerPool({ maxWorkers: 1 });
+  try {
+    const order: string[] = [];
+    const calls = ['a', 'b', 'c', 'd', 'e'].map(async (name) => {
+      await pool.run(slow(name, 20));
+      order.push(name);
+    });
+    await Promise.all(calls);
+    assertEquals(order, ['a', 'b', 'c', 'd', 'e']);
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test({
+  name: 'stops an idle worker first, and spares the running one when that is enough',
+  ignore: Deno.build.os !== 'linux',
+}, async () => {
+  const pool = new WorkerPool({ maxWorkers: 2, memoryBudgetMb: 170 });
+  try {
+    await pool.run(slow('idle', 1));
+    const grown = await pool.run(job(
+      `export default async () => { const held = new Uint8Array(40 * 1024 * 1024).fill(1); await new Promise(r => setTimeout(r, 600)); return new Response(String(held.length)); };`,
+    ));
+    assertEquals(grown.error, null);
+    assertEquals(pool.stats().overBudget, 0);
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test('shutdown refuses the waiting calls and leaves no process behind', async () => {
+  const pool = new WorkerPool({ maxWorkers: 1 });
+  const running = pool.run(slow('running', 5000));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const waiting = assertRejects(() => pool.run(slow('waiting', 1)), PoolSaturatedError);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await pool.shutdown();
+  await waiting;
+  assert((await running).error);
+  const { running: busy, idle, queued } = pool.stats();
+  assertEquals([busy, idle, queued], [0, 0, 0]);
+});
+
+Deno.test('ignores a limit that is not a whole number', () => {
+  assertEquals(['8', '0', '', undefined, '-1', '1.5', 'many'].map((raw) => wholeNumber(raw, 1, 6)), [8, 6, 6, 6, 6, 6, 6]);
+  assertEquals(wholeNumber('0', 0, 64), 0);
 });
 
 Deno.test('sizes itself to its container', () => {

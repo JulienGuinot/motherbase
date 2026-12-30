@@ -49,6 +49,8 @@ export interface SandboxResult {
   durationMs: number;
   /** The runtime had no process free and refused the call: the function did not run. */
   saturated?: true;
+  /** Stopped part-way because the functions together were out of memory. It may have had effects. */
+  overCapacity?: true;
   /**
    * Present when the function used the `(req: Request) => Response` shape. The
    * caller sends it verbatim: a webhook handler that answers 400 has to reach

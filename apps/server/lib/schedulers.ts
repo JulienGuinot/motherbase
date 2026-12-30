@@ -40,6 +40,8 @@ export class QueuePoller {
   private timer: NodeJS.Timeout | null = null;
   private delayMs = BUSY_POLL_MS;
   private started = false;
+  private running = false;
+  private woken = false;
 
   constructor(private readonly options: QueuePollerOptions) {}
 
@@ -55,6 +57,7 @@ export class QueuePoller {
 
   stop(): void {
     this.started = false;
+    this.woken = false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
@@ -63,23 +66,32 @@ export class QueuePoller {
   wake(): void {
     if (!this.started) return;
     this.delayMs = BUSY_POLL_MS;
-    void this.tick();
+    // The pass under way may have looked already: run another one after it.
+    if (this.running) this.woken = true;
+    else void this.tick();
   }
 
   private async tick(): Promise<void> {
     let idle = false;
+    this.running = true;
     try {
       idle = !(await this.options.pass());
     } catch (error) {
       this.options.onError(error);
+    } finally {
+      this.running = false;
     }
     if (!this.started) return;
+    if (this.woken) {
+      this.woken = false;
+      return this.tick();
+    }
     const backOff = idle && (this.options.mayBackOff?.() ?? true);
     this.delayMs = backOff ? Math.min(this.delayMs * 2, IDLE_POLL_MS) : BUSY_POLL_MS;
     this.arm();
   }
 
-  /** One timer at a time, also when `wake` ran during a pass. */
+  /** One timer at a time. */
   private arm(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.tick(), this.delayMs);
