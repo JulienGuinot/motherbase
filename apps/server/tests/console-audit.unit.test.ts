@@ -177,6 +177,7 @@ describe('operator audit routes and instrumentation', () => {
       findById: vi.fn().mockResolvedValue(actor),
       verifyPassword: vi.fn().mockResolvedValue(true),
       setPassword: vi.fn().mockResolvedValue(actor),
+      revokeOtherSessions: vi.fn(),
     };
     const password = await request(platformApp(audit, actor, { users }))
       .post('/api/platform/account/password')

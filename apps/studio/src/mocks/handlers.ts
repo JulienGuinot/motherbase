@@ -203,21 +203,31 @@ export const handlers: HttpHandler[] = [
   // First, so a feature module can answer a path the generic handlers below also match.
   ...realtimeLogsHandlers,
   // ── Auth ────────────────────────────────────────────────────────────────
-  http.post('/api/platform/login', () => ok({ token: 'mock-platform-token' })),
-  http.post('/api/auth/refresh', () => ok({ accessToken: 'mock-access', refreshToken: 'mock-refresh' })),
-  http.get('/api/auth/list-sessions', () =>
-    okRaw([
-      {
-        id: 'session-current',
-        token: 'mock-access',
-        userId: 'pu_2',
-        createdAt: new Date(Date.now() - 3_600_000).toISOString(),
-        updatedAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-        ipAddress: '127.0.0.1',
-        userAgent: 'Motherbase mock browser',
-      },
-    ])
+  http.post('/api/platform/login', () => ok({ mustChangePassword: false })),
+  http.post('/api/auth/sign-out', () => okRaw({ success: true })),
+  http.get('/api/platform/account/sessions', () =>
+    ok({
+      sessions: [
+        {
+          id: 'session-current',
+          current: true,
+          createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+          updatedAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+          ipAddress: '127.0.0.1',
+          userAgent: 'Motherbase mock browser',
+        },
+        {
+          id: 'session-laptop',
+          current: false,
+          createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+          updatedAt: new Date(Date.now() - 7_200_000).toISOString(),
+          expiresAt: new Date(Date.now() + 500_000_000).toISOString(),
+          ipAddress: '203.0.113.7',
+          userAgent: 'Firefox on Linux',
+        },
+      ],
+    })
   ),
   // Better Auth session shape, read by the 2FA panel and the session guards.
   http.get('/api/auth/get-session', () =>
@@ -230,8 +240,8 @@ export const handlers: HttpHandler[] = [
       user: { id: 'pu_2', email: 'admin@example.com', name: 'Mock admin', twoFactorEnabled: false },
     })
   ),
-  http.post('/api/auth/revoke-session', () => okRaw({ status: true })),
-  http.post('/api/auth/revoke-other-sessions', () => okRaw({ status: true })),
+  http.delete('/api/platform/account/sessions/:id', () => ok({ revoked: true })),
+  http.delete('/api/platform/account/sessions', () => ok({ revoked: true })),
 
   // ── Platform (console / multi-project) ──────────────────────────────────
   http.get('/api/platform/projects', () => ok(fx.projects)),

@@ -1,6 +1,7 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { errorMessage } from '../../lib/errors';
 import type { LogBuffer } from '../../lib/log-buffer';
+import { isBrowserRequest } from '../lib/browser-session';
 import type { AuthInstance } from '../auth/instance';
 import { burnPasswordCheck } from '../auth/password';
 import type { AuditStore } from '../services/audit.service';
@@ -93,7 +94,8 @@ export function platformLoginHandler(deps: LoginDeps): RequestHandler {
       }
       recordLoginAudit(deps, req, user, 'authenticated');
       deps.logs.push({ level: 'info', source: 'console', message: `platform login ${user.email}` });
-      return res.status(200).json({ success: true, data: { token, mustChangePassword: user.mustChangePassword } });
+      const credentials = isBrowserRequest(req.headers) ? {} : { token };
+      return res.status(200).json({ success: true, data: { ...credentials, mustChangePassword: user.mustChangePassword } });
     } catch {
       recordLoginAudit(deps, req, user, 'authentication_error');
       deps.logs.push({ level: 'error', source: 'console', message: 'platform authentication failed' });

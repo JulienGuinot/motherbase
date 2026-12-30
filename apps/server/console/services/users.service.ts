@@ -78,6 +78,15 @@ interface ConsoleAuthDatabase {
   transaction<T>(operation: () => T): () => T;
 }
 
+export interface OperatorSession {
+  id: string;
+  createdAt: Date;
+  updatedAt: Date;
+  expiresAt: Date;
+  ipAddress: string | null;
+  userAgent: string | null;
+}
+
 export class PlatformUsersService {
   private ctxPromise: Promise<Ctx> | null = null;
 
@@ -310,6 +319,36 @@ export class PlatformUsersService {
     if (!(await ctx.internalAdapter.findUserById(id))) return false;
     await ctx.internalAdapter.deleteUserSessions(id);
     return true;
+  }
+
+  /** Signed-in devices, without the tokens that would let a reader use them. */
+  async listSessions(userId: string): Promise<OperatorSession[]> {
+    const sessions = await (await this.ctx()).internalAdapter.listSessions(userId);
+    return sessions.map(({ id, createdAt, updatedAt, expiresAt, ipAddress, userAgent }) => ({
+      id,
+      createdAt,
+      updatedAt,
+      expiresAt,
+      ipAddress: ipAddress ?? null,
+      userAgent: userAgent ?? null,
+    }));
+  }
+
+  /** Sign out one device of this user. False when it is not one of theirs. */
+  async revokeSession(userId: string, sessionId: string): Promise<boolean> {
+    const { internalAdapter } = await this.ctx();
+    const session = (await internalAdapter.listSessions(userId)).find(s => s.id === sessionId);
+    if (!session) return false;
+    await internalAdapter.deleteSession(session.token);
+    return true;
+  }
+
+  /** Sign out every device of this user but the one asking. */
+  async revokeOtherSessions(userId: string, keepSessionId: string | undefined): Promise<void> {
+    const { internalAdapter } = await this.ctx();
+    for (const session of await internalAdapter.listSessions(userId)) {
+      if (session.id !== keepSessionId) await internalAdapter.deleteSession(session.token);
+    }
   }
 
   /** Verify a plaintext password against the user's stored credential hash. */

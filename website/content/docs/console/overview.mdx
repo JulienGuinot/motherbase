@@ -70,6 +70,19 @@ Console auth is Better Auth over its own SQLite store under `projectsDir` (`cons
 
 Two-factor handling is deliberate: the bearer plugin's after-hook runs before the twoFactor plugin's, so `set-auth-token` can be present but already invalidated. The adapter trusts the authoritative body flag `twoFactorRedirect`, not the header, and treats a missing token as a second-factor challenge rather than leaking a tokenless success. The UI then posts the TOTP code to `/api/auth/two-factor/verify-totp`.
 
+### The browser session
+
+Studio is signed in by an `HttpOnly` cookie (`Secure` in prod mode) and never holds the session
+token: `browser-session.ts` removes it from every answer to a browser, which it recognises by
+the `Sec-Fetch-Site` header. The CLI does not send that header, gets the token and uses it as a
+bearer. A write made with the cookie is refused when it comes from another origin, sibling
+subdomains included. `requireSession` relays the cookie Better Auth renews, so a session in use
+does not end a week after the login.
+
+`GET /api/platform/account/sessions` lists the caller's own sessions by id, and `DELETE` on it
+(or on one id) signs out the others (or that one). Changing your password signs out your other
+sessions.
+
 Every login attempt — success, invalid credentials, disabled account, second-factor pending, or an authentication error — is written to the [audit log](/docs/console/audit-log/).
 
 ## Middleware and limits

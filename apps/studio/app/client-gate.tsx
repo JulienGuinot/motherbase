@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { auth } from '@/shared/lib/auth';
 
 const MOCK = process.env.NEXT_PUBLIC_MOCK === '1';
 
@@ -21,8 +22,8 @@ function useIsClient(): boolean {
  * server rendering them would throw. Gating once here beats guarding every
  * provider, and the rendered result is the same empty shell the SPA shipped.
  *
- * In mock mode (npm run studio:mock) the gate also waits for MSW: a fake token
- * is seeded so the auth guards pass without a backend, and nothing renders
+ * In mock mode (npm run studio:mock) the gate also waits for MSW, and marks the
+ * browser signed in so the auth guards pass without a backend, and nothing renders
  * until the worker intercepts, otherwise the first queries escape the mock.
  */
 export function ClientGate({ children }: { children: ReactNode }) {
@@ -53,10 +54,7 @@ export function ClientGate({ children }: { children: ReactNode }) {
         onUnhandledRequest: 'warn',
         serviceWorker: { url: '/studio/mockServiceWorker.js', options: { scope: '/' } },
       });
-      if (!localStorage.getItem('console.accessToken')) {
-        localStorage.setItem('console.accessToken', 'mock-access');
-        localStorage.setItem('console.refreshToken', 'mock-refresh');
-      }
+      auth.signedIn({ mustChangePassword: false });
       if (!cancelled) setMockReady(true);
     })();
 

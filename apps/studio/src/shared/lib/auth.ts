@@ -1,9 +1,15 @@
-const ACCESS_KEY = 'console.accessToken';
-const REFRESH_KEY = 'console.refreshToken';
+/**
+ * What this browser remembers about its session. The credential itself is an
+ * HttpOnly cookie that no script can read; this only says whether to show the
+ * login page, and the server checks the cookie on every request.
+ */
+const SIGNED_IN_KEY = 'console.signedIn';
 const PASSWORD_CHANGE_KEY = 'console.mustChangePassword';
 // Why the last sign-out happened, so the login screen can say so instead of
 // appearing for no visible reason mid-task. Read once, then discarded.
 const SIGN_OUT_REASON_KEY = 'console.signedOutReason';
+/** Where releases up to 1.6 kept the session token, readable by any script. */
+const LEGACY_TOKEN_KEYS = ['console.accessToken', 'console.refreshToken'];
 
 export type SignOutReason = 'expired';
 
@@ -17,25 +23,25 @@ function writeStorage(key: string, value: string | null): void {
   else localStorage.setItem(key, value);
 }
 
-let accessToken: string | null = readStorage(ACCESS_KEY);
-let passwordChangeRequired = readStorage(PASSWORD_CHANGE_KEY) === 'true';
-
-interface AuthSessionOptions {
-  mustChangePassword?: boolean;
+/** Those releases also got the cookie at login, so their session carries on. */
+function dropLegacyTokens(): boolean {
+  const had = LEGACY_TOKEN_KEYS.some(key => readStorage(key) !== null);
+  for (const key of LEGACY_TOKEN_KEYS) writeStorage(key, null);
+  if (had) writeStorage(SIGNED_IN_KEY, 'true');
+  return had;
 }
 
+let signedIn = dropLegacyTokens() || readStorage(SIGNED_IN_KEY) === 'true';
+let passwordChangeRequired = readStorage(PASSWORD_CHANGE_KEY) === 'true';
+
 export const auth = {
-  getAccess: () => accessToken,
-  getRefresh: () => readStorage(REFRESH_KEY),
   mustChangePassword: () => passwordChangeRequired,
-  set(access: string, refresh?: string, options?: AuthSessionOptions) {
-    accessToken = access;
-    writeStorage(ACCESS_KEY, access);
-    if (refresh) writeStorage(REFRESH_KEY, refresh);
-    if (options?.mustChangePassword !== undefined) {
-      passwordChangeRequired = options.mustChangePassword;
-      writeStorage(PASSWORD_CHANGE_KEY, passwordChangeRequired ? 'true' : null);
-    }
+  /** The server just set the session cookie. */
+  signedIn(options: { mustChangePassword: boolean }) {
+    signedIn = true;
+    passwordChangeRequired = options.mustChangePassword;
+    writeStorage(SIGNED_IN_KEY, 'true');
+    writeStorage(PASSWORD_CHANGE_KEY, passwordChangeRequired ? 'true' : null);
   },
   requirePasswordChange() {
     passwordChangeRequired = true;
@@ -46,10 +52,9 @@ export const auth = {
     writeStorage(PASSWORD_CHANGE_KEY, null);
   },
   clear(reason?: SignOutReason) {
-    accessToken = null;
+    signedIn = false;
     passwordChangeRequired = false;
-    writeStorage(ACCESS_KEY, null);
-    writeStorage(REFRESH_KEY, null);
+    writeStorage(SIGNED_IN_KEY, null);
     writeStorage(PASSWORD_CHANGE_KEY, null);
     writeStorage(SIGN_OUT_REASON_KEY, reason ?? null);
   },
@@ -59,5 +64,5 @@ export const auth = {
     writeStorage(SIGN_OUT_REASON_KEY, null);
     return reason === 'expired' ? reason : null;
   },
-  isAuthed: () => Boolean(accessToken),
+  isAuthed: () => signedIn,
 };

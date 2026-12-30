@@ -33,6 +33,13 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
 - An idle project sends about 97% fewer queue queries to Postgres. New work is
   still picked up at once; the retry of a failed one can start later than before.
 - Studio: the Realtime inspector no longer polls behind the page's other tabs.
+- Security: Studio signs in with an `HttpOnly` cookie and no longer keeps the
+  session token in `localStorage`, where any injected script could read it.
+  Tokens stored by earlier releases are erased, without signing you out. The CLI
+  and MCP still use a token. In prod mode the Console now needs HTTPS in the
+  browser: its cookie is `Secure`.
+- Security: signing out of Studio ends the session on the server, and changing
+  your password signs out your other sessions.
 
 ## [1.6.0] - 2026-12-30
 

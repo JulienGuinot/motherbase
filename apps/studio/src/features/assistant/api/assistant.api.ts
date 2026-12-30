@@ -1,4 +1,4 @@
-import { api, ensureAccessToken, refreshAccessToken, withProjectPrefix } from '@/shared/lib/api';
+import { api, sessionExpired, withProjectPrefix } from '@/shared/lib/api';
 
 export interface PageContext {
   project: string;
@@ -70,20 +70,17 @@ function resolveUrl(threadId: string): string {
   return `/api${withProjectPrefix(`/admin/ai/threads/${threadId}/resolve`)}`;
 }
 
-function ssePost(url: string, body: unknown, token: string | null, signal?: AbortSignal): Promise<Response> {
+function ssePost(url: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   return fetch(url, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
   });
 }
 
 /** Shared by streamChat and streamResolve: both hit a text/event-stream POST
- *  route and need the same 401-refresh-and-replay and frame parsing. */
+ *  route and need the same frame parsing. */
 async function streamSse(
   url: string,
   body: unknown,
@@ -92,18 +89,7 @@ async function streamSse(
 ): Promise<void> {
   let res: Response;
   try {
-    res = await ssePost(url, body, await ensureAccessToken(), signal);
-    // The axios instance refreshes and replays on 401 for the whole Studio;
-    // this stream cannot go through it (SSE), so it has to do the same itself.
-    // Without this the chat answers "Request failed (401)" from the moment the
-    // access token expires while every other screen refreshes silently, and
-    // the user reads "the assistant is broken", not "my session expired".
-    // POSTing a chat message twice is safe: nothing is persisted until the
-    // request is authorised.
-    if (res.status === 401) {
-      const access = await refreshAccessToken();
-      if (access) res = await ssePost(url, body, access, signal);
-    }
+    res = await ssePost(url, body, signal);
   } catch (err) {
     // stop() aborts before the response arrives just as legitimately as during
     // the read; report it the same way that path does.
@@ -115,6 +101,10 @@ async function streamSse(
     onEvent({ type: 'done', stopReason: 'error' });
     return;
   }
+
+  // The axios instance does this for every other request; an SSE stream cannot
+  // go through it, and the chat would answer "Request failed (401)".
+  if (res.status === 401) sessionExpired();
 
   if (!res.ok || !res.body) {
     const detail = res.ok ? 'The server sent no stream' : await res.text().catch(() => '');

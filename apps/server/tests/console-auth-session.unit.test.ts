@@ -5,7 +5,13 @@ function res() {
   const r: any = {};
   r.status = vi.fn(() => r);
   r.json = vi.fn(() => r);
+  r.append = vi.fn(() => r);
   return r;
+}
+
+/** What Better Auth answers with `returnHeaders`: the session and the cookies it set. */
+function answers(session: unknown, headers = new Headers()) {
+  return async () => ({ response: session, headers });
 }
 
 describe('requireSession', () => {
@@ -14,7 +20,7 @@ describe('requireSession', () => {
   });
 
   it('401s when there is no session', async () => {
-    const auth: any = { api: { getSession: vi.fn(async () => null) } };
+    const auth: any = { api: { getSession: vi.fn(answers(null)) } };
     const mw = requireSession(auth, async () => []);
     const r = res(); const next = vi.fn();
     await mw({ headers: {} } as any, r, next);
@@ -23,7 +29,7 @@ describe('requireSession', () => {
   });
 
   it('attaches SessionUser with role and derived projects', async () => {
-    const auth: any = { api: { getSession: vi.fn(async () => ({ user: { id: 'u1', email: 'a@b.c', role: 'admin' } })) } };
+    const auth: any = { api: { getSession: vi.fn(answers({ user: { id: 'u1', email: 'a@b.c', role: 'admin' } })) } };
     const mw = requireSession(auth, async (id) => (id === 'u1' ? ['proj-a'] : []));
     const req: any = { headers: {} }; const r = res(); const next = vi.fn();
     await mw(req, r, next);
@@ -37,10 +43,19 @@ describe('requireSession', () => {
     });
   });
 
+  it('hands the renewed cookie to the browser when Better Auth extends the session', async () => {
+    const renewed = new Headers([['set-cookie', 'console.session_token=t; HttpOnly'], ['set-cookie', 'b=2']]);
+    const auth: any = { api: { getSession: answers({ user: { id: 'u1' }, session: { id: 's1' } }, renewed) } };
+    const req: any = { headers: {} }; const r = res();
+    await requireSession(auth, async () => [])(req, r, vi.fn());
+    expect(r.append.mock.calls).toEqual([['Set-Cookie', 'console.session_token=t; HttpOnly'], ['Set-Cookie', 'b=2']]);
+    expect(req.user.sessionId).toBe('s1');
+  });
+
   it('blocks business routes before loading projects when password rotation is required', async () => {
     const auth: any = {
       api: {
-        getSession: vi.fn(async () => ({
+        getSession: vi.fn(answers({
           user: { id: 'u-rotation', email: 'rotate@x.z', role: 'owner', mustChangePassword: true },
         })),
       },
@@ -62,7 +77,7 @@ describe('requireSession', () => {
   it('allows the password endpoint without loading project memberships', async () => {
     const auth: any = {
       api: {
-        getSession: vi.fn(async () => ({
+        getSession: vi.fn(answers({
           user: { id: 'u-rotation', email: 'rotate@x.z', role: 'owner', mustChangePassword: true },
         })),
       },
@@ -82,7 +97,7 @@ describe('requireSession', () => {
   });
 
   it('defaults an absent role to read-only', async () => {
-    const auth: any = { api: { getSession: vi.fn(async () => ({ user: { id: 'u2', email: 'x@y.z' } })) } };
+    const auth: any = { api: { getSession: vi.fn(answers({ user: { id: 'u2', email: 'x@y.z' } })) } };
     const mw = requireSession(auth, async () => []);
     const req: any = { headers: {} }; const r = res(); const next = vi.fn();
     await mw(req, r, next);
@@ -90,7 +105,7 @@ describe('requireSession', () => {
   });
 
   it('401s a disabled user even with a valid session', async () => {
-    const auth: any = { api: { getSession: vi.fn(async () => ({ user: { id: 'u3', email: 'd@x.z', role: 'member', disabled: true } })) } };
+    const auth: any = { api: { getSession: vi.fn(answers({ user: { id: 'u3', email: 'd@x.z', role: 'member', disabled: true } })) } };
     const mw = requireSession(auth, async () => []);
     const req: any = { headers: {} }; const r = res(); const next = vi.fn();
     await mw(req, r, next);
@@ -99,7 +114,7 @@ describe('requireSession', () => {
   });
 
   describe('a write made with the session cookie', () => {
-    const auth: any = { api: { getSession: async () => ({ user: { id: 'u1', email: 'a@b.c', role: 'owner' } }) } };
+    const auth: any = { api: { getSession: answers({ user: { id: 'u1', email: 'a@b.c', role: 'owner' } }) } };
     const mw = requireSession(auth, async () => [], ['https://studio.example']);
     const send = async (headers: Record<string, string>, method = 'POST') => {
       const r = res(); const next = vi.fn();

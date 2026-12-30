@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseSseChunk, streamChat } from './assistant.api';
-import { ensureAccessToken, refreshAccessToken } from '@/shared/lib/api';
+import { sessionExpired } from '@/shared/lib/api';
 
 // The stream cannot go through the axios instance (SSE), so it repeats the
 // interceptor's refresh-and-replay itself. Stub the two helpers it borrows.
 vi.mock('@/shared/lib/api', () => ({
   api: {},
   withProjectPrefix: (url: string) => url,
-  ensureAccessToken: vi.fn(async () => 'access-1'),
-  refreshAccessToken: vi.fn(async () => 'access-2'),
+  sessionExpired: vi.fn(),
 }));
 
 describe('parseSseChunk', () => {
@@ -108,55 +107,18 @@ describe('streamChat', () => {
     vi.unstubAllGlobals();
   });
 
-  it('refreshes and replays once on a 401 instead of reporting "Request failed (401)"', async () => {
-    const body = new ReadableStream<Uint8Array>({
-      start(c) {
-        c.enqueue(new TextEncoder().encode('data: {"type":"done","stopReason":"end_turn"}\n\n'));
-        c.close();
-      },
-    });
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: false, status: 401, text: async () => 'expired' } as never)
-      .mockResolvedValueOnce({ ok: true, status: 200, body } as never);
+  it('sends no credential of its own, and signs out on a 401', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 401, text: async () => 'expired' } as never);
     vi.stubGlobal('fetch', fetchMock);
 
     const seen: any[] = [];
     await streamChat({ message: 'hi', context: { project: 'demo', route: '/' } }, e => seen.push(e));
 
-    expect(refreshAccessToken).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    // The replay carries the fresh token, not the expired one.
-    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer access-1');
-    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer access-2');
-    expect(seen).toEqual([{ type: 'done', stopReason: 'end_turn' }]);
-    vi.unstubAllGlobals();
-  });
-
-  it('does not replay a 401 when the session is really gone', async () => {
-    vi.mocked(refreshAccessToken).mockResolvedValueOnce(null);
-    const fetchMock = vi.fn(async () => ({ ok: false, status: 401, text: async () => 'expired' }) as never);
-    vi.stubGlobal('fetch', fetchMock);
-
-    const seen: any[] = [];
-    await streamChat({ message: 'hi', context: { project: 'demo', route: '/' } }, e => seen.push(e));
-
+    // The session cookie goes with the request; there is no token to attach.
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ 'Content-Type': 'application/json' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sessionExpired).toHaveBeenCalledTimes(1);
     expect(seen.at(-1)).toEqual({ type: 'done', stopReason: 'error' });
-    vi.unstubAllGlobals();
-  });
-
-  it('sends the token ensureAccessToken hands it', async () => {
-    vi.mocked(ensureAccessToken).mockResolvedValueOnce(null);
-    // vi.fn() with no signature, like the mock above: an inline arrow with no
-    // parameters types mock.calls as an empty tuple and indexing it fails.
-    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 500, text: async () => 'boom' } as never);
-    vi.stubGlobal('fetch', fetchMock);
-
-    await streamChat({ message: 'hi', context: { project: 'demo', route: '/' } }, () => {});
-
-    // No token, no Authorization header, not `Bearer null`.
-    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBeUndefined();
     vi.unstubAllGlobals();
   });
 
