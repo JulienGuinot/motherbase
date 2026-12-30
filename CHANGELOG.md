@@ -48,6 +48,9 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
   as the superuser, but as `motherbase_api`. A `RESET ROLE` injected into one of
   their queries now reaches no session, key or setting. The role is created on
   upgrade. A function that tests `session_user = 'postgres'` sees the new name.
+- SQL editor: shows the first 1,000 rows of a result instead of loading all of
+  it, which could take the API down, and exports every row as CSV. The API and
+  `motherbase db sql` answer an error for a result over about 16 MB.
 - Storage: a project's disk quota now covers its database, files and local
   backups together, as Studio said. It used to apply to each bucket separately.
   **A project already past its quota has its uploads refused after the upgrade**:

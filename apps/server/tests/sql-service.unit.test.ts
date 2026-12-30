@@ -6,7 +6,7 @@ const RO: SqlMode = { enabled: true, readonly: true };
 const RW: SqlMode = { enabled: true, readonly: false };
 
 function service(rows: any[] = [], affected = 0) {
-  const calls: any = {};
+  const calls: any = { executed: [] };
   const fakePrisma: any = {
     $queryRawUnsafe: async (sql: string) => {
       calls.query = sql;
@@ -14,6 +14,7 @@ function service(rows: any[] = [], affected = 0) {
     },
     $executeRawUnsafe: async (sql: string) => {
       calls.execute = sql;
+      calls.executed.push(sql);
       return affected;
     },
     // Interactive transaction used by read-only execution.
@@ -35,7 +36,7 @@ describe('SqlService.execute', () => {
     expect(res.kind).toBe('read');
     expect(res.columns).toEqual(['id', 'email']);
     expect(res.rows).toHaveLength(1);
-    expect(calls.query).toContain('SELECT');
+    expect(calls.executed.join()).toContain('FOR SELECT id, email FROM users');
   });
 
   it('serializes BigInt values so the result is JSON-safe', async () => {
@@ -80,7 +81,9 @@ describe('SqlService.execute', () => {
   it('opens a READ ONLY transaction for read-only execution', async () => {
     const { svc, calls } = service([{ id: 1 }]);
     await svc.execute('SELECT 1', RO);
-    expect(calls.execute).toBe('SET TRANSACTION READ ONLY');
+    // Before anything of the author's is sent.
+    expect(calls.executed[0]).toBe('SET TRANSACTION READ ONLY');
+    expect(calls.executed[1]).toMatch(/FOR SELECT 1$/);
   });
 
   it('throws 403 when the console is disabled', async () => {

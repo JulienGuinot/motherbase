@@ -182,6 +182,8 @@ describe('RBAC: the SQL editor', () => {
     const body = { sql: 'SELECT 1' };
     expect((await sql(developer).send(body)).body).toEqual({ url: '/api/admin/sql/restricted', body });
     expect((await sql(admin).send(body)).body).toEqual({ url: '/api/admin/sql', body });
+    const exported = await request(app).post('/api/projects/alpha/admin/sql/export').set(auth(tokenFor(developer))).send(body);
+    expect(exported.body).toEqual({ url: '/api/admin/sql/restricted/export', body });
   });
 
   it('refuses the body a plain HTML form sends', async () => {

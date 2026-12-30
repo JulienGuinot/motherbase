@@ -64,11 +64,16 @@ function databaseOn(client: Client): SqlDatabase {
  * Runs `work` on a connection of the restricted role, closed afterwards so that
  * nothing one operator sets on the session reaches the next.
  */
-export async function withRestrictedSql<T>(work: (database: SqlDatabase) => Promise<T>): Promise<T> {
+export function withRestrictedSql<T>(work: (database: SqlDatabase) => Promise<T>): Promise<T> {
+  return withRestrictedClient(client => work(databaseOn(client)));
+}
+
+/** The same connection, for a caller that needs more of `pg` than SqlService does. */
+export async function withRestrictedClient<T>(work: (client: Client) => Promise<T>): Promise<T> {
   await role.ensure();
   const client = await role.connecting(connect);
   try {
-    return await work(databaseOn(client));
+    return await work(client);
   } finally {
     await client.end();
   }

@@ -351,6 +351,7 @@ export function restrictedSqlPath(originalUrl: string): string | null {
   const path = canonicalPath(decodedAdminPath(originalUrl) ?? '');
   if (path === '/sql') return '/api/admin/sql/restricted';
   if (path === '/sql/readonly') return '/api/admin/sql/restricted/readonly';
+  if (path === '/sql/export') return '/api/admin/sql/restricted/export';
   return null;
 }
 

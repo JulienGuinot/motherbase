@@ -42,6 +42,18 @@
     "handler": "sqlRestrictedReadonly"
   },
   {
+    "method": "POST",
+    "path": "/sql/export",
+    "guard": "adminOnly",
+    "handler": "sqlExport"
+  },
+  {
+    "method": "POST",
+    "path": "/sql/restricted/export",
+    "guard": "adminOnly",
+    "handler": "sqlRestrictedExport"
+  },
+  {
     "method": "GET",
     "path": "/schema/table-stats",
     "guard": "adminOnly",

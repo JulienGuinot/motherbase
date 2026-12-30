@@ -5,6 +5,10 @@ export interface SqlResult {
   columns?: string[];
   rows?: DataRow[];
   rowsAffected?: number;
+  /** The query had more rows than `rows` holds. */
+  truncated?: boolean;
+  /** How many it had in all, when the server counted them. */
+  totalRows?: number;
   newRoutes?: Array<{ table: string }>;
   /** Some statement of the batch wrote, even when the last one read. */
   wrote?: boolean;
@@ -17,6 +21,8 @@ export interface SqlTab {
   /** The saved snippet this tab was opened from or saved as, so Save updates it. */
   snippetId?: string;
   result?: SqlResult;
+  /** The SQL `result` came from: the editor's text may have changed since. */
+  ranSql?: string;
   error?: string;
   durationMs?: number;
 }

@@ -5,7 +5,7 @@ import type { Extension } from '@codemirror/state';
 import CodeMirror from '@uiw/react-codemirror';
 import { Download, Play, Plus, Save, WandSparkles, X } from 'lucide-react';
 import { Cell } from '@/features/sql/components/Cell';
-import type { SqlTab } from '@/features/sql/types';
+import type { SqlResult, SqlTab } from '@/features/sql/types';
 import { downloadCSV, downloadJSON } from '@/shared/lib/export';
 import { CodeBlock } from '@/shared/ui/CodeBlock';
 import { SqlModeBadge } from '@/features/sql/components/SqlModeBadge';
@@ -125,12 +125,19 @@ interface SqlWorkspaceProps {
   onSaveSnippet: () => void;
   onRun: () => void;
   onSqlChange: (value: string) => void;
+  onExportAll: () => void;
+  exporting: boolean;
+}
+
+function readCount({ rows = [], truncated, totalRows }: SqlResult): string {
+  if (!truncated) return `${rows.length} rows`;
+  return `First ${rows.length.toLocaleString('en-US')} rows${totalRows ? ` of ${totalRows.toLocaleString('en-US')}` : ', there are more'}`;
 }
 
 export function SqlWorkspace({
   tabs, active, activeId, running, editorExtensions, editorTheme,
   onActiveChange, onCloseTab, onNewTab,
-  onFormat, onSaveSnippet, onRun, onSqlChange,
+  onFormat, onSaveSnippet, onRun, onSqlChange, onExportAll, exporting,
 }: SqlWorkspaceProps) {
   const { height, applyHeight, persistHeight, editorRef, onDragStart } = useEditorHeight();
   const mod = useModKey();
@@ -202,7 +209,7 @@ export function SqlWorkspace({
           <>
             <span className="tabular-nums">
               <span className="dot dot-live mr-2" />
-              {active.result.kind === 'read' ? `${active.result.rows?.length ?? 0} rows` : active.result.kind === 'write' ? `${active.result.rowsAffected ?? 0} affected` : 'no result'}
+              {active.result.kind === 'read' ? readCount(active.result) : active.result.kind === 'write' ? `${active.result.rowsAffected ?? 0} affected` : 'no result'}
             </span>
             {active.durationMs != null && <span className="tabular-nums">· {active.durationMs}ms</span>}
             <span className="hidden sm:inline">· kind: {active.result.kind}</span>
@@ -211,8 +218,16 @@ export function SqlWorkspace({
             )}
             {active.result.kind === 'read' && active.result.rows && active.result.rows.length > 0 && (
               <div className="ml-auto flex shrink-0 gap-1">
-                <button onClick={() => downloadCSV('query.csv', active.result?.columns ?? [], active.result?.rows ?? [])} className="btn btn-ghost"><Download size={11} /> CSV</button>
-                <button onClick={() => downloadJSON('query.json', active.result?.rows)} className="btn btn-ghost"><Download size={11} /> JSON</button>
+                {active.result.truncated ? (
+                  <button onClick={onExportAll} disabled={exporting} className="btn btn-ghost" title="Runs the query again and downloads every row">
+                    <Download size={11} /> {exporting ? 'Exporting…' : 'All rows as CSV'}
+                  </button>
+                ) : (
+                  <>
+                    <button onClick={() => downloadCSV('query.csv', active.result?.columns ?? [], active.result?.rows ?? [])} className="btn btn-ghost"><Download size={11} /> CSV</button>
+                    <button onClick={() => downloadJSON('query.json', active.result?.rows)} className="btn btn-ghost"><Download size={11} /> JSON</button>
+                  </>
+                )}
               </div>
             )}
           </>

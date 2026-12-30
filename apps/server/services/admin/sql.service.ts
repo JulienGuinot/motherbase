@@ -4,6 +4,7 @@ import { formatSqlError } from '../../lib/pg-error';
 import { HttpException } from '../../exceptions/http-exception';
 import { execDdl } from './schema-ddl';
 import { LONG_TRANSACTION, cannotRunInTransaction, isRollback, isTransactionControl } from './sql-script';
+import { canUseCursor, readBounded } from './sql-cursor';
 import { invalidateCatalog } from '../rest-api/catalog';
 import { hasUnsafeReadFunction } from '@motherbase/ai';
 import { env } from '../../config/env';
@@ -236,6 +237,8 @@ const TRANSACTION_CONTROL_ONLY =
   'The batch holds only BEGIN, COMMIT or ROLLBACK: the editor runs every batch in one transaction of its own.';
 const TRANSACTION_CONTROL_SKIPPED =
   'BEGIN and COMMIT were skipped: the batch already ran as one transaction.';
+const RESULT_TOO_LARGE =
+  'The result is too large to return at once. Add a LIMIT, or export it as CSV from the SQL editor.';
 const BATCH_ROLLED_BACK = 'The batch contains ROLLBACK: it ran, then was rolled back. Nothing was committed.';
 
 /** Thrown inside the batch transaction to roll it back while keeping its result. */
@@ -253,11 +256,26 @@ function isDestructiveStatement(sql: string): boolean {
   return DESTRUCTIVE_RE.test(cleaned);
 }
 
+/** The one query an export may run, or a 400 saying why it may not. */
+export function assertExportable(sql: string): string {
+  const statements = splitStatements((sql ?? '').trim());
+  if (statements.length !== 1) throw new HttpException('Export one query at a time.', 400);
+  assertSqlAllowed(statements[0], { enabled: true, readonly: true });
+  if (!canUseCursor(stripLiterals(stripComments(statements[0])))) {
+    throw new HttpException('Only a SELECT, WITH, VALUES or TABLE query can be exported.', 400);
+  }
+  return statements[0];
+}
+
 export interface SqlResult {
   kind: StatementKind;
   columns?: string[];
   rows?: any[];
   rowsAffected?: number;
+  /** The query had more rows than `rows` holds, which only happens when the caller set `maxRows`. */
+  truncated?: boolean;
+  /** How many it had in all, when that was counted. */
+  totalRows?: number;
   /** Populated when DDL creates new tables: lists the generated REST routes. */
   newRoutes?: { table: string; routes: ApiRoute[] }[];
   /**
@@ -295,7 +313,17 @@ export class SqlService extends BaseContext {
     return { enabled: env.CONSOLE_SQL_ENABLED, readonly: editor?.allowWrites === false };
   }
 
-  async execute(sql: string, mode?: SqlMode, database: SqlDatabase = this.di.prisma): Promise<SqlResult> {
+  /**
+   * `maxRows` cuts a longer result short and says so. A caller that does not
+   * pass it may not know to look for that, so a result too large to hold is an
+   * error for it instead.
+   */
+  async execute(
+    sql: string,
+    mode?: SqlMode,
+    database: SqlDatabase = this.di.prisma,
+    { maxRows }: { maxRows?: number } = {}
+  ): Promise<SqlResult> {
     const trimmed = (sql ?? '').trim();
     if (!trimmed) throw new HttpException('Empty SQL', 400);
 
@@ -317,26 +345,23 @@ export class SqlService extends BaseContext {
     // guarantee: any mutation (incl. data-modifying CTEs) is rejected by the DB
     // even if it slips past the static guard above.
     const result = resolvedMode.readonly
-      ? await this.executeReadonly(database, statements)
-      : await this.executeReadWrite(database, statements, rollback);
+      ? await this.executeReadonly(database, statements, maxRows)
+      : await this.executeReadWrite(database, statements, rollback, maxRows);
     if (rollback && !resolvedMode.readonly) (result.warnings ??= []).push(BATCH_ROLLED_BACK);
     else if (control.length) (result.warnings ??= []).push(TRANSACTION_CONTROL_SKIPPED);
     return result;
   }
 
-  private async executeReadonly(database: SqlDatabase, statements: string[]): Promise<SqlResult> {
+  private async executeReadonly(database: SqlDatabase, statements: string[], maxRows?: number): Promise<SqlResult> {
     return database.$transaction(async tx => {
       await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
       let last: SqlResult = { kind: 'empty' };
       for (const stmt of statements) {
         try {
-          const rows = sanitize(await tx.$queryRawUnsafe(stmt));
-          const columns = rows.length ? Object.keys(rows[0]) : [];
-          this.audit(stmt, 'read', rows.length);
-          last = { kind: 'read', columns, rows };
+          last = await this.read(tx, stmt, maxRows);
         } catch (err) {
           this.audit(stmt, 'error', 0, errorMessage(err));
-          throw new HttpException(formatSqlError(err) || 'SQL error', 400);
+          throw err instanceof HttpException ? err : new HttpException(formatSqlError(err) || 'SQL error', 400);
         }
       }
       return last;
@@ -349,7 +374,12 @@ export class SqlService extends BaseContext {
    * The few statements Postgres refuses inside a transaction block run on their
    * own connection, and only as the sole statement of a batch.
    */
-  private async executeReadWrite(database: SqlDatabase, statements: string[], rollback: boolean): Promise<SqlResult> {
+  private async executeReadWrite(
+    database: SqlDatabase,
+    statements: string[],
+    rollback: boolean,
+    maxRows?: number
+  ): Promise<SqlResult> {
     const outside = statements.find(stmt => cannotRunInTransaction(stripComments(stmt)));
     if (outside) {
       if (statements.length > 1 || rollback) {
@@ -365,7 +395,7 @@ export class SqlService extends BaseContext {
     }
     try {
       const result = await database.$transaction(async tx => {
-        const ran = await this.runWrites(tx, statements);
+        const ran = await this.runWrites(tx, statements, maxRows);
         if (rollback) throw new RollbackBatch(ran);
         return ran;
       }, LONG_TRANSACTION);
@@ -384,7 +414,7 @@ export class SqlService extends BaseContext {
     }
   }
 
-  private async runWrites(executor: SqlExecutor, statements: string[]): Promise<SqlResult> {
+  private async runWrites(executor: SqlExecutor, statements: string[], maxRows?: number): Promise<SqlResult> {
     let last: SqlResult = { kind: 'empty' };
     const allNewRoutes: { table: string; routes: ApiRoute[] }[] = [];
     const warnings: string[] = [];
@@ -394,10 +424,7 @@ export class SqlService extends BaseContext {
       const kind = classifyStatement(stmt);
       try {
         if (kind === 'read') {
-          const rows = sanitize(await executor.$queryRawUnsafe(stmt));
-          const columns = rows.length ? Object.keys(rows[0]) : [];
-          this.audit(stmt, 'read', rows.length);
-          last = { kind, columns, rows };
+          last = await this.read(executor, stmt, maxRows);
         } else {
           if (isDestructiveStatement(stmt)) {
             const keyword = stripComments(stmt).trim().split(/\s+/)[0].toUpperCase();
@@ -427,7 +454,7 @@ export class SqlService extends BaseContext {
         }
       } catch (err) {
         this.audit(stmt, 'error', 0, errorMessage(err));
-        throw new HttpException(formatSqlError(err) || 'SQL error', 400);
+        throw err instanceof HttpException ? err : new HttpException(formatSqlError(err) || 'SQL error', 400);
       }
     }
 
@@ -435,6 +462,22 @@ export class SqlService extends BaseContext {
     if (warnings.length) last.warnings = warnings;
     if (wrote) last.wrote = true;
     return last;
+  }
+
+  private async read(executor: SqlExecutor, stmt: string, maxRows?: number): Promise<SqlResult> {
+    const code = stripLiterals(stripComments(stmt));
+    const result = canUseCursor(code)
+      ? await readBounded(executor, stmt, maxRows ?? Infinity, code.includes('('))
+      : { rows: await executor.$queryRawUnsafe<Record<string, unknown>[]>(stmt), truncated: false };
+    if (result.truncated && maxRows === undefined) throw new HttpException(RESULT_TOO_LARGE, 413);
+    const rows = sanitize(result.rows);
+    this.audit(stmt, 'read', rows.length);
+    return {
+      kind: 'read',
+      columns: rows.length ? Object.keys(rows[0]) : [],
+      rows,
+      ...(result.truncated ? { truncated: true, totalRows: result.totalRows } : {}),
+    };
   }
 
   private audit(sql: string, outcome: string, count: number, message?: string) {

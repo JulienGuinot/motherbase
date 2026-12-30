@@ -66,8 +66,10 @@ Source: `apps/server/controllers/admin/admin-core.controller.ts`
 | `GET` | `/api/admin/connect-info` | `connectInfo` | `adminOnly` |
 | `GET` | `/api/admin/session` | `session` | `adminOnly` |
 | `POST` | `/api/admin/sql` | `sql` | `adminOnly` |
+| `POST` | `/api/admin/sql/export` | `sqlExport` | `adminOnly` |
 | `POST` | `/api/admin/sql/readonly` | `sqlReadonly` | `adminOnly` |
 | `POST` | `/api/admin/sql/restricted` | `sqlRestricted` | `adminOnly` |
+| `POST` | `/api/admin/sql/restricted/export` | `sqlRestrictedExport` | `adminOnly` |
 | `POST` | `/api/admin/sql/restricted/readonly` | `sqlRestrictedReadonly` | `adminOnly` |
 | `GET` | `/api/admin/tables` | `tables` | `adminOnly` |
 

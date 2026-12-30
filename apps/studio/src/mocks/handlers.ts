@@ -658,12 +658,18 @@ export const handlers: HttpHandler[] = [
   ...admin('post', '/sql', async ({ request }) => {
     const body = (await request.json().catch(() => ({}))) as { sql?: string };
     const sql = (body.sql ?? '').trim().toLowerCase();
+    if (sql.includes('generate_series')) {
+      const rows = Array.from({ length: 1000 }, (_, i) => ({ n: i + 1 }));
+      return ok({ kind: 'read', columns: ['n'], rows, truncated: true, totalRows: 25_000 });
+    }
     if (sql.startsWith('select')) {
       return ok({ kind: 'read', columns: ['id', 'email', 'role'], rows: fx.rowsByTable.User.slice(0, 5).map(r => ({ id: r.id, email: r.email, role: r.role })) });
     }
     if (!sql) return ok({ kind: 'empty' });
     return ok({ kind: 'write', rowsAffected: 1, newRoutes: [], wrote: true });
   }),
+
+  ...admin('post', '/sql/export', () => new HttpResponse('n\n1\n2\n', { headers: { 'Content-Type': 'text/csv' } })),
 
   // ── RLS / policies ──────────────────────────────────────────────────────
   ...admin('get', '/rls/tables', () => ok(fx.rlsTables)),
