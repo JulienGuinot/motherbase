@@ -49,6 +49,10 @@ const envSchema = z.object({
   // memory-exhaustion DoS surface.
   MAX_UPLOAD_MB: numeric(25),
 
+  // The project's disk quota in GB (its `DISK_GB`), 0 for none: uploads past it
+  // are refused. See services/storage/project-disk.ts.
+  PROJECT_DISK_GB: numeric(0),
+
   // Separate ceiling for uploading a backup file back into BACKUP_DIR. It has
   // to be its own number: a database dump is routinely far larger than the
   // 25 MB tenant-upload limit, and raising that one to fit a backup would

@@ -3,8 +3,9 @@ import { SLUG_RE } from '../../constants/regex.constants';
 import { z } from 'zod';
 
 // Per-project resource quotas. cpu/mem are enforced by docker compose
-// `deploy.resources.limits` via the env vars emitted below; disk is enforced as a
-// MinIO bucket quota by `minio-init` and metered against all the project's volumes.
+// `deploy.resources.limits` via the env vars emitted below; disk is enforced by
+// the API on uploads (`PROJECT_DISK_GB`), with a MinIO bucket quota behind it, and
+// metered against all the project's volumes.
 // The same values are surfaced back to the console for usage-vs-quota metering.
 // cpus are fractional cores, mem is in MiB, disk in GiB.
 export interface ResourceLimits {

@@ -13,7 +13,7 @@ order: 5
 | Console → project API | The Console proxy | `X-Platform-Token` compared to `PLATFORM_SERVICE_TOKEN` in constant time |
 | Client → project API | End users, machines | Better Auth session (cookie or bearer), access token (JWT), API key, or bucket token |
 | API → Postgres (control plane) | Prisma, as owner | Platform tables; RLS not in play |
-| API → Postgres (data plane) | `RlsPool`, as `anon` / `authenticated` / `service_role` | Postgres RLS policies, bypassed only by `service_role` |
+| API → Postgres (data plane) | `RlsPool`, logged in as `motherbase_api`, switched to `anon` / `authenticated` / `service_role` | Postgres RLS policies, bypassed only by `service_role` |
 
 ## Credentials
 
@@ -51,6 +51,15 @@ Prisma (owner role)          RlsPool (anon / authenticated / service_role)
 3. `SELECT set_config('request.jwt.claims', $1, true)` — claims **are** bound as a parameter
 4. `set_config('statement_timeout', …, true)`: 3 s for `anon`, 8 s for `authenticated`, 30 s for `service_role`, unless the caller asked for less
 5. run the caller's work, then `COMMIT` (or `ROLLBACK` when `rollback: true`)
+
+The pool logs in as `motherbase_api`, not as the owner, because `SET LOCAL ROLE` alone is no
+boundary: a `RESET ROLE` injected into a statement returns to the login role. That role can switch to
+the three above and write the realtime and write-capture bookkeeping tables. It reads no session,
+signing key or setting, and creates nothing. The API gives it its password (derived from `JWT_SECRET`)
+and its grants when the pool first opens. If `DATABASE_URL` is not a superuser, the pool uses it directly.
+
+The control plane does stay the owner. Migrations, extensions, Vault, `ALTER SYSTEM`, `pg_dump` and
+restores need it, and they run in the same process: code running inside the API can reach it.
 
 Claims are built by `lib/rls-claims.ts`:
 

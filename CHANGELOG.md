@@ -44,6 +44,14 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
   browser: its cookie is `Secure`.
 - Security: a revoked access token is now refused by every API process on the
   database, not only the one that revoked it.
+- Security: REST, storage policies and realtime no longer connect to PostgreSQL
+  as the superuser, but as `motherbase_api`. A `RESET ROLE` injected into one of
+  their queries now reaches no session, key or setting. The role is created on
+  upgrade. A function that tests `session_user = 'postgres'` sees the new name.
+- Storage: a project's disk quota now covers its database, files and local
+  backups together, as Studio said. It used to apply to each bucket separately.
+  **A project already past its quota has its uploads refused after the upgrade**:
+  raise the quota in Studio first.
 - Realtime: allowed origins changed in Studio now apply to the socket too. It
   only read `CORS_ORIGINS`, at startup.
 - Security: signing out of Studio ends the session on the server, and changing

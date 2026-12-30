@@ -2,6 +2,7 @@ import type IContextContainer from '../context/icontext-container';
 import { applyRateLimitLimits } from '../middlewares/rate-limit';
 import { applyRateLimitRules } from '../middlewares/custom-rate-limit';
 import { applyCaptchaConfig } from '../middlewares/captcha-guard';
+import { dataPlaneRole } from '../lib/rls-pool';
 import { invalidateCatalog } from './rest-api/catalog';
 
 /** Bring what this process derived from a settings group in line with its new values. */
@@ -46,6 +47,7 @@ const GROUPS_WITH_EFFECTS = [
 /** After a restore: nothing this process read from the database describes it any more. */
 export async function reloadFromDatabase(di: IContextContainer): Promise<void> {
   di.SettingsService.forgetAll();
+  if (await dataPlaneRole.manageable()) await dataPlaneRole.renew(); // its grants were in the database that was replaced
   invalidateCatalog();
   for (const group of GROUPS_WITH_EFFECTS) await applySettingsSideEffects(di, group);
   await di.EdgeFunctionSchedulerService.reschedule();

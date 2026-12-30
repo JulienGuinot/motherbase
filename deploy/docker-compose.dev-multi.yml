@@ -83,9 +83,8 @@ services:
       S3_BUCKET: ${S3_BUCKET:-uploads}
       S3_PUBLIC_BUCKET: ${S3_PUBLIC_BUCKET:-public}
       # The project's disk quota (console Resource quotas), enforced here as a
-      # hard MinIO bucket quota: uploads past it are refused. ponytail: each
-      # bucket gets the whole quota, so files can reach 2x in the worst case;
-      # the console meters every volume against the quota and flags the excess.
+      # hard MinIO bucket quota. Each bucket gets the whole of it: a backstop
+      # behind the API, which counts everything together (PROJECT_DISK_GB).
       DISK_GB: ${DISK_GB:-10}
       # mc keeps its config under $HOME; the image's HOME (/) is not writable.
       HOME: /tmp
@@ -215,6 +214,9 @@ services:
       EDGE_INVOKE_TOKEN: ${EDGE_INVOKE_TOKEN:-}
       EDGE_PUBLIC_INVOKE_ENABLED: ${EDGE_PUBLIC_INVOKE_ENABLED:-false}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      # The disk quota over the database, files and backups together. MinIO's own,
+      # set by minio-init, is per bucket.
+      PROJECT_DISK_GB: ${DISK_GB:-10}
     networks:
       internal:
       edge:

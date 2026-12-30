@@ -1,7 +1,11 @@
 import type { PoolClient } from 'pg';
 import { RLS_ROLES } from './rls-claims';
 
-/** Internal bookkeeping only. User-table statements must keep the caller's role. */
+/**
+ * Internal bookkeeping only, as the role the connection logged in with: it can
+ * reach what `dataPlaneRole` is granted in rls-pool.ts. User-table statements
+ * must keep the caller's role.
+ */
 export async function withOwnerRole<T>(
   client: Pick<PoolClient, 'query'>,
   work: () => Promise<T>,

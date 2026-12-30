@@ -253,7 +253,7 @@ function LimitsEditor({
             <HardDrive size={13} style={{ color: 'var(--text-mute)' }} /> Disk
           </div>
           <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-mute)' }}>
-            Database, files and backups together. Uploads are refused past it.
+            Database, files and local backups together. Uploads are refused past it; the database can still grow.
           </div>
           {diskUsed !== undefined && diskGb > 0 && (
             <div className="mt-2 max-w-sm">

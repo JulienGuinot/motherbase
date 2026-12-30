@@ -14,6 +14,7 @@ import { IStorageDriver, type ByteRange } from './storage.types';
 import { buildFileWhere, filePage, type FileListFilters } from './file-query';
 import { LocalStorageDriver } from './local.driver';
 import { S3StorageDriver } from './s3.driver';
+import { ProjectDisk, projectDiskUsage } from './project-disk';
 import { UploadReservationStore } from './upload-reservation.store';
 import { exactSizeStream } from './sized-stream';
 import { logActivity } from '../../lib/activity-log';
@@ -160,7 +161,7 @@ export class StorageService extends BaseContext {
   constructor(di: IContextContainer) {
     super(di);
     this.driver = env.STORAGE_DRIVER === 's3' ? new S3StorageDriver() : new LocalStorageDriver();
-    this.reservations = new UploadReservationStore(di.prisma);
+    this.reservations = new UploadReservationStore(di.prisma, new ProjectDisk(() => projectDiskUsage(di.prisma)));
   }
 
   /** DNS-safe bucket names only; rejects path separators / traversal characters. */
