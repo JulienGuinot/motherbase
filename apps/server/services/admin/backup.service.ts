@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream } from 'fs';
+import { createReadStream, createWriteStream, type Dirent } from 'fs';
 import fs from 'fs/promises';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
@@ -8,11 +8,12 @@ import BaseContext from '../../context/base-context';
 import { env } from '../../config/env';
 import { logActivity } from '../../lib/activity-log';
 import { HttpException } from '../../exceptions/http-exception';
-import { BackupRemote, RemoteBackup } from './backup-remote';
+import { BACKUP_UPLOAD_DIR } from '../../helpers/multer.helper';
+import { BackupRemote, type BackupDestination, type RemoteBackup } from './backup-remote';
+import { loadDump, restoreDump, STAGING_PREFIX } from './backup-restore';
 import { runCommand, toLibpqUrl, type CommandResult } from './pg-command';
-import { neutralizeUnsupportedSettings, PORTABLE_DUMP_SETTINGS } from './dump-compat';
 import { invalidateSigningKeys, revokeAccessTokens } from '../../auth/access-tokens';
-import { readTar, tarStream, type TarStreamEntry } from './tar-writer';
+import { tarFiles, tarStream, type TarStreamEntry } from './tar-writer';
 
 /**
  * What a file in the backup directory actually is, and what can be done to it.
@@ -75,11 +76,18 @@ export class BackupService extends BaseContext {
     return this.di.SettingsService.get<BackupScheduleConfig>('backup.schedule');
   }
 
-  /** True only when offsite is enabled AND an S3 driver is configured. */
+  /** Where offsite copies go, and whether that is a different server from this one. */
+  destination(): BackupDestination {
+    return this.remote.destination();
+  }
+
+  /** Throws a 400 naming the missing permission when offsite copies could not work. */
+  async checkDestination(): Promise<void> {
+    await this.remote.check();
+  }
+
   private async offsiteEnabled(): Promise<boolean> {
-    if (env.STORAGE_DRIVER !== 's3') return false;
-    const cfg = await this.config();
-    return !!cfg.offsite;
+    return (await this.config()).offsite;
   }
 
   /**
@@ -102,9 +110,10 @@ export class BackupService extends BaseContext {
   /** Upload a local dump offsite. Skipped (warn, no throw) when offsite is off. */
   async uploadBackup(localPath: string, key: string): Promise<{ skipped: boolean; key?: string }> {
     if (!(await this.offsiteEnabled())) {
-      logActivity('warn', 'job', '[backup] offsite disabled or STORAGE_DRIVER=local. Skipping upload');
+      logActivity('warn', 'job', '[backup] offsite disabled. Skipping upload');
       return { skipped: true };
     }
+    await this.checkDestination();
     await this.remote.upload(localPath, key);
     return { skipped: false, key };
   }
@@ -120,7 +129,7 @@ export class BackupService extends BaseContext {
   /** Prune offsite backups to `retention`. Skipped (warn, no throw) when off. */
   async pruneRemote(retention: number): Promise<string[]> {
     if (!(await this.offsiteEnabled())) {
-      logActivity('warn', 'job', '[backup] offsite disabled or STORAGE_DRIVER=local. Skipping remote prune');
+      logActivity('warn', 'job', '[backup] offsite disabled. Skipping remote prune');
       return [];
     }
     return this.remote.prune(retention);
@@ -210,46 +219,21 @@ export class BackupService extends BaseContext {
     }
     const file = this.resolveInsideRoot(input.file);
     await this.assertReadable(file);
-    await this.makeDumpPortable(file);
     try {
-      return await this.run('psql', ['--dbname', toLibpqUrl(env.DATABASE_URL), '--set', 'ON_ERROR_STOP=1', '--file', file]);
+      return await restoreDump(file, env.DATABASE_URL, (command, args) => this.run(command, args), {
+        // The way back from restoring the wrong file: the database as it was,
+        // listed with the other dumps.
+        beforeLive: async () => {
+          const { file: before } = await this.backupDatabase(`motherbase-before-restore-${timestamp()}.sql`);
+          logActivity('info', 'job', `[backup] saved the current database as ${before.name} before restoring`);
+        },
+      });
     } finally {
-      // Users, sessions and signing keys may all be other rows now, and a
-      // restore that failed halfway replaced some of them: nothing this process
-      // remembers about access tokens describes the database any more.
+      // Users, sessions and signing keys may all be other rows now: nothing
+      // this process remembers about access tokens describes the database any more.
       invalidateSigningKeys();
       revokeAccessTokens();
     }
-  }
-
-  /**
-   * Comment out preamble `SET` directives the target Postgres will not know.
-   *
-   * The runtime image ships pg_dump 17 (it has to: a Supabase source runs 17)
-   * while a project database runs Postgres 16, and pg_dump writes its own
-   * version's preamble whatever server it dumped. `SET transaction_timeout`
-   * therefore sits on line 13 of every dump this project takes of itself, and
-   * psql --set ON_ERROR_STOP=1 aborts the whole restore on it:
-   *
-   *   ERROR: unrecognized configuration parameter "transaction_timeout"
-   *
-   * Done here rather than in `backupDatabase` so a dump uploaded from another
-   * host is covered too, and shared with `cloneStaging` so both psql --file
-   * paths get it. The directives only restate server defaults, so commenting
-   * the unknown ones out changes nothing about what the dump builds.
-   *
-   * ponytail: reads the dump into memory, like the Supabase import path it
-   * borrows from. Stream the preamble instead if a dump ever outgrows the heap.
-   */
-  private async makeDumpPortable(file: string): Promise<void> {
-    const sql = await fs.readFile(file, 'utf8');
-    // The portable list, not the target's own pg_settings: the restore target
-    // may be another host entirely (cloneStaging), so there is no one catalog
-    // to ask. Erring towards commenting out is safe for these directives.
-    const { sql: rewritten, stripped } = neutralizeUnsupportedSettings(sql, name =>
-      PORTABLE_DUMP_SETTINGS.has(name)
-    );
-    if (stripped.length) await fs.writeFile(file, rewritten, 'utf8');
   }
 
   /**
@@ -267,32 +251,35 @@ export class BackupService extends BaseContext {
 
     const source = this.resolveInsideRoot(input.file);
     await this.assertReadable(source);
-    const entries = readTar(await fs.readFile(source));
-
     const base = input.file.replace(/\.tar$/i, '');
     const outDir = this.resolveInsideRoot(`${base}-extracted`);
     await fs.mkdir(outDir, { recursive: true });
 
     let database: BackupFile | null = null;
     const files: string[] = [];
-    for (const entry of entries) {
-      // Entry names come from an archive; keep them inside the extraction dir.
-      const target = path.resolve(outDir, entry.name);
-      if (target !== outDir && !target.startsWith(outDir + path.sep)) {
-        throw new HttpException(`archive entry escapes the extraction directory: ${entry.name}`, 400);
+    const archive = await fs.open(source, 'r');
+    try {
+      for await (const entry of tarFiles(archive)) {
+        // Entry names come from an archive; keep them inside the extraction dir.
+        const target = path.resolve(outDir, entry.name);
+        if (!target.startsWith(outDir + path.sep)) {
+          throw new HttpException(`archive entry escapes the extraction directory: ${entry.name}`, 400);
+        }
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await pipeline(entry.body(), createWriteStream(target));
+        if (entry.name === 'database.sql') {
+          // Promote the dump to a first-class backup row so Restore can see it.
+          const dump = this.resolveInsideRoot(`${base}-database.sql`);
+          await fs.copyFile(target, dump);
+          database = await this.describe(dump);
+        } else {
+          files.push(entry.name);
+        }
       }
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await fs.writeFile(target, entry.data);
-      if (entry.name === 'database.sql') {
-        // Promote the dump to a first-class backup row so Restore can see it.
-        const dump = this.resolveInsideRoot(`${base}-database.sql`);
-        await fs.writeFile(dump, entry.data);
-        database = await this.describe(dump);
-      } else {
-        files.push(entry.name);
-      }
+    } finally {
+      await archive.close();
     }
-    logActivity('info', 'job', `[backup] extracted ${entries.length} entries from ${input.file}`);
+    logActivity('info', 'job', `[backup] extracted ${files.length + (database ? 1 : 0)} entries from ${input.file}`);
     return { database, files };
   }
 
@@ -398,15 +385,7 @@ export class BackupService extends BaseContext {
     if (input.confirm !== 'CLONE') throw new HttpException('Clone requires confirm=CLONE', 400);
     if (!input.targetDatabaseUrl?.trim()) throw new HttpException('targetDatabaseUrl is required', 400);
     const backup = await this.backupDatabase(`motherbase-clone-${timestamp()}.sql`);
-    await this.makeDumpPortable(backup.file.path);
-    const restore = await this.run('psql', [
-      '--dbname',
-      toLibpqUrl(input.targetDatabaseUrl),
-      '--set',
-      'ON_ERROR_STOP=1',
-      '--file',
-      backup.file.path,
-    ]);
+    const restore = await loadDump(backup.file.path, input.targetDatabaseUrl, (command, args) => this.run(command, args));
     return { backup: backup.file, ...restore };
   }
 
@@ -434,12 +413,29 @@ export class BackupService extends BaseContext {
     const extension = path.extname(base);
     const dest = this.resolveInsideRoot(`motherbase-uploaded-${timestamp()}${extension}`);
     await fs.mkdir(path.dirname(dest), { recursive: true });
-    // copy + unlink, not rename: the multer temp dir is under os.tmpdir() and
-    // is routinely on a different device from BACKUP_DIR, where rename fails
-    // with EXDEV.
-    await fs.copyFile(input.tempPath, dest);
+    // Backup uploads are received inside BACKUP_DIR, so this never crosses a device.
+    await fs.rename(input.tempPath, dest);
     logActivity('info', 'job', `[backup] imported an uploaded ${kind} backup as ${path.basename(dest)}`);
     return this.describe(dest);
+  }
+
+  /**
+   * Delete what an upload or a restore left behind when the process died in the
+   * middle of it. They live in BACKUP_DIR, so unlike /tmp no restart clears them.
+   */
+  async removeAbandonedFiles(olderThanMs = 24 * 3_600_000): Promise<void> {
+    const candidates = async (dir: string, matches: (entry: Dirent) => boolean) => {
+      const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [] as Dirent[]);
+      return entries.filter(matches).map(entry => path.join(dir, entry.name));
+    };
+    const paths = [
+      ...(await candidates(this.root(), entry => entry.isDirectory() && entry.name.startsWith(STAGING_PREFIX))),
+      ...(await candidates(path.join(this.root(), BACKUP_UPLOAD_DIR), entry => entry.isFile())),
+    ];
+    for (const file of paths) {
+      const { mtimeMs } = await fs.stat(file);
+      if (Date.now() - mtimeMs > olderThanMs) await fs.rm(file, { recursive: true, force: true });
+    }
   }
 
   /** Validated, existing path to a local dump, for streaming it back to the operator. */

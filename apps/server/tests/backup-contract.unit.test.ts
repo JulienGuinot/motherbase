@@ -1,6 +1,10 @@
+import { randomUUID } from 'crypto';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { classifyBackup } from '../services/admin/backup.service';
-import { readTar, tarStream, writeTar } from '../services/admin/tar-writer';
+import { readTar, tarFiles, tarStream, writeTar } from '../services/admin/tar-writer';
 
 describe('classifyBackup', () => {
   it('only calls a plain SQL dump restorable', () => {
@@ -132,5 +136,48 @@ describe('tarStream', () => {
       yield { name: 'a', size: 2, body: [Buffer.from('too long')] };
     };
     await expect(collect(tarStream(over()))).rejects.toThrow(/declared 2/);
+  });
+});
+
+describe('tarFiles', () => {
+  async function extract(archive: Buffer): Promise<Array<{ name: string; data: string }>> {
+    const file = path.join(os.tmpdir(), `mb-tar-${randomUUID()}.tar`);
+    await fs.writeFile(file, archive);
+    const handle = await fs.open(file, 'r');
+    try {
+      const entries = [];
+      for await (const entry of tarFiles(handle)) {
+        entries.push({ name: entry.name, data: Buffer.concat(await entry.body().toArray()).toString() });
+      }
+      return entries;
+    } finally {
+      await handle.close();
+      await fs.unlink(file);
+    }
+  }
+  const archive = writeTar([
+    { name: 'database.sql', data: Buffer.from('SELECT 1;') },
+    { name: `storage/docs/${'k'.repeat(300)}`, data: Buffer.from('long') },
+    { name: 'empty', data: Buffer.alloc(0) },
+  ]);
+
+  it('reads back what the writer wrote, long names and empty files included', async () => {
+    expect(await extract(archive)).toEqual([
+      { name: 'database.sql', data: 'SELECT 1;' },
+      { name: `storage/docs/${'k'.repeat(300)}`, data: 'long' },
+      { name: 'empty', data: '' },
+    ]);
+  });
+
+  it('refuses a truncated archive, a damaged header and a link', async () => {
+    await expect(extract(archive.subarray(0, 700))).rejects.toThrow(/truncated/);
+    await expect(extract(archive.subarray(0, archive.length - 1024))).rejects.toThrow(/truncated/);
+    const damaged = Buffer.from(archive);
+    damaged[0] ^= 1;
+    await expect(extract(damaged)).rejects.toThrow(/Corrupt/);
+    const link = Buffer.from(archive);
+    link[148 + 5] += 2; // "0" to "2" (a symlink) raises the checksum by two
+    link[156] = 0x32;
+    await expect(extract(link)).rejects.toThrow(/Unsupported|Corrupt/);
   });
 });

@@ -9,6 +9,24 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
+## [Unreleased]
+
+- Backups: restoring a project backup over a populated database works. It used
+  to stop at `schema "auth" already exists`. It now replaces the database in one
+  transaction, after a trial load in a disposable database and a safety copy,
+  and a failed restore changes nothing.
+- Backups: offsite copies can go to Amazon S3 or any S3-compatible service. The
+  production Compose file forwards the `BACKUP_*` variables, which it did not.
+  Studio shows the destination, whether it is on another server, the last
+  successful backup and why the last run failed.
+- Backups: `offsite` no longer depends on `STORAGE_DRIVER=s3`, and a bucket that
+  cannot be used is refused when offsite is turned on. An install that had
+  `offsite` on without a usable bucket now reports failed runs.
+- Backups: retention only deletes the dumps the schedule wrote. It used to
+  delete any other object in the bucket too.
+- Backups: uploads, restores and archive extraction no longer load the file in
+  memory, nor go through the RAM-backed `/tmp`.
+
 ## [1.6.0] - 2026-12-30
 
 - Edge functions: `motherbase functions deploy` sends a function with its

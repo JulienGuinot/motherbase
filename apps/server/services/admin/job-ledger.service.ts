@@ -342,6 +342,23 @@ export class JobLedgerService extends BaseContext {
     return rows.map(toRun);
   }
 
+  /** When `job` last succeeded, and the error of its newest finished run when that one failed. */
+  async lastOutcome(job: string): Promise<{ lastSuccessAt: string | null; lastError: string | null }> {
+    const [success, latest] = await Promise.all(
+      [`status = 'ok'`, `status <> 'running'`].map(async condition => {
+        const rows = await this.di.prisma.$queryRawUnsafe<any[]>(
+          `SELECT ${COLUMNS} FROM ${TABLE} WHERE job = $1 AND ${condition} ORDER BY started_at DESC LIMIT 1`,
+          job
+        );
+        return rows.map(toRun).at(0);
+      })
+    );
+    return {
+      lastSuccessAt: success ? (success.finishedAt ?? success.startedAt) : null,
+      lastError: latest?.status === 'failed' ? (latest.error ?? 'unknown error') : null,
+    };
+  }
+
   /**
    * The newest `perJob` runs of every job the ledger has seen.
    *

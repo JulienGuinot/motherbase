@@ -190,7 +190,7 @@ docker compose -f deploy/docker-compose.prod.yml \
   --env-file /srv/projects/<name>/.env.prod -p <name> exec api pg_dump --version
 ```
 
-On a native host, set `PG_BIN_DIR` to the directory containing `pg_dump` and `psql`. For offsite failures, verify that `STORAGE_DRIVER=s3`, the private `BACKUP_BUCKET` exists, it differs from `S3_PUBLIC_BUCKET`, and the effective credentials can access it.
+On a native host, set `PG_BIN_DIR` to the directory containing `pg_dump` and `psql`. For offsite failures, the error names the step that failed: listing, writing, reading back, staying private or deleting. Verify that the private `BACKUP_BUCKET` exists, that it differs from the storage buckets, and that the credentials allow that step. Database › Backups shows the destination in effect.
 
 ## Project admin paths return access denied
 

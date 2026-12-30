@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs/promises';
-import os from 'os';
-import path from 'path';
 import { BackupService } from '../services/admin/backup.service';
 import { BackupSchedulerService } from '../services/admin/backup-scheduler.service';
 import { SettingsService } from '../services/settings.service';
@@ -9,7 +7,7 @@ import { SettingsService } from '../services/settings.service';
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 /** AppSetting-backed SettingsService with an in-memory prisma double. */
-function settingsService() {
+function settingsService(checkDestination: () => Promise<void> = async () => {}) {
   const store: Record<string, any> = {};
   const prisma = {
     user: { findUnique: async ({ where }: any) => (where.id === 'u1' ? { id: 'u1' } : null) },
@@ -21,7 +19,7 @@ function settingsService() {
       },
     },
   };
-  return new SettingsService({ prisma } as any);
+  return new SettingsService({ prisma, BackupService: { checkDestination } } as any);
 }
 
 // ── BackupService ────────────────────────────────────────────────────────────
@@ -82,7 +80,7 @@ describe('BackupService remote-op gating', () => {
     // overwrite an existing dump, or walk out of BACKUP_DIR entirely.
     const svc = new BackupService({} as any);
     vi.spyOn(fs, 'mkdir').mockResolvedValue(undefined as any);
-    const copy = vi.spyOn(fs, 'copyFile').mockResolvedValue(undefined as any);
+    const move = vi.spyOn(fs, 'rename').mockResolvedValue(undefined as any);
     vi.spyOn(fs, 'stat').mockResolvedValue({ size: 10, birthtime: new Date(0) } as any);
 
     const saved = await svc.importBackup({ tempPath: '/tmp/abc', originalName: '../../etc/evil.sql' });
@@ -90,7 +88,7 @@ describe('BackupService remote-op gating', () => {
     expect(saved.name).toMatch(/^motherbase-uploaded-.*\.sql$/);
     expect(saved.name).not.toContain('evil');
     expect(saved.restorable).toBe(true); // .sql, so the existing restore path can read it
-    expect(String(copy.mock.calls[0][1])).toContain('motherbase-uploaded-');
+    expect(String(move.mock.calls[0][1])).toContain('motherbase-uploaded-');
     vi.restoreAllMocks();
   });
 
@@ -128,6 +126,7 @@ describe('BackupService remote-op gating', () => {
 function schedulerHarness(config: any) {
   const order: string[] = [];
   const backupService = {
+    removeAbandonedFiles: vi.fn(async () => {}),
     config: vi.fn(async () => config),
     backupDatabase: vi.fn(async () => {
       order.push('backup');
@@ -187,6 +186,13 @@ describe('BackupSchedulerService', () => {
     expect(backupService.pruneRemote).not.toHaveBeenCalled();
   });
 
+  it('still prunes local dumps when the offsite upload fails', async () => {
+    const { sched, backupService, order } = schedulerHarness({ enabled: true, cron: '* * * * *', retention: 3, offsite: true });
+    backupService.uploadBackup.mockRejectedValue(new Error('bucket unreachable'));
+    await expect(sched.runOnce()).rejects.toThrow('bucket unreachable');
+    expect(order).toEqual(['backup', 'pruneLocal']);
+  });
+
   it('fires a backup on the scheduled tick', async () => {
     const { sched, backupService, fire } = schedulerHarness({
       enabled: true,
@@ -244,9 +250,19 @@ describe('backup config via AppSetting + reschedule', () => {
     expect(await settings.source('backup.schedule')).toBe('db');
   });
 
+  it('refuses to turn on offsite copies that cannot be written, and still lets them be turned off', async () => {
+    const settings = settingsService(async () => {
+      throw new Error('bucket unreachable');
+    });
+    const offsite = { cron: '0 5 * * *', retention: 10, offsite: true };
+    await expect(settings.set('backup.schedule', { ...offsite, enabled: true }, 'u1')).rejects.toThrow('bucket unreachable');
+    expect(await settings.source('backup.schedule')).not.toBe('db');
+    await expect(settings.set('backup.schedule', { ...offsite, enabled: false }, 'u1')).resolves.toBeTruthy();
+  });
+
   it('reschedules live when config flips enabled', async () => {
     const settings = settingsService();
-    const backupService = { config: () => settings.get('backup.schedule') };
+    const backupService = { removeAbandonedFiles: async () => {}, config: () => settings.get('backup.schedule') };
     const sched = new BackupSchedulerService({ BackupService: backupService, JobLedgerService: { record: <F>(_job: string, fn: () => Promise<F>) => fn(), note: async () => {} } } as any);
     const stop = vi.fn();
     (sched as any).scheduler = { schedule: (_e: string, _fn: () => void) => ({ stop }) };
@@ -258,41 +274,5 @@ describe('backup config via AppSetting + reschedule', () => {
     await settings.set('backup.schedule', { enabled: true, cron: '* * * * *', retention: 3, offsite: false }, 'u1');
     await sched.reschedule();
     expect(sched.isScheduled()).toBe(true);
-  });
-});
-
-describe('BackupService restore portability', () => {
-  // The runtime image ships pg_dump 17 against a Postgres 16 project, so every
-  // dump this project takes of itself carries `SET transaction_timeout` on line
-  // 13. psql runs with ON_ERROR_STOP, so that one line used to abort the whole
-  // restore, and the CI restore drill failed on it.
-  it('comments out preamble settings the target cannot know before running psql', async () => {
-    const dump = path.join(os.tmpdir(), `mb-restore-${Date.now()}.sql`);
-    await fs.writeFile(
-      dump,
-      [
-        'SET statement_timeout = 0;',
-        'SET transaction_timeout = 0;',
-        'SET row_security = off;',
-        '',
-        'CREATE TABLE public.probe (id text);',
-      ].join('\n'),
-      'utf8'
-    );
-
-    const svc = new BackupService({} as any);
-    vi.spyOn(svc as any, 'resolveInsideRoot').mockReturnValue(dump);
-    vi.spyOn(svc as any, 'assertReadable').mockResolvedValue(undefined);
-    const run = vi.spyOn(svc as any, 'run').mockResolvedValue({ stdout: '', stderr: '' });
-
-    await svc.restoreDatabase({ file: 'x.sql', confirm: 'RESTORE' });
-
-    const rewritten = await fs.readFile(dump, 'utf8');
-    expect(rewritten).toMatch(/^-- SET transaction_timeout = 0;/m);
-    expect(rewritten).toMatch(/^SET statement_timeout = 0;$/m);
-    expect(rewritten).toMatch(/^CREATE TABLE public\.probe \(id text\);$/m);
-    expect(run).toHaveBeenCalledOnce();
-
-    await fs.unlink(dump);
   });
 });

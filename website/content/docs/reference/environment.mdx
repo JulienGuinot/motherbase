@@ -149,21 +149,23 @@ Logical buckets are configured in Project Studio and map onto the physical publi
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `BACKUP_DIR` | `backups` | Local directory for database dumps and temporary Supabase import files |
+| `BACKUP_DIR` | `backups` | Local directory for database dumps, uploads being received, restores in progress and temporary Supabase import files |
 | `BACKUP_ENABLED` | `false` | Enable scheduled automatic database backups |
 | `BACKUP_CRON` | `0 3 * * *` | Schedule for automatic backups |
 | `BACKUP_RETENTION` | `7` | Number of local backups to retain |
 | `BACKUP_OFFSITE` | `false` | Upload scheduled backups to S3-compatible storage |
-| `BACKUP_BUCKET` | `backups` | Dedicated offsite backup bucket |
-| `BACKUP_S3_ENDPOINT` | empty | Optional offsite S3 endpoint override |
-| `BACKUP_S3_REGION` | empty | Optional offsite S3 region override |
-| `BACKUP_S3_ACCESS_KEY_ID` | empty | Optional offsite S3 access key override |
-| `BACKUP_S3_SECRET_ACCESS_KEY` | empty | Optional offsite S3 secret key override |
+| `BACKUP_BUCKET` | `backups` | Dedicated private bucket for offsite copies. Must exist, and differ from the storage buckets |
+| `BACKUP_PREFIX` | empty | Folder inside the bucket. Projects sharing a bucket each need their own |
+| `BACKUP_S3_PROVIDER` | `auto` | `aws` for Amazon S3, `s3` for any compatible service at `BACKUP_S3_ENDPOINT`, `auto` for the endpoint when set and the main `S3_*` storage otherwise |
+| `BACKUP_S3_ENDPOINT` | empty | Offsite endpoint, scheme and host only. Required with `s3`, ignored with `aws` |
+| `BACKUP_S3_REGION` | empty | Offsite region. Required with `aws` |
+| `BACKUP_S3_ACCESS_KEY_ID` | empty | Offsite access key. The main `S3_*` key is reused only for the main endpoint |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | empty | Offsite secret key, set together with the access key |
 | `PG_BIN_DIR` | empty | Directory containing `pg_dump` / `psql` when they are not on `PATH` (common on native Windows/macOS dev machines) |
 
 The Supabase importer writes a temporary dump file under `BACKUP_DIR` and removes it after the import.
 
-Offsite upload happens only when `STORAGE_DRIVER=s3` **and** offsite is enabled. See [backups and restore](/docs/self-hosting/backups-and-restore/).
+Offsite copies do not depend on `STORAGE_DRIVER`: a project on local storage can send them too. See [backups and restore](/docs/self-hosting/backups-and-restore/).
 
 ---
 

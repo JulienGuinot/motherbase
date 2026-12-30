@@ -356,14 +356,23 @@ export default class AdminObservabilityController {
     }
   }
 
-  // Effective backup schedule config (AppSetting overrides env).
+  // Effective backup schedule config (AppSetting overrides env), the outcome of
+  // the last runs and where offsite copies go.
 
   @GET()
   @route('/backups/config')
   @before(adminOnly)
   async backupConfig(_req: Request, res: Response, next: NextFunction) {
     try {
-      return apiResponse.successResponseWithData(res, 'OK', await this.di.BackupService.config());
+      const [config, outcome] = await Promise.all([
+        this.di.BackupService.config(),
+        this.di.JobLedgerService.lastOutcome('backup'),
+      ]);
+      return apiResponse.successResponseWithData(res, 'OK', {
+        ...config,
+        // Read-only, and apart from the settings: PUT ignores it.
+        status: { ...outcome, destination: this.di.BackupService.destination() },
+      });
     } catch (error: unknown) {
       return next(error);
     }

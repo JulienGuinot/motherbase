@@ -33,38 +33,64 @@ The effective config is the `backup.schedule` settings group, which overrides th
 
 `BackupSchedulerService` runs in-process via node-cron, because `pg_cron` cannot run `pg_dump` — that is a shell command, not SQL. Overlapping runs are skipped, and the schedule is rebuilt live when you save the config (no restart).
 
-Each cycle: dump, prune local to `retention`, and — when offsite is on — upload and prune remote.
+Each cycle: dump, upload when offsite is on, prune local to `retention`, then prune remote. A failed upload marks the run as failed but local dumps are still pruned, so an unreachable bucket does not fill the disk.
 
 ## What a backup is
 
 ```bash
-pg_dump --dbname <DATABASE_URL> --format=plain --no-owner --no-privileges --file <BACKUP_DIR>/motherbase-db-<timestamp>.sql
+pg_dump --dbname <DATABASE_URL> --format=plain --no-owner --file <BACKUP_DIR>/motherbase-db-<timestamp>.sql
 ```
 
-Plain SQL, no owner or privilege statements, so it restores cleanly into a database owned by a different role. `PG_BIN_DIR` tells the server where `pg_dump` / `psql` live when they are not on `PATH` (common on native Windows/macOS dev machines).
+Plain SQL without ownership, so it restores into a database owned by a different role. Grants are kept: the data API depends on them. `PG_BIN_DIR` tells the server where `pg_dump` / `psql` live when they are not on `PATH` (common on native Windows/macOS dev machines).
 
 ## Offsite
 
-Offsite is active only when **both** `STORAGE_DRIVER=s3` and `backup.schedule.offsite` are true. Uploads go to `BACKUP_BUCKET` (default `backups`) — never the public bucket. Dedicated `BACKUP_S3_*` credentials are used when set; otherwise the main `S3_*` values are reused with the dedicated bucket.
+Turn on **Off-site copy** in Database › Backups. Until you name a destination, copies go to the project's own storage on the same server, and Studio says so: that protects against a mistake, not against losing the server.
 
-Remote dumps are listed, pruned by the same retention, and can be downloaded back into `BACKUP_DIR` before restoring.
+Set the destination in the project's `.env.prod`:
+
+```bash
+# Amazon S3
+BACKUP_S3_PROVIDER=aws
+BACKUP_S3_REGION=eu-west-3
+BACKUP_BUCKET=my-backups
+BACKUP_S3_ACCESS_KEY_ID=...
+BACKUP_S3_SECRET_ACCESS_KEY=...
+
+# Any S3-compatible service (Cloudflare R2, another MinIO, ...)
+BACKUP_S3_PROVIDER=s3
+BACKUP_S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com
+BACKUP_S3_REGION=auto
+```
+
+Create the bucket yourself, private and used for nothing else. Its credentials need to list, read, write and delete objects. All four are tried on a small probe object, along with a request without credentials that must be refused, when you turn offsite on and before each upload.
+
+Copies are stored under `BACKUP_PREFIX`, which is the project's domain by default, so projects can share a bucket. Retention only deletes the dumps the schedule wrote under that prefix. The main `S3_*` credentials are never sent to another endpoint.
 
 ## Restore
 
 ```text
-POST /api/admin/backups/restore   { file: "…​.sql", confirm: "RESTORE" }
-POST /api/admin/backups/restore   { key:  "…​.sql", confirm: "RESTORE" }   # offsite
+POST /api/admin/backups/restore   { file: "….sql", confirm: "RESTORE" }
+POST /api/admin/backups/restore   { key:  "….sql", confirm: "RESTORE" }   # offsite
 ```
 
-Without `confirm: "RESTORE"` the API returns `400 Restore requires confirm=RESTORE`. The restore itself is:
+Without `confirm: "RESTORE"` the API returns `400 Restore requires confirm=RESTORE`.
 
-```bash
-psql <DATABASE_URL> --set ON_ERROR_STOP=1 --file <backup>
-```
+A backup of a whole project **replaces** the database:
+
+1. The dump is loaded into a disposable database on the same server. A corrupt or truncated file fails here.
+2. The current database is saved as `motherbase-before-restore-<timestamp>.sql`.
+3. Everything in the live database is dropped and the dump loaded, in one transaction. An error or a lost connection rolls back to what was there.
+
+Anything created since the backup is removed, tables included. Any other script, such as a dump of one table or a seed, is applied on top of what is there, also in one transaction and after the same safety copy. Do not put `COMMIT` in it: that would end the transaction early.
 
 <Warning>
-`ON_ERROR_STOP=1` means the restore aborts at the first failing statement rather than half-applying a dump. It still runs **into the live database** — take a fresh backup first, and prefer restoring into a clone when you are unsure of the dump's provenance.
+Count on free disk space of about three times the dump plus the size of the restored database. The live database is locked while it is replaced. When the backup comes from an older version, restart the API afterwards so it applies the missing migrations.
 </Warning>
+
+### Undo a restore
+
+Restore the `motherbase-before-restore-…` file it left in the list. These files count towards local retention: download the one you want to keep.
 
 ## Project export
 
@@ -79,7 +105,7 @@ POST /api/admin/backups/export-full   { file?: "motherbase-full-<timestamp>.tar"
 A `.tar` holding `database.sql` plus every ready storage object under `storage/<bucket>/<key>`.
 This is the one export that carries your files; `/backups/export` above carries only the shape.
 
-Restore does **not** read a `.tar` — it runs `psql` and nothing else. Unpack first:
+Restore does **not** read a `.tar`. Unpack it first:
 
 ```text
 POST /api/admin/backups/extract   { file: "motherbase-full-<timestamp>.tar" }
@@ -97,7 +123,7 @@ answers `400` rather than being written.
 POST /api/admin/backups/clone-staging  { targetDatabaseUrl, confirm: "CLONE" }
 ```
 
-Takes a fresh dump and restores it into the database URL you supply. Requires `confirm: "CLONE"` and a non-empty target. The destination is overwritten — point it at staging.
+Takes a fresh dump and restores it into the database URL you supply. Requires `confirm: "CLONE"` and a non-empty target. The target must be an empty database: the dump is loaded in one transaction, and fails without changing anything when its tables already exist.
 
 ## Project data on the host
 

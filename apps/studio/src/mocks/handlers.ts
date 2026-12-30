@@ -802,7 +802,7 @@ export const handlers: HttpHandler[] = [
 
   // ── Backups (Studio page) ───────────────────────────────────────────────
   ...admin('get', '/backups/list', () => ok(fx.backupsList)),
-  ...admin('get', '/backups/config', () => ok(backupsConfig)),
+  ...admin('get', '/backups/config', () => ok({ ...backupsConfig, status: fx.backupsStatus })),
   ...admin('put', '/backups/config', async ({ request }) => {
     const body = (await request.json().catch(() => ({}))) as Partial<typeof backupsConfig>;
     backupsConfig = { ...backupsConfig, ...body };

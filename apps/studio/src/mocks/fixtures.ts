@@ -650,6 +650,11 @@ export const backupsList = {
 };
 
 export const backupsConfig = { enabled: true, cron: '0 3 * * *', retention: 7, offsite: true };
+export const backupsStatus = {
+  lastSuccessAt: iso(3_600_000 * 5),
+  lastError: null as string | null,
+  destination: { label: 'http://minio:9000/backups (us-east-1)', independent: false, error: null as string | null },
+};
 
 // Git integration (Studio → Migrations). Starts configured but unconnected, so
 // mock mode opens on the state that has something to click.

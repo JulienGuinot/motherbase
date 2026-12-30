@@ -137,6 +137,11 @@ export class SettingsService extends BaseContext {
       }
       throw err;
     }
+    // An offsite copy that cannot be written is found out on the day it is needed.
+    // Only when turned on: a dead bucket must not prevent disabling the schedule.
+    if (key === 'backup.schedule' && parsed.enabled && parsed.offsite) {
+      await this.di.BackupService.checkDestination();
+    }
     // An auth feature that emails its users is unusable without a transport:
     // turning it on with no SMTP produces sign-ups that never receive their
     // link. Refuse the change and name the group to configure first.

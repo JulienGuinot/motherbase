@@ -73,6 +73,7 @@ export default function Backups() {
 
         <BackupScheduleCard
           config={backups.config}
+          status={backups.status}
           isLoading={backups.loadingConfig}
           dirty={backups.dirty}
           saving={backups.savingConfig}
