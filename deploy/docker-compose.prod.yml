@@ -143,6 +143,10 @@ services:
       EDGE_RUNTIME_TOKEN: ${EDGE_RUNTIME_TOKEN:?EDGE_RUNTIME_TOKEN is required}
       # Functions may call this project's own API, and only that private address.
       EDGE_ALLOWED_INTERNAL_ORIGINS: http://api:5001
+      # Empty: sized to this container's memory. See the environment reference.
+      EDGE_MAX_WORKERS: "${EDGE_MAX_WORKERS:-}"
+      EDGE_MAX_QUEUE: "${EDGE_MAX_QUEUE:-}"
+      EDGE_QUEUE_TIMEOUT_MS: "${EDGE_QUEUE_TIMEOUT_MS:-}"
     deploy:
       # 0 for a project that runs no edge functions (Console > Runtime): the
       # stack then comes up without this container, and `up` removes a running

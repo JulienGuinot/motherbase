@@ -104,6 +104,10 @@ services:
       DENO_DIR: /tmp/deno-dir
       EDGE_RUNTIME_TOKEN: ${EDGE_RUNTIME_TOKEN:?EDGE_RUNTIME_TOKEN is required}
       EDGE_ALLOWED_INTERNAL_ORIGINS: http://api:5001
+      # Empty: sized to this container's memory. See the environment reference.
+      EDGE_MAX_WORKERS: "${EDGE_MAX_WORKERS:-}"
+      EDGE_MAX_QUEUE: "${EDGE_MAX_QUEUE:-}"
+      EDGE_QUEUE_TIMEOUT_MS: "${EDGE_QUEUE_TIMEOUT_MS:-}"
     # Same switch as prod: 0 for a project that runs no edge functions.
     deploy:
       replicas: ${EDGE_RUNTIME_REPLICAS:-1}

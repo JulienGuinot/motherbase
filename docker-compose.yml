@@ -82,6 +82,10 @@ services:
       # Unset only blocks this service: it refuses to start, and `npm run infra` still works.
       EDGE_RUNTIME_TOKEN: ${EDGE_RUNTIME_TOKEN:-dev-edge-runtime-token}
       EDGE_ALLOWED_INTERNAL_ORIGINS: http://api:5001
+      # Empty: sized to this container's memory. See the environment reference.
+      EDGE_MAX_WORKERS: "${EDGE_MAX_WORKERS:-}"
+      EDGE_MAX_QUEUE: "${EDGE_MAX_QUEUE:-}"
+      EDGE_QUEUE_TIMEOUT_MS: "${EDGE_QUEUE_TIMEOUT_MS:-}"
     networks:
       - edge
     read_only: true

@@ -1,6 +1,6 @@
-import { assert, assertEquals } from 'jsr:@std/assert@1';
+import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { parseJob } from './protocol.ts';
-import { egressEnv, WorkerPool } from './pool.ts';
+import { capacityFor, egressEnv, PoolSaturatedError, WorkerPool } from './pool.ts';
 
 function job(code: string, extra: Record<string, unknown> = {}) {
   return parseJob({ code, limits: { memoryLimitMb: 128, timeoutMs: 5000 }, ...extra });
@@ -176,6 +176,86 @@ Deno.test('eviction past maxWorkers never kills a worker that is running a call'
   } finally {
     await pool.shutdown();
   }
+});
+
+const slow = (name: string, ms: number) =>
+  job(`export default async () => { await new Promise(r => setTimeout(r, ${ms})); return new Response('${name}'); };`);
+
+Deno.test('never runs more processes than maxWorkers, and queues the calls past it', async () => {
+  const pool = new WorkerPool({ maxWorkers: 2 });
+  let peak = 0;
+  const sampler = setInterval(() => {
+    const { running, idle } = pool.stats();
+    peak = Math.max(peak, running + idle);
+  }, 5);
+  try {
+    // Six calls, half of them concurrent calls of one function.
+    const calls = ['a', 'a', 'a', 'b', 'c', 'd'].map((name) => pool.run(slow(name, 60)));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assertEquals(pool.stats().queued, 4);
+    const results = await Promise.all(calls);
+    assertEquals(results.map((result) => result.response?.body), ['a', 'a', 'a', 'b', 'c', 'd']);
+    assertEquals(peak, 2);
+    assertEquals(pool.stats().queued, 0);
+  } finally {
+    clearInterval(sampler);
+    await pool.shutdown();
+  }
+});
+
+Deno.test('a queued call takes over the warm worker of its function instead of replacing it', async () => {
+  const pool = new WorkerPool({ maxWorkers: 1 });
+  try {
+    const pid = job(`export default async () => { await new Promise(r => setTimeout(r, 100)); return new Response(String(Deno.pid)); };`);
+    const [first, second] = await Promise.all([pool.run(pid), pool.run(pid)]);
+    assertEquals(second.response!.body, first.response!.body);
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test('refuses a call when the queue is full or the wait is too long', async () => {
+  const pool = new WorkerPool({ maxWorkers: 1, maxQueue: 1, queueTimeoutMs: 200 });
+  try {
+    const running = pool.run(slow('running', 1500));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const waiting = assertRejects(() => pool.run(slow('waiting', 1)), PoolSaturatedError);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await assertRejects(() => pool.run(slow('refused', 1)), PoolSaturatedError);
+    await waiting;
+    assertEquals(pool.stats().rejected, 2);
+    assertEquals((await running).response?.body, 'running');
+    // A refusal costs nothing: the pool serves the next call.
+    assertEquals((await pool.run(slow('next', 1))).response?.body, 'next');
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test({
+  name: 'stops the largest function when they are together over the shared memory',
+  ignore: Deno.build.os !== 'linux',
+}, async () => {
+  // Each stays under its own limit; an idle worker weighs about 60 MB.
+  const pool = new WorkerPool({ maxWorkers: 2, memoryBudgetMb: 150 });
+  try {
+    const small = pool.run(slow('small', 1500));
+    const large = await pool.run(job(
+      `export default async () => { const held = new Uint8Array(110 * 1024 * 1024).fill(1); await new Promise(r => setTimeout(r, 1500)); return new Response(String(held.length)); };`,
+    ));
+    assert(large.error?.includes('150 MB'), `got: ${large.error}`);
+    assertEquals((await small).response?.body, 'small');
+    assertEquals(pool.stats().overBudget, 1);
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test('sizes itself to its container', () => {
+  assertEquals(capacityFor(768), { maxWorkers: 6, memoryBudgetMb: 640 });
+  assertEquals(capacityFor(128), { maxWorkers: 1, memoryBudgetMb: 96 });
+  assertEquals(capacityFor(8192).maxWorkers, 16);
+  assertEquals(capacityFor(null), { maxWorkers: 16, memoryBudgetMb: null });
 });
 
 Deno.test('hands workers the host proxy settings and nothing else of its environment', () => {

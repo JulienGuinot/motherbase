@@ -2,6 +2,7 @@ import { before, DELETE, GET, PATCH, POST, PUT, route } from 'awilix-express';
 import { NextFunction, Request, Response } from 'express';
 import { HTTP_ROUTES } from '@motherbase/contracts';
 import IContextContainer from '../context/icontext-container';
+import { HttpException } from '../exceptions/http-exception';
 import * as apiResponse from '../helpers/api-response.helper';
 import { edgeOptionalAuthMiddleware } from '../middlewares/auth.middleware';
 import { edgeInvokeGuard } from '../middlewares/edge-invoke-guard';
@@ -84,6 +85,13 @@ export default class EdgeInvokeController {
         headers: plainHeaders(req.headers),
         body: edgeRequestBody(req),
       }, caller);
+
+      // The function never ran, so the sender has to retry: a 200 describing the
+      // refusal would read as a delivery.
+      if (result.saturated) {
+        res.setHeader('Retry-After', '1');
+        throw new HttpException(result.error!, 503);
+      }
 
       // A function using the `(req) => Response` shape owns its own status,
       // headers and body. Wrapping that in the envelope would turn a webhook

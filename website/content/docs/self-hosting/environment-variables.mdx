@@ -178,9 +178,12 @@ function away from the stack's internals.
 | `DENO_DIR` | `edge-runtime` | no | `/tmp/deno-dir` | Module cache for the worker processes. |
 | `EDGE_RUNTIME_IMAGE` | `edge-runtime` service | no | `motherbase-edge-runtime:1.0.0` | Sidecar image. |
 | `EDGE_RUNTIME_CPUS` | Compose | no | `0.5` | Sidecar CPU limit. |
-| `EDGE_RUNTIME_MEM` | Compose | no | `768M` | Sidecar memory limit. |
+| `EDGE_RUNTIME_MEM` | Compose | no | `768M` | Sidecar memory limit. It also sets how many functions run at once. |
+| `EDGE_MAX_WORKERS` | `edge-runtime` | no | from the memory limit | Functions running at once, at most. |
+| `EDGE_MAX_QUEUE` | `edge-runtime` | no | `64` | Calls that may wait for a free process. |
+| `EDGE_QUEUE_TIMEOUT_MS` | `edge-runtime` | no | `5000` | Longest wait before a call gets a `503`. |
 
-Worker-pool tuning (`EDGE_MAX_WORKERS`, `EDGE_WORKER_IDLE_TTL_MS`,
+The rest of the worker-pool tuning (`EDGE_WORKER_IDLE_TTL_MS`,
 `EDGE_WORKER_MAX_INVOCATIONS`, `EDGE_WORKER_BASE_RSS_MB`) is read by the sidecar too and
 documented in the [environment reference](/docs/reference/environment/#the-runtime-sidecar).
 

@@ -273,7 +273,9 @@ And these are read by the sidecar process itself, not by the API:
 |----------|---------|-------------|
 | `EDGE_RUNTIME_PORT` | `9000` | Port the sidecar listens on |
 | `EDGE_ALLOWED_INTERNAL_ORIGINS` | empty | Comma-separated exact origins (`http://api:5001`) a function's `fetch` may call despite resolving to a private address. Matched on scheme + host + port, never by suffix |
-| `EDGE_MAX_WORKERS` | `16` | Soft cap on cached worker processes. A burst goes over it rather than failing a call |
+| `EDGE_MAX_WORKERS` | from the container's memory, 1 to 16 | Hard cap on worker processes. Calls past it wait, then get a `503` |
+| `EDGE_MAX_QUEUE` | `64` | Calls that may wait for a process. `0` refuses at once |
+| `EDGE_QUEUE_TIMEOUT_MS` | `5000` | Longest wait for a process, `8000` at most |
 | `EDGE_WORKER_IDLE_TTL_MS` | `300000` | Idle time before a worker is retired |
 | `EDGE_WORKER_MAX_INVOCATIONS` | `500` | Calls a worker serves before it is recycled |
 | `EDGE_WORKER_BASE_RSS_MB` | `96` | Allowance above a function's memory limit for Deno itself, used by the resident-size watchdog. A calibration knob, not a precise number |

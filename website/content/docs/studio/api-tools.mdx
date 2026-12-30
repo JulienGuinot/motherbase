@@ -22,6 +22,7 @@ That means what you see in the explorer is exactly what your app gets from the [
 | Delete | `DELETE /admin/edge-functions/:id` |
 | Invoke | `POST /admin/edge-functions/:id/invoke` → `InvokeResult` |
 | Logs | `GET /admin/edge-functions/:id/logs` |
+| Runtime load | `GET /admin/edge-runtime` |
 
 A function row carries `name`, `route`, `code`, `enabled`, an optional cron `schedule`, and optional per-function `memoryLimitMb` / `timeoutMs` — both clamped by the console-global ceilings, so a function can ask for more than the default but never more than the host allows.
 

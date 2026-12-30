@@ -41,9 +41,10 @@ export default function Realtime() {
   const channelMenu = useContextMenu<ChannelInfo>();
   const messageMenu = useContextMenu<RealtimeEvent>();
 
-  const channelsQuery = useRealtimeChannels();
-  const eventsQuery = useRealtimeEvents(channel);
-  const presenceQuery = useRealtimePresence(channel);
+  const inspecting = view === 'inspector';
+  const channelsQuery = useRealtimeChannels(inspecting);
+  const eventsQuery = useRealtimeEvents(channel, inspecting);
+  const presenceQuery = useRealtimePresence(channel, inspecting);
 
   const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
   const counts = useMemo(() => countByMessageType(events), [events]);
@@ -71,7 +72,7 @@ export default function Realtime() {
       <Tabs items={TABS} value={view} onChange={setView} />
 
       {/* Queue depth, which the traffic inspector below cannot show. */}
-      {view === 'inspector' && <RealtimeQueuePanel />}
+      {inspecting && <RealtimeQueuePanel />}
 
       {/* The inspector column is minmax(0,1fr) and its content min-w-0. Without
           both, a long payload or channel name in the message log stretches the

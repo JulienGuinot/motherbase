@@ -26,6 +26,13 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
   delete any other object in the bucket too.
 - Backups: uploads, restores and archive extraction no longer load the file in
   memory, nor go through the RAM-backed `/tmp`.
+- Edge functions: `EDGE_MAX_WORKERS` is now a hard cap, sized to the container's
+  memory by default (6 for 768 MB, was 16 and could be exceeded). Calls past it
+  wait up to 5 seconds, then get a `503` with `Retry-After`. Studio shows the
+  load and how many calls were refused.
+- An idle project sends about 97% fewer queue queries to Postgres. New work is
+  still picked up at once; the retry of a failed one can start later than before.
+- Studio: the Realtime inspector no longer polls behind the page's other tabs.
 
 ## [1.6.0] - 2026-12-30
 

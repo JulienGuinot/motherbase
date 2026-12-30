@@ -27,6 +27,14 @@ export function useEdgeFunctions() {
   });
 }
 
+export function useEdgeRuntime() {
+  return useQuery({
+    queryKey: ['edge-runtime'],
+    queryFn: apiToolsApi.edgeRuntime,
+    refetchInterval: 10_000,
+  });
+}
+
 export function useEdgeFunctionLogs(id: string | undefined, enabled: boolean) {
   return useQuery({
     // Keep the previous result on screen while the new selection loads.

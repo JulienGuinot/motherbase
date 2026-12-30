@@ -40,10 +40,11 @@ describe('durable bucket deletion job invariants', () => {
       },
       file: { count: vi.fn() },
     };
+    const wake = vi.fn();
     const prisma = {
       $transaction: vi.fn(async (callback: (client: any) => Promise<unknown>) => callback(tx)),
     };
-    const service = new BucketDeletionService({ prisma } as any);
+    const service = new BucketDeletionService({ prisma, BucketDeletionSchedulerService: { wake } } as any);
 
     const [first, second] = await Promise.all([
       service.enqueue({ id: 'bucket-1', slug: 'assets' }),

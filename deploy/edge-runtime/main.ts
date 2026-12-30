@@ -1,4 +1,4 @@
-import { WorkerPool } from './pool.ts';
+import { PoolSaturatedError, WorkerPool } from './pool.ts';
 import { parseJob } from './protocol.ts';
 
 const TOKEN_HEADER = 'x-edge-runtime-token';
@@ -15,7 +15,8 @@ export function createHandler({ pool, token }: EdgeRuntimeHandlerOptions) {
 
     if (pathname === '/health') return Response.json({ ok: true });
 
-    if (pathname !== '/invoke' || request.method !== 'POST') {
+    const isStats = pathname === '/stats' && request.method === 'GET';
+    if (!isStats && (pathname !== '/invoke' || request.method !== 'POST')) {
       return Response.json({ error: 'Not found' }, { status: 404 });
     }
 
@@ -23,10 +24,15 @@ export function createHandler({ pool, token }: EdgeRuntimeHandlerOptions) {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (isStats) return Response.json(pool.stats());
+
     try {
       const job = parseJob(await request.json());
       return Response.json(await pool.run(job));
     } catch (error) {
+      if (error instanceof PoolSaturatedError) {
+        return Response.json({ error: error.message }, { status: 503, headers: { 'retry-after': '1' } });
+      }
       const message = error instanceof Error ? error.message : String(error);
       return Response.json({ error: message }, { status: 400 });
     }

@@ -527,6 +527,18 @@ export const edgeFunctions = [
   },
 ];
 
+export const edgeRuntime = {
+  maxWorkers: 6,
+  running: 2,
+  idle: 1,
+  queued: 1,
+  maxQueue: 64,
+  memoryMb: 212,
+  memoryBudgetMb: 640,
+  rejected: 3,
+  overBudget: 0,
+};
+
 export const edgeLogs = [
   {
     id: 'log_1',

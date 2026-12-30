@@ -767,6 +767,7 @@ export const handlers: HttpHandler[] = [
 
   // ── Edge functions ──────────────────────────────────────────────────────
   ...admin('get', '/edge-functions', () => ok({ functions: fx.edgeFunctions })),
+  ...admin('get', '/edge-runtime', () => ok({ stats: fx.edgeRuntime })),
   ...admin('get', '/edge-functions/:id/logs', () => ok({ logs: fx.edgeLogs })),
   ...admin('post', '/edge-functions', () => ok({ function: fx.edgeFunctions[0] })),
   ...admin('patch', '/edge-functions/:id', () => ok({ function: fx.edgeFunctions[0] })),

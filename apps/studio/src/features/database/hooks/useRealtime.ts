@@ -7,16 +7,19 @@ import { realtimeApi } from '@/features/database/api/realtime.api';
 import type { PgPolicy } from '@/features/database/lib/rls-api';
 import type { RealtimePolicyDraft } from '@/features/database/lib/realtime-policies';
 
-export function useRealtimeChannels() {
+/** @param visible whether the inspector is on screen: nothing polls behind another tab. */
+export function useRealtimeChannels(visible: boolean) {
   return useQuery({
+    enabled: visible,
     queryKey: ['rt-channels'],
     queryFn: realtimeApi.channels,
     refetchInterval: 3000,
   });
 }
 
-export function useRealtimeEvents(selectedChannel: string | null) {
+export function useRealtimeEvents(selectedChannel: string | null, visible: boolean) {
   return useQuery({
+    enabled: visible,
     // Keep the previous result on screen while the new selection loads.
     placeholderData: keepPreviousFor(selectedChannel),
     queryKey: ['rt-events', selectedChannel],
@@ -25,12 +28,12 @@ export function useRealtimeEvents(selectedChannel: string | null) {
   });
 }
 
-export function useRealtimePresence(selectedChannel: string | null) {
+export function useRealtimePresence(selectedChannel: string | null, visible: boolean) {
   return useQuery({
     // Keep the previous result on screen while the new selection loads.
     placeholderData: keepPreviousFor(selectedChannel),
     queryKey: ['rt-presence', selectedChannel],
-    enabled: Boolean(selectedChannel),
+    enabled: visible && Boolean(selectedChannel),
     queryFn: () => realtimeApi.presence(selectedChannel!),
     refetchInterval: 5000,
   });

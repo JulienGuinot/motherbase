@@ -787,6 +787,12 @@
   },
   {
     "method": "GET",
+    "path": "/edge-runtime",
+    "guard": "adminOnly",
+    "handler": "edgeRuntime"
+  },
+  {
+    "method": "GET",
     "path": "/edge-secrets",
     "guard": "adminOnly",
     "handler": "listSecrets"

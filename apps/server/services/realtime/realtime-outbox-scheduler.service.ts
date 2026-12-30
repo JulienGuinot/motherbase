@@ -3,16 +3,15 @@ import { errorMessage } from '../../lib/errors';
 import { logActivity } from '../../lib/activity-log';
 import BaseContext from '../../context/base-context';
 import { REALTIME_OUTBOX_CHANNEL } from './realtime-outbox.service';
-import { nodeIntervalScheduler, type IntervalScheduler } from '../../lib/schedulers';
+import { BUSY_POLL_MS, IDLE_POLL_MS, QueuePoller } from '../../lib/schedulers';
 import type { JobTrigger } from '../admin/job-ledger.service';
 import type { JobDescriptor } from '../admin/job-inventory.service';
 
-const POLL_INTERVAL_MS = 2_000;
 const WORKER_CONCURRENCY = 1;
 const MAX_EVENTS_PER_RUN = 100;
 // How long to wait before rebuilding the LISTEN connection after it drops. The
-// 2s poll keeps delivering meanwhile, so this only affects push latency, never
-// correctness.
+// poll goes back to its busy pace meanwhile, so this only affects push latency,
+// never correctness.
 const LISTEN_RETRY_MS = 2_000;
 
 type RunResult = { ran: boolean; claimed: number };
@@ -27,8 +26,16 @@ type RunResult = { ran: boolean; claimed: number };
  */
 
 export class RealtimeOutboxSchedulerService extends BaseContext {
-  protected scheduler: IntervalScheduler = nodeIntervalScheduler;
-  private task: { stop(): void } | null = null;
+  private readonly poller = new QueuePoller({
+    pass: async () => {
+      const { ran, claimed } = await this.runOnce();
+      return !ran || claimed > 0;
+    },
+    onError: error => logActivity('error', 'realtime', `[realtime-outbox] worker failed: ${errorMessage(error)}`),
+    // Without NOTIFY the poll is the only thing that sees a new event.
+    mayBackOff: () => this.listening,
+  });
+  private listening = false;
   private currentRun: Promise<RunResult> | null = null;
   private listenClient: Client | null = null;
   private listenStopped = false;
@@ -38,18 +45,13 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
     await this.stop();
     this.listenStopped = false;
     await this.runOnce();
-    this.task = this.scheduler.every(POLL_INTERVAL_MS, () => {
-      void this.runOnce().catch(error => {
-        logActivity('error', 'realtime', `[realtime-outbox] worker failed: ${errorMessage(error)}`);
-      });
-    });
+    this.poller.start();
     this.startListener();
   }
 
   async stop(): Promise<void> {
     this.listenStopped = true;
-    this.task?.stop();
-    this.task = null;
+    this.poller.stop();
     await this.teardownListener();
     await this.currentRun;
   }
@@ -87,16 +89,14 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
       if (this.listenClient !== client) return; // already replaced/torn down
       logActivity('error', 'realtime', `[realtime-outbox] LISTEN connection lost: ${errorMessage(error)}`);
       this.listenClient = null;
+      this.listening = false;
+      this.poller.wake();
       client.removeAllListeners();
       void client.end().catch(() => {});
       if (!this.listenStopped) setTimeout(() => this.startListener(), LISTEN_RETRY_MS).unref();
     };
 
-    client.on('notification', () => {
-      void this.runOnce().catch(error => {
-        logActivity('error', 'realtime', `[realtime-outbox] drain on notify failed: ${errorMessage(error)}`);
-      });
-    });
+    client.on('notification', () => this.poller.wake());
     client.on('error', onFailure);
 
     client
@@ -105,7 +105,9 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
       // Drain anything enqueued during the connect/reconnect gap, when NOTIFYs
       // could not have been observed.
       .then(() => {
-        void this.runOnce().catch(() => {});
+        if (this.listenClient !== client) return; // torn down meanwhile
+        this.listening = true;
+        this.poller.wake();
       })
       .catch(onFailure);
   }
@@ -113,6 +115,7 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
   private async teardownListener(): Promise<void> {
     const client = this.listenClient;
     this.listenClient = null;
+    this.listening = false;
     if (!client) return;
     client.removeAllListeners();
     try {
@@ -168,9 +171,9 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
         id: 'realtime-outbox',
         name: 'Realtime delivery worker',
         kind: 'platform',
-        schedule: `polls every ${Math.round(POLL_INTERVAL_MS / 1000)}s, plus on NOTIFY`,
+        schedule: `on NOTIFY, and polls every ${BUSY_POLL_MS / 1000}s to ${IDLE_POLL_MS / 1000}s`,
         enabled: true,
-        scheduled: this.task !== null,
+        scheduled: this.poller.active,
         running: this.currentRun !== null,
         nextRunAt: null,
         maxIntervalMs: null,
