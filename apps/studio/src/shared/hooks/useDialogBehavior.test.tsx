@@ -27,15 +27,16 @@ function Stack() {
 describe('useDialogBehavior', () => {
   it('Escape closes only the top overlay when two are stacked', () => {
     render(<Stack />);
-    expect(screen.getByRole('dialog', { name: 'inner' })).toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'outer' })).toBeInTheDocument();
+    const dialog = (label: string) => screen.queryByLabelText(label, { selector: '[role="dialog"]' });
+    expect(dialog('inner')).toBeInTheDocument();
+    expect(dialog('outer')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'inner' })).not.toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'outer' })).toBeInTheDocument();
+    expect(dialog('inner')).not.toBeInTheDocument();
+    expect(dialog('outer')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'outer' })).not.toBeInTheDocument();
+    expect(dialog('outer')).not.toBeInTheDocument();
   });
 
   it('keeps focus in the field being typed in when the parent re-renders with a new onClose', () => {

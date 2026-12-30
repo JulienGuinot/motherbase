@@ -113,6 +113,30 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Test queues on the production Postgres image
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:55433/app?schema=public
+          REQUIRE_PGMQ: '1'
+        run: |
+          docker build -t motherbase-postgres:1.0.0 -f deploy/postgres.Dockerfile .
+          container=$(docker run --detach --rm \
+            --publish 127.0.0.1:55433:5432 \
+            --env POSTGRES_PASSWORD=postgres --env POSTGRES_DB=app \
+            motherbase-postgres:1.0.0 \
+            postgres -c shared_preload_libraries=pg_cron,pg_stat_statements -c cron.database_name=app)
+          trap 'docker stop "$container" >/dev/null' EXIT
+          # A TCP check waits for the final server, after the temporary
+          # Unix-socket-only database used by the image's init scripts exits.
+          for attempt in {1..30}; do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d app; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d app
+          npm run prisma:deploy
+          npm run test -w @motherbase/server -- tests/queues.unit.test.ts tests/queues.integration.test.ts
+
       - name: Run SDK/API contract tests
         run: npm run test:contracts -w @motherbase/server
 

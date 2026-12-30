@@ -13,8 +13,8 @@ import { invalidateCatalog } from '../services/rest-api/catalog';
  * then only as far as the caller's own grants and the queue's RLS allow,
  * because the wrappers are SECURITY INVOKER. Those are the cases below.
  *
- * CI runs a stock Postgres without pgmq, so the file skips itself there
- * rather than fail on an image it cannot build.
+ * The stock Postgres path can skip the queue cases. The production image
+ * runs with REQUIRE_PGMQ=1, so a missing extension fails the run.
  */
 
 const queues = new QueueService({ prisma } as never);
@@ -27,6 +27,10 @@ const SERVICE = { serviceRole: true };
 
 describe('queues', async () => {
   const pgmq = (await queues.status()).available;
+
+  it.skipIf(process.env.REQUIRE_PGMQ !== '1')('ships pgmq in the production Postgres image', () => {
+    expect(pgmq, 'pgmq is missing from pg_available_extensions').toBe(true);
+  });
 
   const sendAs = (queue: string, caller?: typeof SERVICE) =>
     rest.handleRpc('send', { queue_name: queue, message: { hello: queue } }, caller as never, {
