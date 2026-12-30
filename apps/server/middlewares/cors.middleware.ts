@@ -1,5 +1,5 @@
 import { Request } from 'express';
-import { CorsOptions, CorsOptionsDelegate } from 'cors';
+import { CorsOptions, CorsOptionsDelegate, CorsRequest } from 'cors';
 import { env } from '../config/env';
 import { logBuffer } from '../models';
 
@@ -111,11 +111,12 @@ export function validateProdCorsConfig(): string | null {
   return null;
 }
 
-export function createCorsOptionsDelegate(
+/** Socket.IO hands it bare node requests, Express its own. */
+export function createCorsOptionsDelegate<R extends CorsRequest = Request>(
   loadSettings: LoadCorsSettings,
   fallbackSettings: FallbackCorsSettings = () => ({ origins: env.CORS_ORIGINS, credentials: true }),
-  loadBucketCors?: (req: Request) => Promise<BucketCorsSettings | null>,
-): CorsOptionsDelegate<Request> {
+  loadBucketCors?: (req: R) => Promise<BucketCorsSettings | null>,
+): CorsOptionsDelegate<R> {
   return (req, callback) => {
     const requestOrigin = req.headers.origin as string | undefined;
     loadSettings()

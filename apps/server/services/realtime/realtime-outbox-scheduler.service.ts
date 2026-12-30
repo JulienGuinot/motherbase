@@ -1,22 +1,14 @@
-import { Client } from 'pg';
 import { errorMessage } from '../../lib/errors';
 import { logActivity } from '../../lib/activity-log';
 import BaseContext from '../../context/base-context';
 import { REALTIME_OUTBOX_CHANNEL } from './realtime-outbox.service';
 import { BUSY_POLL_MS, IDLE_POLL_MS, QueuePoller } from '../../lib/schedulers';
+import { pgListener } from '../../lib/pg-listener';
 import type { JobTrigger } from '../admin/job-ledger.service';
 import type { JobDescriptor } from '../admin/job-inventory.service';
 
 const WORKER_CONCURRENCY = 1;
 const MAX_EVENTS_PER_RUN = 100;
-// How long to wait before rebuilding the LISTEN connection after it drops. The
-// poll goes back to its busy pace meanwhile, so this only affects push latency,
-// never correctness.
-const LISTEN_RETRY_MS = 2_000;
-// A connection whose other end vanished reports no error by itself, and the
-// poll trusts it to announce new events. So ask it something now and then.
-const LISTEN_CHECK_MS = 30_000;
-const LISTEN_CHECK_TIMEOUT_MS = 5_000;
 
 type RunResult = { ran: boolean; claimed: number };
 
@@ -40,24 +32,22 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
     mayBackOff: () => this.listening,
   });
   private listening = false;
-  private listenCheck: NodeJS.Timeout | null = null;
   private currentRun: Promise<RunResult> | null = null;
-  private listenClient: Client | null = null;
-  private listenStopped = false;
+  private unsubscribe: (() => Promise<void>) | null = null;
   private rerunRequested = false;
 
   async start(): Promise<void> {
     await this.stop();
-    this.listenStopped = false;
     await this.runOnce();
     this.poller.start();
-    this.startListener();
+    this.listen();
   }
 
   async stop(): Promise<void> {
-    this.listenStopped = true;
     this.poller.stop();
-    await this.teardownListener();
+    this.listening = false;
+    await this.unsubscribe?.();
+    this.unsubscribe = null;
     await this.currentRun;
   }
 
@@ -84,62 +74,17 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
     return result;
   }
 
-  /** Open a dedicated connection that LISTENs for outbox NOTIFYs and drains on each. */
-  private startListener(): void {
-    if (this.listenStopped) return;
-    const client = new Client({
-      connectionString: process.env.DATABASE_URL,
-      keepAlive: true,
-      query_timeout: LISTEN_CHECK_TIMEOUT_MS,
-    });
-    this.listenClient = client;
-
-    const onFailure = (error: unknown) => {
-      if (this.listenClient !== client) return; // already replaced/torn down
-      logActivity('error', 'realtime', `[realtime-outbox] LISTEN connection lost: ${errorMessage(error)}`);
-      this.listenClient = null;
-      this.stopListenCheck();
+  /** Drain on each outbox NOTIFY, and after any gap in which one could have been missed. */
+  private listen(): void {
+    const changed = (listening: boolean) => {
+      this.listening = listening;
       this.poller.wake();
-      client.removeAllListeners();
-      void client.end().catch(() => {});
-      if (!this.listenStopped) setTimeout(() => this.startListener(), LISTEN_RETRY_MS).unref();
     };
-
-    client.on('notification', () => this.poller.wake());
-    client.on('error', onFailure);
-
-    client
-      .connect()
-      .then(() => client.query(`LISTEN ${REALTIME_OUTBOX_CHANNEL}`))
-      // Drain anything enqueued during the connect/reconnect gap, when NOTIFYs
-      // could not have been observed.
-      .then(() => {
-        if (this.listenClient !== client) return; // torn down meanwhile
-        this.listening = true;
-        this.listenCheck = setInterval(() => void client.query('SELECT 1').catch(onFailure), LISTEN_CHECK_MS);
-        this.listenCheck.unref();
-        this.poller.wake();
-      })
-      .catch(onFailure);
-  }
-
-  private stopListenCheck(): void {
-    this.listening = false;
-    if (this.listenCheck) clearInterval(this.listenCheck);
-    this.listenCheck = null;
-  }
-
-  private async teardownListener(): Promise<void> {
-    const client = this.listenClient;
-    this.listenClient = null;
-    this.stopListenCheck();
-    if (!client) return;
-    client.removeAllListeners();
-    try {
-      await client.end();
-    } catch {
-      /* ignore */
-    }
+    this.unsubscribe = pgListener.subscribe(REALTIME_OUTBOX_CHANNEL, {
+      onNotify: () => this.poller.wake(),
+      onUp: () => changed(true),
+      onDown: () => changed(false),
+    });
   }
 
   /**

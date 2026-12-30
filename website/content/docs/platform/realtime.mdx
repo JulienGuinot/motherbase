@@ -450,6 +450,9 @@ means the count could not be taken, which is not the same as zero.
 
 ## Authentication
 
+The socket follows the same allowed origins as the HTTP API (Security › CORS), and a change applies
+without a restart. Only its HTTP polling is subject to them: browsers do not apply CORS to WebSocket.
+
 Realtime connections are accepted without a token. If a valid token is present in the Socket.IO
 handshake (`auth.token`, or an `Authorization: Bearer` header), the server resolves it (a session
 token or an [access token](/docs/platform/auth/#sessions-and-tokens)) and stores the user id and role on `socket.data`, which is what the RLS-aware table broadcast

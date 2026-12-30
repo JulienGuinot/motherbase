@@ -42,6 +42,10 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
   Tokens stored by earlier releases are erased, without signing you out. The CLI
   and MCP still use a token. In prod mode the Console now needs HTTPS in the
   browser: its cookie is `Secure`.
+- Security: a revoked access token is now refused by every API process on the
+  database, not only the one that revoked it.
+- Realtime: allowed origins changed in Studio now apply to the socket too. It
+  only read `CORS_ORIGINS`, at startup.
 - Security: signing out of Studio ends the session on the server, and changing
   your password signs out your other sessions.
 
