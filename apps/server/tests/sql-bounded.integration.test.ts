@@ -109,6 +109,11 @@ describe('the CSV export', () => {
     expect(await csv('SELECT 1 AS only WHERE false')).toBe('only\n');
   });
 
+  it('keeps a spreadsheet from running a value, and leaves numbers alone', async () => {
+    const text = await csv(`SELECT * FROM (VALUES ('=1+1'), ('@x'), ('+cmd|x'), ('-2+A1'), ('-5'), ('-1.5e-7'), ('+33 6 12'), ('-01:30:00')) v(x)`);
+    expect(text.trimEnd().split('\n').slice(1)).toEqual(["'=1+1", "'@x", "'+cmd|x", "'-2+A1", '-5', '-1.5e-7', '+33 6 12', '-01:30:00']);
+  });
+
   it.each([
     ['a write', 'DELETE FROM public.bounded_t'],
     ['a hidden write', 'WITH a AS (DELETE FROM public.bounded_t RETURNING id) SELECT * FROM a'],

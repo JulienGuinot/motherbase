@@ -9,6 +9,12 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
+## [Unreleased]
+
+- Studio: a value that a spreadsheet would run as a formula (`=...`, `@...`) is
+  written with a leading `'` in CSV downloads. Numbers are unchanged. The REST
+  API's `text/csv` answers and `motherbase inspect report` are not concerned.
+
 ## [1.7.0] - 2026-12-31
 
 - Backups: restoring a project backup over a populated database works. It used
