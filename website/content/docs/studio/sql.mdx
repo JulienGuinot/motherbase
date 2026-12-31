@@ -102,6 +102,9 @@ The editor shows the first 1,000 rows and says when there are more. **All rows a
 query again, read-only, and streams every row. The query still runs to its end when it calls a
 function, so one with side effects behaves as it would in `psql`.
 
+In both CSV downloads, a value a spreadsheet would run as a formula (`=1+1`, `@x`) gets a leading `'`.
+Numbers keep their sign. For an exact copy of the data, use `motherbase db dump` or `psql`.
+
 `POST /api/admin/sql` takes `maxRows` (1 to 10,000). A longer result comes back cut, with `truncated:
 true`, and `totalRows` when it was counted. Without `maxRows`, as from `motherbase db sql`, a result
 over about 16 MB answers `413` instead of being cut without a word. `POST /api/admin/sql/export` takes

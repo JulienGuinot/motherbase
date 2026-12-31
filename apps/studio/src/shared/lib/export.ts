@@ -3,11 +3,15 @@ export function downloadJSON(filename: string, data: unknown) {
   triggerDownload(filename, blob);
 }
 
-export function downloadCSV(filename: string, columns: string[], rows: object[]) {
+/** What a spreadsheet would run as a formula. The server's export has the same rule (services/admin/sql-export.ts). */
+const FORMULA = /^(?:[=@\t\r]|[+-](?![\d\s.,:()+-]*(?:e[+-]?\d+)?$))/i;
+
+export function toCSV(columns: string[], rows: object[]): string {
   const escape = (v: unknown) => {
     if (v === null || v === undefined) return '';
     let s = typeof v === 'object' ? JSON.stringify(v) : String(v);
-    if (/[",\n]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
+    if (FORMULA.test(s)) s = `'${s}`;
+    if (/[",\r\n]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
     return s;
   };
   const header = columns.map(escape).join(',');
@@ -15,7 +19,11 @@ export function downloadCSV(filename: string, columns: string[], rows: object[])
     const record = row as Record<string, unknown>;
     return columns.map(column => escape(record[column])).join(',');
   }).join('\n');
-  const blob = new Blob([header + '\n' + body], { type: 'text/csv' });
+  return header + '\n' + body;
+}
+
+export function downloadCSV(filename: string, columns: string[], rows: object[]) {
+  const blob = new Blob([toCSV(columns, rows)], { type: 'text/csv' });
   triggerDownload(filename, blob);
 }
 
