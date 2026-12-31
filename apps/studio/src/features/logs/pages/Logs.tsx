@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useMemo, useReducer, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -28,9 +29,16 @@ import { LOG_SOURCES, type LogFacet } from '@/features/logs/lib/log-stream';
 import { logSource } from '@/features/logs/lib/log-sources';
 import { LogSourceSidebar, type LogSelection } from '@/features/logs/components/LogSourceSidebar';
 import { LogRequestFilters, isValidStatusFilter } from '@/features/logs/components/LogRequestFilters';
-import { LogQueryExplorer } from '@/features/logs/components/LogQueryExplorer';
+import { EditorLoading } from '@/shared/ui/EditorLoading';
 import { useContent } from '@/shared/hooks/useContent';
 import type { LogEntry, LogRequestFilters as RequestFilters } from '@/features/logs/types';
+
+
+// CodeMirror is about a third of this page's JavaScript, for a pane that is not open yet.
+const LogQueryExplorer = dynamic(
+  () => import('@/features/logs/components/LogQueryExplorer').then(m => m.LogQueryExplorer),
+  { ssr: false, loading: EditorLoading },
+);
 
 const FACETS: LogFacet<LogEntry>[] = [
   { key: 'source', label: 'source', of: entry => entry.source, values: LOG_SOURCES },

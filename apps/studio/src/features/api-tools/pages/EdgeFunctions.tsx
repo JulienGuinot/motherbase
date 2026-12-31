@@ -1,13 +1,21 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { WorkbenchShell } from '@/shared/ui/PageHeader';
 import { useContextMenu } from '@/shared/hooks/useContextMenu';
 import { useEdgeFunctionEditor } from '@/features/api-tools/hooks/useEdgeFunctionEditor';
 import { EdgeFunctionContextMenu } from '@/features/api-tools/components/EdgeFunctionContextMenu';
 import { EdgeFunctionSecretsPanel } from '@/features/api-tools/components/EdgeFunctionSecretsPanel';
 import { EdgeFunctionSidebar } from '@/features/api-tools/components/EdgeFunctionSidebar';
-import { EdgeFunctionWorkspace } from '@/features/api-tools/components/EdgeFunctionWorkspace';
+import { EditorLoading } from '@/shared/ui/EditorLoading';
 import type { EdgeFn } from '@/features/api-tools/types';
+
+
+// CodeMirror is about a third of this page's JavaScript, for a pane that is not open yet.
+const EdgeFunctionWorkspace = dynamic(
+  () => import('@/features/api-tools/components/EdgeFunctionWorkspace').then(m => m.EdgeFunctionWorkspace),
+  { ssr: false, loading: EditorLoading },
+);
 
 export default function EdgeFunctions() {
   const editor = useEdgeFunctionEditor();
