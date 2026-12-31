@@ -142,7 +142,8 @@ une table RLS (`id text`, `user_id text`, `label text`) autorisant son propriét
 à faire CRUD et refusant l'insertion pour un autre utilisateur, et une Edge
 privée qui répond 200 au POST `{"smoke":true}`. Ne pas cibler des données métier.
 Les scripts exigent ces fixtures ; ils ne créent plus de projet vide et ne
-modifient plus les templates d'e-mail. Les deux scripts doivent réussir après
+modifient plus les templates d'e-mail. `ADMIN_EMAIL` est un compte console
+`read_only` limité à ce projet, jamais un owner ni un admin. Les deux scripts doivent réussir après
 chaque déploiement. Un échec signale un déploiement non validé, sans rollback
 automatique des migrations ni des données.
 

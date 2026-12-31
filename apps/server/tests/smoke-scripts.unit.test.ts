@@ -25,6 +25,11 @@ async function runSmoke(handler: (req: IncomingMessage, res: ServerResponse) => 
   }
 }
 
+const answers: Record<string, unknown> = {
+  '/api/platform/projects': [{ name: 'release-smoke' }],
+  '/api/platform/me': { capabilities: ['project.read', 'secrets.manage'] },
+};
+
 describe('VPS smoke checks', () => {
   it('escapes credentials and only reads an existing fixture project', async () => {
     const requests: string[] = [];
@@ -36,13 +41,21 @@ describe('VPS smoke checks', () => {
         req.on('data', chunk => { loginBody += String(chunk); });
         req.on('end', () => res.end('{}'));
       } else {
-        res.end(JSON.stringify({ data: req.url === '/api/platform/projects' ? [{ name: 'release-smoke' }] : {} }));
+        res.end(JSON.stringify({ data: answers[req.url ?? ''] ?? {} }));
       }
     });
     expect(result.code, result.output).toBe(0);
     expect(JSON.parse(loginBody)).toEqual({ email: 'smoke@example.com', password });
     expect(requests.filter(request => !request.startsWith('GET '))).toEqual(['POST /api/platform/login']);
     expect(result.output).not.toContain(password);
+  });
+  it.each([[403, 0], [200, 1]])('with a read-only account, a user list answering %i exits %i', async (users, code) => {
+    const result = await runSmoke((req, res) => {
+      const list = req.url?.endsWith('/admin/users');
+      const data = req.url === '/api/platform/me' ? { capabilities: ['project.read'] } : answers[req.url ?? ''] ?? {};
+      res.writeHead(list ? users : 200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ data }));
+    });
+    expect(result.code, result.output).toBe(code);
   });
   it('fails immediately on a rejected login without probing admin endpoints or logging the body', async () => {
     const requests: string[] = [];

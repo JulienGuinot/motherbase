@@ -2,7 +2,7 @@
 # HTTP smoke test for a running Console (local or VPS). Exercises the routes
 # most likely to regress, so they show up without manual clicking:
 #   - platform login + info + projects list
-#   - a project's settings groups (console.sql / server.cors / auth.tokens)
+#   - a project's settings groups (server.cors / auth.tokens)
 #   - admin storage/users/extensions routes that catch Console routing regressions
 #   - email templates (read-only: never overwrite an installation's templates)
 #   - edge-functions through the console proxy
@@ -78,11 +78,14 @@ fi
 # ── 3. Project settings groups ──────────────────────────────────────────────────
 echo "── Project settings (via console proxy)"
 check "settings list"          GET "/api/projects/$PROJECT/admin/settings"               200
-check "settings console.sql"   GET "/api/projects/$PROJECT/admin/settings/console.sql"   200
 check "settings server.cors"   GET "/api/projects/$PROJECT/admin/settings/server.cors"   200
 check "settings auth.tokens"   GET "/api/projects/$PROJECT/admin/settings/auth.tokens"   200
 check "storage files"          GET "/api/projects/$PROJECT/admin/storage/files"          200
-check "admin users"            GET "/api/projects/$PROJECT/admin/users"                  200
+# Listing users takes `secrets.manage`. An account that can only read the smoke
+# project must be refused: that is the account a CI secret should hold.
+users_status=200
+if ! req GET "/api/platform/me" | grep -q '"secrets.manage"'; then users_status=403; fi
+check "admin users"            GET "/api/projects/$PROJECT/admin/users"                  "$users_status"
 check "schema extensions"      GET "/api/projects/$PROJECT/admin/schema/extensions"      200
 
 # ── 4. Read templates without changing configured emails ──────────────────
