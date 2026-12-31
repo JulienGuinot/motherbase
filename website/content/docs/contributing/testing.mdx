@@ -110,6 +110,7 @@ never deployed), in the `production` environment, with a 45-minute timeout. It:
   a tag that does not point at the tested commit, refuses when a newer release tag exists (so a queued old job cannot
   roll back a newer release), detaches onto that exact commit and runs `./setup.sh --yes --skip-dns-check`;
 - runs `apps/server/tests/vps-smoke.sh` and `apps/server/tests/critical-flows-smoke.sh` when the smoke-test variables
-  are configured, and warns loudly when they are not, since that deploy is then not verified.
+  are configured, and warns loudly when they are not, since that deploy is then not verified. `ADMIN_EMAIL` only
+  needs a `read_only` console account limited to the smoke project; do not give CI an owner or an admin.
 
 Concurrency is one `deploy-vps-production` group with `cancel-in-progress: false`, so two deploys never interleave.
