@@ -204,6 +204,7 @@ export class WorkerPool {
   private readonly live = new Set<Worker>();
   /** Processes started or being started, and not yet reaped. Never above maxWorkers. */
   private slots = 0;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
   private readonly waiting: Array<() => void> = [];
   private closed = false;
   private rejected = 0;
@@ -253,7 +254,6 @@ export class WorkerPool {
     const worker = await this.lease(key, job.limits.memoryLimitMb, await denyNetFor(job));
     const start = Date.now();
 
-    const watchdog = this.watchMemory(worker, job.limits.memoryLimitMb + BASE_RSS_MB);
     try {
       await worker.writer.write(this.encoder.encode(JSON.stringify(job) + '\n'));
       const line = await this.readLine(worker, job.limits.timeoutMs);
@@ -278,7 +278,6 @@ export class WorkerPool {
         ...(worker.overMemory === 'pool' ? { overCapacity: true as const } : {}),
       };
     } finally {
-      clearInterval(watchdog);
       worker.busy = false;
       if (worker.ephemeral) await this.kill(worker);
       else if (this.workers.get(key) === worker) {
@@ -345,8 +344,7 @@ export class WorkerPool {
    */
   private async takeSlotOf(key: string, worker: Worker): Promise<void> {
     this.workers.delete(key);
-    this.live.delete(worker);
-    await this.kill(worker);
+    await this.kill(worker, { keepSlot: true });
   }
 
   private reuse(key: string, worker: Worker): Worker {
@@ -460,6 +458,9 @@ export class WorkerPool {
       rssMb: 0,
     };
     this.live.add(worker);
+    if (Deno.build.os === 'linux' && this.watchdog === null) {
+      this.watchdog = setInterval(() => this.checkMemory(), WATCHDOG_INTERVAL_MS);
+    }
     return worker;
   }
 
@@ -530,7 +531,7 @@ export class WorkerPool {
     await this.kill(worker);
   }
 
-  private async kill(worker: Worker): Promise<void> {
+  private async kill(worker: Worker, { keepSlot = false } = {}): Promise<void> {
     worker.dying = true;
     if (worker.idleTimer !== null) clearTimeout(worker.idleTimer);
     try {
@@ -543,30 +544,32 @@ export class WorkerPool {
     await worker.process.status.catch(() => {});
     await Deno.remove(worker.workDir, { recursive: true }).catch(() => {});
     // Only now is its memory back. `delete` is true once, however many callers killed it.
-    if (this.live.delete(worker)) this.releaseSlot();
+    if (!this.live.delete(worker)) return;
+    if (!this.live.size && this.watchdog !== null) {
+      clearInterval(this.watchdog);
+      this.watchdog = null;
+    }
+    if (!keepSlot) this.releaseSlot();
   }
 
-  /**
-   * Kill a running worker past its own limit, or the largest one when they are
-   * together past what the container has: the kernel would otherwise pick the
-   * victim, and could pick the sidecar with every call in it.
-   * Linux only: /proc is where a process's resident size is readable.
-   */
-  private watchMemory(worker: Worker, limitMb: number): ReturnType<typeof setInterval> | undefined {
-    if (Deno.build.os !== 'linux') return undefined;
-    return setInterval(() => {
+  /** A warm worker can retain or allocate memory between calls. Sample the whole
+   * pool together before deciding whether a running function needs to stop. */
+  private checkMemory(): void {
+    for (const worker of this.live) {
       worker.rssMb = residentMb(worker.process.pid);
-      if (worker.rssMb > limitMb) return terminate(worker, 'function');
-      const budget = this.options.memoryBudgetMb;
-      if (budget === null || this.memoryMb() <= budget) return;
-      // One at a time: its memory is only back once it has exited.
-      if ([...this.live].some((candidate) => candidate.dying)) return;
-      const idle = [...this.workers].find(([, candidate]) => !candidate.busy);
-      if (idle) return void this.destroy(idle[0]);
-      const largest = [...this.live].reduce((a, b) => (b.rssMb > a.rssMb ? b : a));
-      this.overBudget++;
-      terminate(largest, 'pool');
-    }, WATCHDOG_INTERVAL_MS);
+      if (worker.dying || worker.rssMb <= worker.memoryLimitMb + BASE_RSS_MB) continue;
+      if (worker.busy) terminate(worker, 'function');
+      else void this.destroy(worker.key);
+    }
+    const budget = this.options.memoryBudgetMb;
+    if (budget === null || this.memoryMb() <= budget) return;
+    // One at a time: its memory is only back once it has exited.
+    if ([...this.live].some(worker => worker.dying)) return;
+    const idle = [...this.workers].find(([, worker]) => !worker.busy);
+    if (idle) return void this.destroy(idle[0]);
+    const largest = [...this.live].reduce((a, b) => (b.rssMb > a.rssMb ? b : a));
+    this.overBudget++;
+    terminate(largest, 'pool');
   }
 }
 

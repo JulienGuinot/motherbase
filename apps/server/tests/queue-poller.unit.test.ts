@@ -67,6 +67,21 @@ describe('QueuePoller', () => {
     instance.stop();
   });
 
+  it('cancels the scheduled tick when a wake starts a pass just before it', async () => {
+    const pass = vi.fn(async () => {
+      await new Promise(resolve => setTimeout(resolve, 200));
+      return true;
+    });
+    const { instance } = poller(pass);
+    await vi.advanceTimersByTimeAsync(1_950);
+    instance.wake();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(pass).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(pass).toHaveBeenCalledTimes(2);
+    instance.stop();
+  });
+
   it('retries at the busy pace after an error, and while its wake-up signal is down', async () => {
     const failing = vi.fn(async () => { throw new Error('database down'); });
     const { instance, onError } = poller(failing);

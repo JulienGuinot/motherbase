@@ -72,6 +72,10 @@ export class QueuePoller {
   }
 
   private async tick(): Promise<void> {
+    // A wake can arrive just before the scheduled pass.
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (!this.started || this.running) return;
     let idle = false;
     this.running = true;
     try {

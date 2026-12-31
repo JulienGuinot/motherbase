@@ -252,18 +252,35 @@ Deno.test({
   }
 });
 
+async function waitForPoolState(ready: () => boolean, message: string) {
+  const deadline = Date.now() + 3000;
+  while (!ready()) {
+    assert(Date.now() < deadline, message);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
 Deno.test('serves waiting calls in order, also when each has to replace an idle worker', async () => {
-  const pool = new WorkerPool({ maxWorkers: 1 });
+  const pool = new WorkerPool({ maxWorkers: 1, queueTimeoutMs: 15_000 });
+  const calls: Promise<void>[] = [];
   try {
     const order: string[] = [];
-    const calls = ['a', 'b', 'c', 'd', 'e'].map(async (name) => {
-      await pool.run(slow(name, 20));
-      order.push(name);
-    });
+    // Hashing precedes the queue and can finish out of order. Hold the only
+    // slot with a, then observe each admission before starting the next call.
+    for (const [index, name] of ['a', 'b', 'c', 'd', 'e'].entries()) {
+      calls.push(pool.run(slow(name, index === 0 ? 1500 : 20)).then(result => {
+        assertEquals(result.response?.body, name);
+        order.push(name);
+      }));
+      await waitForPoolState(
+        () => pool.stats().running === 1 && pool.stats().queued === index,
+        'Expected ' + name + ' to enter the pool',
+      );
+    }
     await Promise.all(calls);
     assertEquals(order, ['a', 'b', 'c', 'd', 'e']);
   } finally {
-    await pool.shutdown();
+    await Promise.all([pool.shutdown(), Promise.allSettled(calls)]);
   }
 });
 
@@ -278,6 +295,31 @@ Deno.test({
       `export default async () => { const held = new Uint8Array(40 * 1024 * 1024).fill(1); await new Promise(r => setTimeout(r, 600)); return new Response(String(held.length)); };`,
     ));
     assertEquals(grown.error, null);
+    assertEquals(pool.stats().overBudget, 0);
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test({
+  name: 'refreshes idle RSS and reclaims a warm worker under memory pressure without another call',
+  ignore: Deno.build.os !== 'linux',
+}, async () => {
+  let filesMb = 0;
+  const pool = new WorkerPool({ memoryBudgetMb: 256, ramFilesMb: () => filesMb });
+  try {
+    const result = await pool.run(job(`
+      export default () => {
+        setTimeout(() => { globalThis.held = new Uint8Array(64 * 1024 * 1024).fill(1); }, 300);
+        return new Response('ok');
+      };
+    `));
+    assertEquals(result.error, null);
+    const initial = pool.stats().memoryMb;
+    await waitForPoolState(() => pool.stats().memoryMb >= initial + 32, 'Idle RSS did not increase');
+    assertEquals(pool.stats().idle, 1);
+    filesMb = 256;
+    await waitForPoolState(() => pool.stats().idle === 0, 'Idle worker was not recycled');
     assertEquals(pool.stats().overBudget, 0);
   } finally {
     await pool.shutdown();
