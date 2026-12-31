@@ -33,7 +33,7 @@ The effective config is the `backup.schedule` settings group, which overrides th
 
 `BackupSchedulerService` runs in-process via node-cron, because `pg_cron` cannot run `pg_dump` — that is a shell command, not SQL. Overlapping runs are skipped, and the schedule is rebuilt live when you save the config (no restart).
 
-Each cycle: dump, upload when offsite is on, prune local to `retention`, then prune remote. Pruning only touches the dumps the schedule wrote and the copies restores leave, never an upload or an export. A failed upload marks the run as failed but local dumps are still pruned, so an unreachable bucket does not fill the disk.
+Each cycle: dump, upload when offsite is on, prune local to `retention`, then prune remote. Pruning only touches the dumps with the default name (`motherbase-db-<time>.sql`, which a manual backup gets too) and the copies restores leave, oldest first by the time in the name. An upload, an export, or a dump you gave a name of your own is never pruned. A failed upload marks the run as failed but local dumps are still pruned, so an unreachable bucket does not fill the disk.
 
 ## What a backup is
 
@@ -65,7 +65,7 @@ BACKUP_S3_REGION=auto
 
 Create the bucket yourself, private and used for nothing else. Its credentials need to list, read, write and delete objects. All four are tried on a small probe object, along with a request without credentials that must be refused, when you turn offsite on and before each upload.
 
-Copies are stored under `BACKUP_PREFIX`, which is the project's domain by default, so projects can share a bucket. The prefix keeps their dumps apart in Motherbase, not in S3: give each project credentials limited to its own prefix. One dump can be 5 GB at most, the limit of a single upload on Amazon S3. Retention only deletes the dumps the schedule wrote under that prefix. The main `S3_*` credentials are never sent to another endpoint.
+Copies are stored under `BACKUP_PREFIX`, which is the project's domain by default, so projects can share a bucket. The prefix keeps their dumps apart in Motherbase, not in S3: give each project credentials limited to its own prefix. One dump can be 5 GB at most, the limit of a single upload on Amazon S3. Retention only deletes the dumps with the default name under that prefix. The main `S3_*` credentials are never sent to another endpoint.
 
 ## Restore
 

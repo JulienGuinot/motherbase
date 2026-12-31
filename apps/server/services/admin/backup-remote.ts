@@ -245,9 +245,11 @@ export class BackupRemote {
   /** Keep the newest `retention` scheduled dumps; delete the older ones, and nothing else in the bucket. */
   async prune(retention: number): Promise<string[]> {
     const keep = Math.max(0, Math.floor(retention));
-    const all = await this.list(); // newest first
+    const all = await this.list();
+    // By the time in the name: copying a bucket gives every object today's date.
     const stale = all
       .filter(o => o.key.startsWith(this.prefix()) && SCHEDULED_DUMP.test(o.key.slice(this.prefix().length)))
+      .sort((a, b) => b.key.localeCompare(a.key))
       .slice(keep);
     const batches = chunks(stale, DELETE_BATCH_SIZE);
     await runBounded(batches, DELETE_CONCURRENCY, async batch => {

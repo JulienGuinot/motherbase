@@ -7,6 +7,7 @@ import { HttpException } from '../../exceptions/http-exception';
 import { logActivity } from '../../lib/activity-log';
 import { describeError } from '../../lib/errors';
 import { neutralizeUnsupportedSettings, PORTABLE_DUMP_SETTINGS } from './dump-compat';
+import { TransactionScanner } from './sql-transactions';
 import { toLibpqUrl, type CommandResult, type runCommand } from './pg-command';
 
 /** How much of each end of a dump is parsed. pg_dump keeps its settings and psql directives there. */
@@ -29,8 +30,6 @@ const PROJECT_MARKERS = [
   'CREATE SCHEMA storage;',
   'CREATE SCHEMA platform;',
 ];
-/** A transaction statement of the script's own, on its own line. */
-const OWN_TRANSACTION = /\n[ \t]*(?:BEGIN|START TRANSACTION|COMMIT|ROLLBACK)(?: WORK| TRANSACTION)?[ \t]*;/i;
 const SCRATCH_PREFIX = 'mb_validate_';
 /** What pg_cron would have created, for the views and policies that read it. */
 const CRON_STUB = `CREATE SCHEMA cron;
@@ -121,19 +120,23 @@ async function stageDump(source: string, staged: string): Promise<StagedDump> {
       if (end > start) yield* file.createReadStream({ start, end: end - 1, autoClose: false });
       yield Buffer.from(stripEnd(tail), 'latin1');
     }
-    let ownTransaction = false;
+    const transactions = new TransactionScanner();
     async function* watched(): AsyncGenerator<Buffer> {
       let carry: Buffer = Buffer.alloc(0);
       for await (const chunk of withoutBlobTransactions(chunks())) {
         const window = Buffer.concat([carry, chunk]);
         for (const marker of missing) if (window.includes(marker)) missing.delete(marker);
-        ownTransaction ||= OWN_TRANSACTION.test(window.toString('latin1'));
+        transactions.feed(chunk);
         carry = window.subarray(Math.max(0, window.length - overlap));
         yield chunk;
       }
     }
     await pipeline(watched(), createWriteStream(staged, { flags: 'wx', mode: 0o600 }));
-    return { wholeProject: !PROJECT_MARKERS.some(marker => missing.has(marker)), usesCron: !missing.has(CREATE_CRON), ownTransaction };
+    return {
+      wholeProject: !PROJECT_MARKERS.some(marker => missing.has(marker)),
+      usesCron: !missing.has(CREATE_CRON),
+      ownTransaction: transactions.end(),
+    };
   } finally {
     await file.close();
   }
@@ -226,7 +229,9 @@ async function withStagingDir<T>(source: string, task: (dir: string) => Promise<
   try {
     return await task(dir);
   } finally {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true }).catch(error =>
+      logActivity('error', 'job', `[backup] could not remove staging directory ${dir}: ${describeError(error)}`)
+    );
   }
 }
 

@@ -4,7 +4,7 @@
 
 | Command | Usage | What it does |
 |---|---|---|
-| `login` | `motherbase login [--url <consoleUrl>] [--email <email>] [--code <totp>] [--new-password <password>]` | Log in to a Motherbase Console (email/password → session token) |
+| `login` | `motherbase login [--url <consoleUrl>] [--email <email>] [--password-stdin] [--code <totp>] [--new-password <password> \| --new-password-stdin]` | Log in to a Motherbase Console (email/password → session token) |
 | `logout` | `motherbase logout [--url <consoleUrl>]` | Remove the stored token for the current (or --url) console |
 | `whoami` | `motherbase whoami` | Show the current console, account and platform info |
 | `link` | `motherbase link [projectNameOrId]` | Link the current directory to a project (writes ./.motherbase/config.json) |

@@ -147,6 +147,12 @@ describe('restoring a backup of this project', { timeout: 30_000 }, () => {
     expect(await sql(`SELECT 1 FROM pg_namespace WHERE nspname IN ('auth', 'storage', 'platform')`)).toHaveLength(3);
   });
 
+  it('refuses a final transaction command followed by a comment without a newline', async () => {
+    await fs.writeFile(path.join(dir, 'seed.sql'), "INSERT INTO public.notes (body) VALUES ('half'); COMMIT -- done");
+    await expect(restore('seed.sql')).rejects.toMatchObject({ statusCode: 400 });
+    expect(await notes()).not.toContain('half');
+  });
+
   it('restores large objects over the ones already there', async () => {
     const [{ oid }] = await sql<{ oid: number }>(`SELECT lo_from_bytea(0, 'before') AS oid`);
     await backups.backupDatabase('lo.sql');

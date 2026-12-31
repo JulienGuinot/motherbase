@@ -1,5 +1,23 @@
-import { describe, expect, it } from 'vitest';
-import { dropStatements, withoutCron } from '../services/admin/backup-restore';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import { describe, expect, it, vi } from 'vitest';
+import { dropStatements, restoreDump, withoutCron } from '../services/admin/backup-restore';
+
+it('preserves the live restore result when staging cleanup fails', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mb-cleanup-'));
+  const source = path.join(dir, 'seed.sql');
+  const result = { stdout: 'done', stderr: '' };
+  const remove = vi.spyOn(fs, 'rm').mockRejectedValueOnce(new Error('busy'));
+  try {
+    await fs.writeFile(source, 'SELECT 1;');
+    await expect(restoreDump(source, 'postgresql://localhost/app', async () => result)).resolves.toBe(result);
+    expect(remove).toHaveBeenCalledOnce();
+  } finally {
+    remove.mockRestore();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
 
 async function filter(sql: string, chunkSize: number): Promise<string> {
   async function* chunks() {

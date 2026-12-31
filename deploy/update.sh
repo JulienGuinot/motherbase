@@ -15,18 +15,24 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 # Kept in step with install.sh, which runs before there is a lib.sh to share.
 # The checksum comes from the same place as the bundle, so it only catches a bad
 # download. The attestation says who built it: GitHub signs it in this repository's
-# release workflow. Checking it takes the GitHub CLI, signed in, which a fresh
-# server does not have, so it is required only when asked for.
+# release workflow. Checking it takes a recent GitHub CLI, signed in, which a fresh
+# server does not have, so it is required only when asked for. A bundle from
+# somewhere else is signed by someone else: MOTHERBASE_BUNDLE_REPO says who.
 verify_attestation() {
-  local bundle="$1"
-  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    gh attestation verify "$bundle" --repo "${MOTHERBASE_BUNDLE_REPO:-JulienGuinot/motherbase}" >/dev/null \
+  local bundle="$1" repo="${MOTHERBASE_BUNDLE_REPO:-}" skipped=""
+  if [ -z "$repo" ] && [ -n "${MOTHERBASE_BUNDLE_URL:-}" ]; then
+    skipped="set MOTHERBASE_BUNDLE_REPO to the repository that built this bundle"
+  elif ! gh attestation verify --help >/dev/null 2>&1 || ! gh auth status >/dev/null 2>&1; then
+    skipped="that needs the GitHub CLI 2.49 or later, signed in (gh auth login)"
+  fi
+  if [ -z "$skipped" ]; then
+    gh attestation verify "$bundle" --repo "${repo:-JulienGuinot/motherbase}" >/dev/null \
       || die "The bundle's build attestation could not be verified. Refusing to install it."
     info "Build attestation verified"
   elif [ "${MOTHERBASE_REQUIRE_ATTESTATION:-0}" = "1" ]; then
-    die "MOTHERBASE_REQUIRE_ATTESTATION=1 needs the GitHub CLI, signed in (gh auth login)."
+    die "Build attestation not checked, and MOTHERBASE_REQUIRE_ATTESTATION=1: $skipped"
   else
-    info "Build attestation not checked: that needs the GitHub CLI, signed in"
+    info "Build attestation not checked: $skipped"
   fi
 }
 

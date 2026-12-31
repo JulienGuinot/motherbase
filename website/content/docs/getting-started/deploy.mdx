@@ -52,7 +52,7 @@ curl -fsSL https://www.motherbase.site/install.sh | bash -s -- --yes
 signed build provenance attestation, which proves it was built by this repository's release workflow. The
 published checksum does not: whoever could replace the bundle could replace it too.
 
-Both scripts check the attestation when the [GitHub CLI](https://cli.github.com) is installed and signed in, and
+Both scripts check the attestation when the [GitHub CLI](https://cli.github.com) (2.49 or later) is installed and signed in, and
 say so when it is not. Set `MOTHERBASE_REQUIRE_ATTESTATION=1` to refuse a bundle that was not checked. By hand:
 
 ```bash

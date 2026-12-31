@@ -98,15 +98,18 @@ export class BackupService extends BaseContext {
   }
 
   /**
-   * Keep the newest `retention` dumps the schedule wrote, and as many of the
+   * Keep the newest `retention` dumps under the default name, and as many of the
    * copies restores leave; delete the older ones. Counted apart, so that a day of
    * restores cannot push the nightly backups out. Uploads and project exports are
    * never pruned: nothing else reproduces them.
    */
   async pruneLocal(retention: number): Promise<string[]> {
     const keep = Math.max(0, Math.floor(retention));
-    const files = await this.list(); // already newest-first
-    const stale = [SCHEDULED_DUMP, BEFORE_RESTORE_DUMP].flatMap(kind => files.filter(f => kind.test(f.name)).slice(keep));
+    const files = await this.list();
+    // By the time in the name: a copy downloaded today can be last year's backup.
+    const stale = [SCHEDULED_DUMP, BEFORE_RESTORE_DUMP].flatMap(kind =>
+      files.filter(f => kind.test(f.name)).sort((a, b) => b.name.localeCompare(a.name)).slice(keep)
+    );
     for (const f of stale) {
       await fs.unlink(this.resolveInsideRoot(f.name));
     }

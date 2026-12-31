@@ -221,7 +221,7 @@ jobs:
   runtime:
     name: Production images and restore drill
     runs-on: ubuntu-24.04
-    needs: ci
+    needs: [ci, website]
     timeout-minutes: 30
     # Two pushes must not interleave image pushes or release uploads.
     concurrency:

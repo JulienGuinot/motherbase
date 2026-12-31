@@ -51,11 +51,12 @@ describe('BackupRemote', () => {
 
   it('pruneRemote keeps exactly N newest and deletes the rest', async () => {
     const objects = [
-      { Key: scheduled('a'), Size: 1, LastModified: new Date('2026-01-01') },
-      { Key: scheduled('b'), Size: 1, LastModified: new Date('2026-01-05') },
+      // The oldest dumps have the latest dates, as after copying a bucket.
+      { Key: scheduled('a'), Size: 1, LastModified: new Date('2026-01-05') },
+      { Key: scheduled('b'), Size: 1, LastModified: new Date('2026-01-04') },
       { Key: scheduled('c'), Size: 1, LastModified: new Date('2026-01-03') },
-      { Key: scheduled('d'), Size: 1, LastModified: new Date('2026-01-04') },
-      { Key: scheduled('e'), Size: 1, LastModified: new Date('2026-01-02') },
+      { Key: scheduled('d'), Size: 1, LastModified: new Date('2026-01-02') },
+      { Key: scheduled('e'), Size: 1, LastModified: new Date('2026-01-01') },
       // Not ours to delete, however old.
       { Key: 'motherbase-full-2020.tar', Size: 1, LastModified: new Date('2020-01-01') },
       { Key: 'someone-elses.sql', Size: 1, LastModified: new Date('2020-01-01') },
@@ -65,12 +66,12 @@ describe('BackupRemote', () => {
 
     const deleted = await remote.prune(2);
 
-    // Newest two = b (01-05), d (01-04). Deleted = c, e, a.
-    expect(deleted.sort()).toEqual(['a', 'c', 'e'].map(scheduled));
+    // Newest two by the time in their name: d and e.
+    expect(deleted.sort()).toEqual(['a', 'b', 'c'].map(scheduled));
     const deleteCmds = sent.filter(c => c.constructor.name === 'DeleteObjectsCommand');
     expect(deleteCmds).toHaveLength(1);
     expect(deleteCmds[0].input.Bucket).toBe('backups');
-    expect(deleteCmds[0].input.Delete.Objects.map(({ Key }: any) => Key).sort()).toEqual(['a', 'c', 'e'].map(scheduled));
+    expect(deleteCmds[0].input.Delete.Objects.map(({ Key }: any) => Key).sort()).toEqual(['a', 'b', 'c'].map(scheduled));
   });
 
   it('keeps to its own folder of a bucket shared between projects', async () => {

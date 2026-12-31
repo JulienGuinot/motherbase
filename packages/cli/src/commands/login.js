@@ -19,10 +19,10 @@ async function replaceTemporaryPassword(consoleUrl, token, currentPassword, flag
     if (err.code !== 'PASSWORD_CHANGE_REQUIRED') return;
   }
 
-  let newPassword = typeof flags['new-password'] === 'string' ? flags['new-password'] : undefined;
+  let newPassword = await secretInput(flags, 'new-password', { label: 'new password' });
   if (!newPassword) {
     if (!process.stdin.isTTY) {
-      throw new CliError('This password is temporary. Pass --new-password <password> to replace it.');
+      throw new CliError('This password is temporary. Pipe a new one in with --new-password-stdin, or pass --new-password <password>.');
     }
     ui.warn('This password is temporary. Choose a new one to continue.');
     newPassword = await prompt.password('New password: ');
@@ -36,7 +36,7 @@ async function replaceTemporaryPassword(consoleUrl, token, currentPassword, flag
 
 module.exports = {
   summary: 'Log in to a Motherbase Console (email/password → session token)',
-  usage: 'motherbase login [--url <consoleUrl>] [--email <email>] [--code <totp>] [--new-password <password>]',
+  usage: 'motherbase login [--url <consoleUrl>] [--email <email>] [--password-stdin] [--code <totp>] [--new-password <password> | --new-password-stdin]',
   async run(ctx, args, flags) {
     const consoleUrl = config.normalizeUrl(
       flags.url || ctx.env.MOTHERBASE_CONSOLE_URL || ctx.consoleUrl || '',
@@ -54,9 +54,16 @@ module.exports = {
     }
 
 
+    // The prompt for the email would read the password.
+    if (flags['password-stdin'] && !flags.email) throw new CliError('--password-stdin needs --email');
+    if (flags['password-stdin'] && flags['new-password-stdin']) {
+      throw new CliError('standard input can hold --password-stdin or --new-password-stdin, not both');
+    }
     const email = flags.email || (await prompt.question('Email: '));
     if (!email) throw new CliError('email is required');
-    const password = await secretInput(flags, 'password', { required: true });
+    // Without a flag the prompt also takes a piped line, as it always has.
+    const password = (await secretInput(flags, 'password')) || (await prompt.password('Password: '));
+    if (!password) throw new CliError('password is required');
 
     let data = await api.loginRequest(consoleUrl, email, password);
     if (data.twoFactorCookie) {

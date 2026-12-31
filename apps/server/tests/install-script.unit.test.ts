@@ -27,22 +27,22 @@ function writeDigest(digest: string) {
 }
 
 /** A `gh` that is signed in and gives this verdict on the bundle. */
-function fakeGh(verdict: 0 | 1): NodeJS.ProcessEnv {
+function fakeGh(verdict: 0 | 1): Record<string, string> {
   const bin = path.join(work, 'bin');
   fs.mkdirSync(bin);
-  const script = `#!/usr/bin/env bash\n[ "$1" = auth ] && exit 0\necho "$@" > "${work}/gh-args"\nexit ${verdict}\n`;
+  const script = `#!/usr/bin/env bash\n[ "$1" = auth ] || [ "$3" = --help ] && exit 0\necho "$@" > "${work}/gh-args"\nexit ${verdict}\n`;
   fs.writeFileSync(path.join(bin, 'gh'), script, { mode: 0o755 });
-  return { PATH: `${bin}:${process.env.PATH}` };
+  return { PATH: `${bin}:${process.env.PATH}`, MOTHERBASE_BUNDLE_REPO: 'JulienGuinot/motherbase' };
 }
 
 /** A `gh` that nobody signed in to, as good as none. */
-function signedOutGh(): NodeJS.ProcessEnv {
+function signedOutGh(): Record<string, string> {
   const env = fakeGh(0);
   fs.writeFileSync(path.join(work, 'bin/gh'), '#!/usr/bin/env bash\nexit 1\n', { mode: 0o755 });
   return env;
 }
 
-function installWith(env: NodeJS.ProcessEnv, ...args: string[]) {
+function installWith(env: Record<string, string>, ...args: string[]) {
   return spawnSync('bash', [installScript, ...args], {
     encoding: 'utf8',
     env: { ...process.env, ...env, MOTHERBASE_DIR: installDir, MOTHERBASE_BUNDLE_URL: `file://${bundle}` },
@@ -104,6 +104,21 @@ describe('install.sh', () => {
       const result = installWith(fakeGh(1), '--yes');
       expect(result.status).not.toBe(0);
       expect(fs.existsSync(path.join(installDir, 'setup.sh'))).toBe(false);
+    });
+
+    it('is left out for a bundle from elsewhere, unless its repository is named', () => {
+      const result = installWith({ ...fakeGh(1), MOTHERBASE_BUNDLE_REPO: '' }, '--yes');
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('MOTHERBASE_BUNDLE_REPO');
+    });
+
+    // Ubuntu 24.04 ships 2.45, which has no `attestation`: that is not a forged bundle.
+    it('is reported as unchecked when gh is too old to do it', () => {
+      const env = fakeGh(0);
+      fs.writeFileSync(path.join(work, 'bin/gh'), '#!/usr/bin/env bash\n[ "$1" = auth ]\n', { mode: 0o755 });
+      const result = installWith(env, '--yes');
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('2.49 or later');
     });
 
     it('can be required, and is reported as unchecked otherwise', () => {
