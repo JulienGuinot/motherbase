@@ -260,7 +260,7 @@ function isDestructiveStatement(sql: string): boolean {
 export function assertExportable(sql: string): string {
   const statements = splitStatements((sql ?? '').trim());
   if (statements.length !== 1) throw new HttpException('Export one query at a time.', 400);
-  assertSqlAllowed(statements[0], { enabled: true, readonly: true });
+  assertSqlAllowed(statements[0], { enabled: env.CONSOLE_SQL_ENABLED, readonly: true });
   if (!canUseCursor(stripLiterals(stripComments(statements[0])))) {
     throw new HttpException('Only a SELECT, WITH, VALUES or TABLE query can be exported.', 400);
   }
@@ -478,6 +478,17 @@ export class SqlService extends BaseContext {
       rows,
       ...(result.truncated ? { truncated: true, totalRows: result.totalRows } : {}),
     };
+  }
+
+  /** An export answers with a stream, not a result: log how it ended. */
+  async auditExport(sql: string, send: () => Promise<void>): Promise<void> {
+    try {
+      await send();
+      this.audit(sql, 'read', 0, 'exported as CSV');
+    } catch (error) {
+      this.audit(String(sql ?? ''), 'error', 0, `export: ${errorMessage(error)}`);
+      throw error;
+    }
   }
 
   private audit(sql: string, outcome: string, count: number, message?: string) {

@@ -436,6 +436,7 @@ export class S3ProtocolService extends BaseContext {
     if ((others._sum.size ?? 0) + size > limits.maxBytes) {
       throw new S3Error(400, 'EntityTooLarge', `The object would exceed ${limits.maxBytes} bytes`);
     }
+    await this.di.StorageService.disk.assertRoom(size);
     const etag = await this.di.StorageService.putStagedObject(this.partKey(uploadId, partNumber), body, size);
     await this.di.prisma.s3MultipartPart.upsert({
       where: { uploadId_partNumber: { uploadId, partNumber } },

@@ -23,6 +23,30 @@ describe('ProjectDisk', () => {
     await expect(disk.assertRoom(10)).resolves.toBeUndefined();
   });
 
+  it('lets no burst through on one measurement', async () => {
+    let finish!: (bytes: number) => void;
+    const measure = vi.fn(() => new Promise<number>(resolve => (finish = resolve)));
+    const disk = new ProjectDisk(measure, 100);
+    const burst = Array.from({ length: 5 }, () => disk.assertRoom(60).then(() => 'in', () => 'out'));
+    await vi.advanceTimersByTimeAsync(0);
+    finish(0);
+    expect((await Promise.all(burst)).sort()).toEqual(['in', 'out', 'out', 'out', 'out']);
+    expect(measure).toHaveBeenCalledTimes(1);
+  });
+
+  it('only counts what a check let through once it is held, until released or expired', async () => {
+    const disk = new ProjectDisk(async () => 0, 100);
+    await disk.check(80);
+    await disk.check(80);
+    disk.hold('upload', 80, 1_000);
+    await expect(disk.check(30)).rejects.toMatchObject({ statusCode: 413 });
+    vi.advanceTimersByTime(1_001);
+    await disk.check(30);
+    disk.hold('upload', 80, 1_000);
+    disk.release('upload');
+    await disk.check(30);
+  });
+
   it('never refuses an object that shrinks, nor anything without a quota', async () => {
     const full = async () => 1_000;
     await expect(new ProjectDisk(full, 100).assertRoom(-5)).resolves.toBeUndefined();

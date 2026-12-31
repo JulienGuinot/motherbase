@@ -120,6 +120,31 @@ describe('Supabase write-only form contract', () => {
     }
   });
 
+  it('does not check a domain again when it reads the row back, as another role', async () => {
+    const domains = 'rest_write_domains';
+    await prisma.$executeRawUnsafe(`CREATE FUNCTION rest_write_caller_only(numeric) RETURNS boolean LANGUAGE plpgsql AS $$
+      BEGIN RETURN current_user IN ('anon', 'authenticated'); END; $$`);
+    await prisma.$executeRawUnsafe('CREATE DOMAIN rest_write_amount AS numeric(12,2) CHECK (rest_write_caller_only(VALUE))');
+    await prisma.$executeRawUnsafe('CREATE DOMAIN rest_write_price AS rest_write_amount CHECK (VALUE > 0)');
+    await prisma.$executeRawUnsafe(`CREATE TABLE ${domains} (id text PRIMARY KEY, price rest_write_price, large bigint)`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE ${domains} ENABLE ROW LEVEL SECURITY`);
+    await prisma.$executeRawUnsafe(`CREATE POLICY submit ON ${domains} FOR INSERT TO PUBLIC WITH CHECK (true)`);
+    await prisma.$executeRawUnsafe(`GRANT INSERT ON ${domains} TO anon`);
+    invalidateCatalog();
+    try {
+      await svc.handlePost(domains, { id: 'a', price: '12.50', large: '9007199254740993' });
+      const [event] = await prisma.realtimeOutbox.findMany({ where: { dbName: domains } });
+      expect(event.payloads).toEqual([{ id: 'a', price: '12.50', large: '9007199254740993' }]);
+    } finally {
+      await prisma.realtimeOutbox.deleteMany({ where: { dbName: domains } });
+      await prisma.$executeRawUnsafe(`DROP TABLE ${domains}`);
+      await prisma.$executeRawUnsafe('DROP DOMAIN rest_write_price');
+      await prisma.$executeRawUnsafe('DROP DOMAIN rest_write_amount');
+      await prisma.$executeRawUnsafe('DROP FUNCTION rest_write_caller_only(numeric)');
+      invalidateCatalog();
+    }
+  });
+
   it('returns only requested columns to a caller who can read, while events retain the stored row', async () => {
     const rows = await svc.handlePost(table, payload('visible'), { id: 'admin', role: 'USER' }, {
       prefer: parsePrefer('return=representation'), query: { select: 'key:id' },

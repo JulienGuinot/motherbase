@@ -1,9 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import type { SqlExecutor } from './sql.service';
 
-const BATCH_ROWS = 200;
+const MAX_BATCH_ROWS = 200;
+const BATCH_CHARS = 2 * 1024 * 1024;
 /** What one result may weigh as JSON. The API container has 512 MB by default, and holds it several times over. */
 const MAX_RESULT_CHARS = 16 * 1024 * 1024;
+
+/**
+ * How many rows to fetch next, given what the last ones weighed. A row can hold
+ * anything from a boolean to a file, and a batch is in memory whole: start with
+ * one, and grow only as far as the rows prove small.
+ */
+export function nextBatchRows(last: { rows: number; chars: number } | null, max: number): number {
+  if (!last?.rows) return 1;
+  const fitting = Math.floor(BATCH_CHARS / Math.max(1, last.chars / last.rows));
+  return Math.max(1, Math.min(max, last.rows * 10, fitting));
+}
 
 export interface BoundedRows {
   rows: Record<string, unknown>[];
@@ -35,21 +47,32 @@ export async function readBounded(
   const cursor = `mb_read_${randomUUID().replaceAll('-', '')}`;
   await executor.$executeRawUnsafe(`DECLARE ${cursor} NO SCROLL CURSOR FOR ${statement}`);
   const rows: Record<string, unknown>[] = [];
-  let chars = 0;
-  let more = true;
-  while (more && rows.length <= maxRows && chars <= MAX_RESULT_CHARS) {
-    const wanted = Math.min(BATCH_ROWS, maxRows + 1 - rows.length);
+  let chars = 2; // JSON array brackets
+  let fetched = 0;
+  let truncated = false;
+  let last: { rows: number; chars: number } | null = null;
+  while (true) {
+    const wanted = Math.min(nextBatchRows(last, MAX_BATCH_ROWS), maxRows + 1 - rows.length);
     const batch = await executor.$queryRawUnsafe<Record<string, unknown>[]>(`FETCH ${wanted} FROM ${cursor}`);
-    rows.push(...batch);
-    chars += JSON.stringify(batch, (_key, value) => (typeof value === 'bigint' ? String(value) : value)).length;
-    more = batch.length === wanted;
+    fetched += batch.length;
+    const before = chars;
+    for (const row of batch) {
+      const size = JSON.stringify(row, (_key, value) => (typeof value === 'bigint' ? String(value) : value)).length;
+      chars += size + (rows.length ? 1 : 0);
+      if (rows.length === maxRows || chars > MAX_RESULT_CHARS) {
+        truncated = true;
+        break;
+      }
+      rows.push(row);
+    }
+    if (truncated || batch.length < wanted) break;
+    last = { rows: batch.length, chars: chars - before };
   }
-  const truncated = more && (rows.length > maxRows || chars > MAX_RESULT_CHARS);
   // A function called once per row must still run for every row, as it would
   // without the cursor.
   const totalRows = truncated && mayHaveEffects
-    ? rows.length + (await executor.$executeRawUnsafe(`MOVE FORWARD ALL FROM ${cursor}`))
+    ? fetched + (await executor.$executeRawUnsafe(`MOVE FORWARD ALL FROM ${cursor}`))
     : undefined;
   await executor.$executeRawUnsafe(`CLOSE ${cursor}`);
-  return { rows: rows.slice(0, maxRows), truncated, totalRows };
+  return { rows, truncated, totalRows };
 }

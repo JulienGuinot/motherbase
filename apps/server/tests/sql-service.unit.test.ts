@@ -5,12 +5,14 @@ import { env } from '../config/env';
 const RO: SqlMode = { enabled: true, readonly: true };
 const RW: SqlMode = { enabled: true, readonly: false };
 
-function service(rows: any[] = [], affected = 0) {
+function service(result: any[] = [], affected = 0) {
+  const rows = [...result]; // what a cursor has left to give
   const calls: any = { executed: [] };
   const fakePrisma: any = {
     $queryRawUnsafe: async (sql: string) => {
       calls.query = sql;
-      return rows;
+      const fetched = /^FETCH (\d+) /.exec(sql);
+      return fetched ? rows.splice(0, Number(fetched[1])) : rows;
     },
     $executeRawUnsafe: async (sql: string) => {
       calls.execute = sql;

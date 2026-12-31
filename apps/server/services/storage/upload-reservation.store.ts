@@ -100,8 +100,8 @@ export class UploadReservationStore {
    * never be refused by a quota it already satisfies.
    */
   async assertReplacementFits(file: File, newSize: number): Promise<void> {
-    if (file.bucketId) await this.assertFits(file.bucketId, newSize, file.size);
-    else await this.disk?.assertRoom(newSize - file.size);
+    await this.disk?.assertRoom(newSize - file.size);
+    if (file.bucketId) await this.assertBucketFits(file.bucketId, newSize, file.size);
   }
 
   /**
@@ -113,7 +113,11 @@ export class UploadReservationStore {
    * gigabytes rather than after.
    */
   async assertFits(bucketId: string, size: number, replacedSize = 0): Promise<void> {
-    await this.disk?.assertRoom(size - replacedSize);
+    await this.disk?.check(size - replacedSize);
+    await this.assertBucketFits(bucketId, size, replacedSize);
+  }
+
+  private async assertBucketFits(bucketId: string, size: number, replacedSize: number): Promise<void> {
     await this.prisma.$transaction(async tx => {
       const buckets = await tx.$queryRaw<LockedBucket[]>(Prisma.sql`
         SELECT "id", "quotaBytes"

@@ -139,7 +139,7 @@ export default class AdminCoreController {
   @before(adminOnly)
   async sqlExport(req: Request, res: Response, next: NextFunction) {
     try {
-      await withOwnerClient(client => sendCsv(res, client, req.body?.sql));
+      await this.exportSql(res, req.body?.sql, withOwnerClient);
     } catch (error: unknown) {
       return next(error);
     }
@@ -150,9 +150,13 @@ export default class AdminCoreController {
   @before(adminOnly)
   async sqlRestrictedExport(req: Request, res: Response, next: NextFunction) {
     try {
-      await withRestrictedClient(client => sendCsv(res, client, req.body?.sql));
+      await this.exportSql(res, req.body?.sql, withRestrictedClient);
     } catch (error: unknown) {
       return next(error);
     }
+  }
+
+  private exportSql(res: Response, sql: string, connect: typeof withOwnerClient): Promise<void> {
+    return this.di.SqlService.auditExport(sql, () => connect(client => sendCsv(res, client, sql)));
   }
 }

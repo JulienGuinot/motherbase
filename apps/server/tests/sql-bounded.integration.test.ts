@@ -1,7 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { AddressInfo } from 'node:net';
+import express from 'express';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { APPLICATION_NAME } from '../lib/instance';
 import prisma from '../lib/prisma';
 import { withRestrictedClient } from '../services/admin/restricted-sql';
-import { exportCsv, withOwnerClient } from '../services/admin/sql-export';
+import { nextBatchRows } from '../services/admin/sql-cursor';
+import { exportCsv, sendCsv, withOwnerClient } from '../services/admin/sql-export';
 import { SqlService, type SqlDatabase } from '../services/admin/sql.service';
 
 const service = new SqlService({ prisma, RlsService: { setRls: async () => {} } } as never);
@@ -36,6 +40,15 @@ describe('a bounded read', () => {
     await expect(run(`SELECT repeat('x', 100000) FROM generate_series(1, 1000)`)).rejects.toMatchObject({ statusCode: 413 });
   });
 
+  it('cuts a short final batch at the first row over the JSON budget', async () => {
+    const sql = `SELECT repeat('x', CASE WHEN g = 3 THEN 20000000 ELSE g END) AS v FROM generate_series(1, 3) g`;
+    const preview = await run(sql, 100);
+    expect(preview.truncated).toBe(true);
+    expect(preview.totalRows).toBe(3);
+    expect(preview.rows).toEqual([{ v: 'x' }, { v: 'xx' }]);
+    await expect(run(sql)).rejects.toMatchObject({ statusCode: 413 });
+  });
+
   it('still calls a function for every row, past the cut', async () => {
     await run('CREATE SEQUENCE public.bounded_seq');
     try {
@@ -54,7 +67,37 @@ describe('a bounded read', () => {
   });
 });
 
+it('sizes the next batch from the rows already seen', () => {
+  expect(nextBatchRows(null, 1_000)).toBe(1);
+  expect(nextBatchRows({ rows: 1, chars: 10 }, 1_000)).toBe(10);
+  expect(nextBatchRows({ rows: 1_000, chars: 10_000 }, 1_000)).toBe(1_000);
+  expect(nextBatchRows({ rows: 10, chars: 10 * 1024 * 1024 }, 1_000)).toBe(2);
+  expect(nextBatchRows({ rows: 1, chars: 50 * 1024 * 1024 }, 1_000)).toBe(1);
+});
+
 describe('the CSV export', () => {
+  it('stops the query when the browser leaves', async () => {
+    // Some 20 ms a row: the third batch, of 100 rows, is still running when the browser leaves.
+    const slow = 'SELECT g, (SELECT count(*) FROM generate_series(1, 200000 + g)) FROM generate_series(1, 100000) g';
+    const app = express().get('/', (_req, res, next) => {
+      withOwnerClient(client => sendCsv(res, client, slow)).catch(error => (res.headersSent ? undefined : next(error)));
+    });
+    const server = app.listen(0);
+    const running = () =>
+      prisma.$queryRaw<unknown[]>`SELECT 1 FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND (state <> 'idle') AND application_name = ${APPLICATION_NAME} AND query LIKE '%mb_export%'`;
+    try {
+      const leave = new AbortController();
+      const answer = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, { signal: leave.signal });
+      expect(answer.status).toBe(200);
+      await answer.body!.getReader().read();
+      expect(await running()).toHaveLength(1);
+      leave.abort();
+      await vi.waitFor(async () => expect(await running()).toEqual([]), { timeout: 3_000 });
+    } finally {
+      server.close();
+    }
+  });
+
   it('holds every row, past one batch', async () => {
     const lines = (await csv('SELECT g AS n FROM generate_series(1, 2500) g')).trimEnd().split('\n');
     expect(lines).toHaveLength(2501);

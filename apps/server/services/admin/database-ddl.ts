@@ -55,6 +55,7 @@ const RESERVED_ROLES = new Set([
   'authenticated',
   'service_role',
   'motherbase_sql',
+  'motherbase_api',
   'authenticator',
   'dashboard_user',
   'pgbouncer',

@@ -17,6 +17,8 @@ const SERVER = 'it_fdw_loopback';
 const FILE_SERVER = 'it_fdw_files';
 const REMOTE = 'it_fdw_remote';
 const LOCAL = 'it_fdw_local';
+// Loopback signs in as the suite itself does.
+const PASSWORD = decodeURIComponent(new URL(process.env.DATABASE_URL!).password) || 'postgres';
 let previousRoot: string | undefined;
 
 beforeAll(async () => {
@@ -48,11 +50,11 @@ describe('postgres_fdw', () => {
       wrapper: 'postgres_fdw',
       options: { host: 'localhost', port: await listeningPort(), dbname: await currentDatabase() },
       user: 'postgres',
-      password: 'postgres',
+      password: PASSWORD,
     });
     expect(server).toMatchObject({ wrapper: 'postgres_fdw', hasUserMapping: true, remoteUser: 'postgres' });
     expect(server.vaultSecretId).toBeTruthy();
-    expect(await vault.reveal(server.vaultSecretId!)).toBe('postgres');
+    expect(await vault.reveal(server.vaultSecretId!)).toBe(PASSWORD);
     expect(JSON.stringify(await wrappers.list())).not.toContain('password');
   });
 
@@ -73,7 +75,7 @@ describe('postgres_fdw', () => {
       SERVER,
     );
     expect(mapping.umoptions).toContain('password=wrong-now');
-    await wrappers.setCredentials(SERVER, { user: 'postgres', password: 'postgres' });
+    await wrappers.setCredentials(SERVER, { user: 'postgres', password: PASSWORD });
   });
 
   it('refuses credentials passed as server options', async () => {
