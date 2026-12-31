@@ -5,7 +5,8 @@ export function shortAgent(ua: string | null): string {
     : /Edg\/[\d.]+/.test(ua) ? 'Edge'
     : /Chrome\/[\d.]+/.test(ua) ? 'Chrome'
     : /Safari\/[\d.]+/.test(ua) ? 'Safari'
-    : 'Browser';
+    : /^Mozilla\//.test(ua) ? 'Browser'
+    : ua.split(/[/ ]/)[0]; // the CLI, a script: they name themselves
   const os = /Windows/.test(ua) ? 'Windows'
     : /Mac OS X|Macintosh/.test(ua) ? 'macOS'
     : /Android/.test(ua) ? 'Android'

@@ -70,6 +70,8 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
   only read `CORS_ORIGINS`, at startup.
 - Security: signing out of Studio ends the session on the server, and changing
   your password signs out your other sessions.
+- Studio: the organization pages have a "Sign out" button; only a project's had
+  one. Active console sessions show the browser and address they were opened from.
 - Security: a page a project serves through the console's domain, from an edge
   function or a stored file, is now sandboxed and can set no cookie there. Its
   scripts could act with the operator's session. The project's own domain is

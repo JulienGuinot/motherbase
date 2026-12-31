@@ -1,15 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Laptop, LogOut, RefreshCw } from 'lucide-react';
-import { consoleSessionsApi, type ConsoleSession } from '@/features/platform/api/console-sessions.api';
+import { consoleSessionsApi } from '@/features/platform/api/console-sessions.api';
 import { useToast } from '@/shared/lib/toast';
+import { shortAgent } from '@/shared/lib/user-agent';
 import { confirmDialog } from '@/shared/ui/ConfirmDialog';
 import { Section } from '@/shared/ui/Section';
 
 const QUERY_KEY = ['console-sessions'] as const;
-
-function sessionLabel(session: ConsoleSession): string {
-  return session.userAgent?.trim() || 'Unknown client';
-}
 
 function formatDate(value: string): string {
   const date = new Date(value);
@@ -101,7 +98,7 @@ export function ActiveSessions() {
                 <Laptop size={15} className="shrink-0" style={{ color: 'var(--text-mute)' }} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-[13px]">
-                    <span className="truncate" title={sessionLabel(session)}>{sessionLabel(session)}</span>
+                    <span className="truncate" title={session.userAgent ?? undefined}>{shortAgent(session.userAgent)}</span>
                     {session.current && <span className="chip">Current</span>}
                   </div>
                   <div className="mt-0.5 text-[11px] tabular-nums" style={{ color: 'var(--text-mute)' }}>
@@ -115,7 +112,7 @@ export function ActiveSessions() {
                     onClick={async () => {
                       const ok = await confirmDialog({
                         title: 'Revoke this session?',
-                        description: `${sessionLabel(session)} is signed out immediately.`,
+                        description: `${shortAgent(session.userAgent)} is signed out immediately.`,
                         confirmLabel: 'Revoke',
                         tone: 'danger',
                       });

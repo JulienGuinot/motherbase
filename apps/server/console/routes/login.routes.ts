@@ -49,6 +49,16 @@ function recordLoginAudit(
   }
 }
 
+/**
+ * What the session list shows of the device, and nothing else the client sent.
+ * The address is Express's, which reads X-Forwarded-For only behind a trusted proxy.
+ */
+function deviceHeaders(req: Request): Headers {
+  const headers = new Headers({ 'user-agent': req.get('user-agent') ?? '' });
+  if (req.ip) headers.set('x-forwarded-for', req.ip);
+  return headers;
+}
+
 const invalidCredentials = (res: Response) => res.status(401).json({ success: false, message: 'Invalid credentials' });
 
 /**
@@ -68,7 +78,11 @@ export function platformLoginHandler(deps: LoginDeps): RequestHandler {
       return invalidCredentials(res);
     }
     try {
-      const response = await deps.auth.api.signInEmail({ body: { email, password }, asResponse: true });
+      const response = await deps.auth.api.signInEmail({
+        body: { email, password },
+        headers: deviceHeaders(req),
+        asResponse: true,
+      });
       if (response.status !== 200) {
         recordLoginAudit(deps, req, user, 'invalid_credentials');
         return invalidCredentials(res);
