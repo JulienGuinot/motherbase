@@ -9,7 +9,7 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
-## [Unreleased]
+## [1.7.0] - 2026-12-31
 
 - Backups: restoring a project backup over a populated database works. It used
   to stop at `schema "auth" already exists`. It now replaces the database in one
