@@ -79,6 +79,11 @@ bearer. A write made with the cookie is refused when it comes from another origi
 subdomains included. `requireSession` relays the cookie Better Auth renews, so a session in use
 does not end a week after the login.
 
+After upgrading from 1.6, sign in again over HTTPS in production. The new
+`__Host-console.session_token` cookie is scoped to the console host and replaces
+the previous cookie name. Studio removes the old tokens from local storage on
+first load. CLI and MCP logins continue to use bearer tokens.
+
 `GET /api/platform/account/sessions` lists the caller's own sessions by id, and `DELETE` on it
 (or on one id) signs out the others (or that one). Changing your password signs out your other
 sessions.

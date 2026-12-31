@@ -40,8 +40,9 @@ export function createAuthLimiter() {
     limit: Number(process.env.CONSOLE_RATE_LIMIT_AUTH_MAX ?? 20),
     standardHeaders: true,
     legacyHeaders: false,
-    // The UI polls get-session on every page; it is not a credential guess.
-    skip: (req: Request) => req.path.endsWith('/get-session'),
+    // Neither is a credential guess: the UI polls get-session on every page, and
+    // a sign-out refused here would leave the session open on a shared machine.
+    skip: (req: Request) => req.path.endsWith('/get-session') || req.path.endsWith('/sign-out'),
     handler: (_req: Request, res: Response) =>
       res.status(429).json({ success: false, message: 'Too many attempts, please try again later.' }),
   });

@@ -23,7 +23,7 @@ function writeStorage(key: string, value: string | null): void {
   else localStorage.setItem(key, value);
 }
 
-/** Those releases also got the cookie at login, so their session carries on. */
+/** Try the existing cookie once. A renamed production cookie requires a new sign-in. */
 function dropLegacyTokens(): boolean {
   const had = LEGACY_TOKEN_KEYS.some(key => readStorage(key) !== null);
   for (const key of LEGACY_TOKEN_KEYS) writeStorage(key, null);

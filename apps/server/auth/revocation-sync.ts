@@ -10,6 +10,8 @@ import { applyRevocation, publishRevocationsWith, type Revocation } from './acce
 // process on the same database, such as the old container during an update,
 // would keep honouring a token this one refuses. Each is announced with NOTIFY.
 
+/** Waits before announcing again what the database could not take. */
+const RETRY_MS = [1_000, 5_000, 30_000];
 const CHANNEL = 'access_token_revocations';
 const messageSchema = z.object({
   from: z.string(),
@@ -26,9 +28,13 @@ export function startRevocationSync(prisma: PrismaClient, listener: PgListener =
   const from = randomUUID();
   publishRevocationsWith(revocation => {
     const message = JSON.stringify({ from, revocation });
-    prisma.$executeRaw`SELECT pg_notify(${CHANNEL}, ${message})`.catch((error: unknown) =>
-      logActivity('error', 'auth', `could not announce a revocation to other processes: ${describeError(error)}`)
-    );
+    const announce = (attempt = 0): void => {
+      prisma.$executeRaw`SELECT pg_notify(${CHANNEL}, ${message})`.catch((error: unknown) => {
+        logActivity('error', 'auth', `could not announce a revocation to other processes: ${describeError(error)}`);
+        if (attempt < RETRY_MS.length) setTimeout(() => announce(attempt + 1), RETRY_MS[attempt]).unref();
+      });
+    };
+    announce();
   });
   const unsubscribe = listener.subscribe(CHANNEL, {
     onNotify: payload => {

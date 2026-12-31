@@ -22,6 +22,15 @@ describe('createConsoleAuth', () => {
     expect(typeof auth.api.getSession).toBe('function');
   });
 
+  it('uses a host-only session cookie over HTTPS in production', async () => {
+    dir = tmp();
+    const auth = createConsoleAuth({ projectsDir: dir, secret: 'x'.repeat(40), baseURL: 'https://console.example.com', mode: 'prod' });
+    const { sessionToken } = (await auth.$context).authCookies;
+    expect(sessionToken.name).toBe('__Host-console.session_token');
+    expect(sessionToken.attributes).toMatchObject({ secure: true, httpOnly: true, path: '/' });
+    expect(sessionToken.attributes.domain).toBeUndefined();
+  });
+
   // Locks the console (motherbase operator) auth to email + password only. The
   // project-side "full Better Auth power" work must never leak social providers or
   // self-service signup into the console instance.

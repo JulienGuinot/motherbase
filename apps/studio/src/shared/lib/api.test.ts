@@ -26,15 +26,31 @@ describe('withProjectPrefix', () => {
 });
 
 /** Answer the next requests without a network, as the server would. */
-function answer(status: number) {
+function answer(status: number, client = api) {
   const send = vi.fn(async (config: InternalAxiosRequestConfig) => {
     const response = { data: {}, status, statusText: '', headers: {}, config };
     if (status >= 400) throw new AxiosError('refused', undefined, config, null, response);
     return response;
   });
-  api.defaults.adapter = send;
+  client.defaults.adapter = send;
   return send;
 }
+
+it('drops legacy browser tokens and requests a new login when the old cookie is refused', async () => {
+  localStorage.setItem('console.accessToken', 'legacy');
+  localStorage.setItem('console.refreshToken', 'legacy');
+  vi.resetModules();
+  const { auth: upgraded } = await import('./auth');
+  const { api: client } = await import('./api');
+  const send = answer(401, client);
+  expect(localStorage.getItem('console.accessToken')).toBeNull();
+  expect(localStorage.getItem('console.refreshToken')).toBeNull();
+  expect(upgraded.isAuthed()).toBe(true);
+  await expect(client.get('/platform/me')).rejects.toThrow();
+  expect(send.mock.calls[0][0].headers.has('Authorization')).toBe(false);
+  expect(upgraded.isAuthed()).toBe(false);
+  expect(upgraded.takeSignOutReason()).toBe('expired');
+});
 
 describe('session', () => {
   beforeEach(() => auth.signedIn({ mustChangePassword: false }));

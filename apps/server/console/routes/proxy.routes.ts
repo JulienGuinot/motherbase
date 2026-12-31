@@ -1,3 +1,4 @@
+import type { IncomingHttpHeaders } from 'http';
 import { Router, Request, Response, RequestHandler } from 'express';
 import httpProxy from 'http-proxy';
 import rateLimit from 'express-rate-limit';
@@ -14,6 +15,33 @@ import { proxyMetrics } from '../services/proxy-metrics.service';
 
 const proxy = httpProxy.createProxyServer({});
 
+
+/**
+ * What a project may not decide for the console, whose origin its answers are
+ * served from: an edge function or a stored file can be a page. Opened there, its
+ * scripts would act with the operator's cookie, so it gets an origin of its own.
+ */
+export function isolateProjectResponse(headers: IncomingHttpHeaders): void {
+  for (const name of ['set-cookie', 'clear-site-data', 'service-worker-allowed', 'content-security-policy-report-only']) {
+    delete headers[name];
+  }
+  headers['content-security-policy'] = 'sandbox allow-scripts allow-forms allow-popups allow-downloads';
+}
+
+// http-proxy leaves the other side open when one goes away: the project would
+// keep producing for nobody, and a browser would wait for the rest for ever.
+proxy.on('proxyRes', (proxyRes, _req, res) => {
+  isolateProjectResponse(proxyRes.headers);
+  // Connection applies only to the project-to-proxy hop. Forwarding "close"
+  // can make an interrupted download look complete to the browser.
+  delete proxyRes.headers.connection;
+  proxyRes.once('close', () => {
+    if (!proxyRes.complete) res.destroy();
+  });
+});
+proxy.on('proxyReq', (proxyReq, _req, res) => {
+  res.once('close', () => proxyReq.destroy());
+});
 
 proxy.on('proxyReq', (proxyReq: any, req: any) => {
   const body = jsonBodyForProxy(req);
@@ -430,6 +458,26 @@ function logUnreachable(deps: Deps, projectId: string, target: string): void {
   deps.logs?.push({ level: 'warn', source: 'proxy', message });
 }
 
+interface Forward {
+  id: string;
+  target: string;
+  /** Names the failure in the log. */
+  label: string;
+  headers?: Record<string, string>;
+}
+
+/** Send the request on, already rewritten to its upstream path in `req.url`. */
+function forward(deps: Deps, req: Request, res: Response, { id, target, label, headers }: Forward): void {
+  const url = `${target}${req.url}`;
+  proxy.web(req, res, { target, headers, ignorePath: false }, error => {
+    // The client left, or already has part of the answer: nobody to tell.
+    if (res.destroyed || res.headersSent) return void res.destroy();
+    invalidateUpstream(id);
+    logProxyFailure(deps, `[proxy] ${label} → ${url}: ${errorMessage(error)}`);
+    res.status(502).json(proxyErrorBody(502));
+  });
+}
+
 export function proxyRouter(deps: Deps): Router {
   const r = Router();
   // /rest and /edge need no console session, so anyone can reach them. Per-IP
@@ -457,11 +505,7 @@ export function proxyRouter(deps: Deps): Router {
       const { rewrittenPath } = resolveRestTarget(id, req.originalUrl, target);
       stripSameOriginCorsHeaders(req);
       req.url = rewrittenPath;
-      proxy.web(req, res, { target, ignorePath: false }, error => {
-        invalidateUpstream(id);
-        logProxyFailure(deps, `[proxy] REST upstream failure → ${target}${rewrittenPath}: ${errorMessage(error)}`);
-        res.status(502).json(proxyErrorBody(502));
-      });
+      forward(deps, req, res, { id, target, label: 'REST upstream failure' });
     } catch (error: unknown) {
       logProxyFailure(deps, `[proxy] REST request failure: ${errorMessage(error)}`);
       res.status(500).json(proxyErrorBody(500));
@@ -480,11 +524,7 @@ export function proxyRouter(deps: Deps): Router {
       delete req.headers.authorization;
       stripSameOriginCorsHeaders(req);
       req.url = rewrittenPath;
-      proxy.web(req, res, { target, ignorePath: false }, error => {
-        invalidateUpstream(id);
-        logProxyFailure(deps, `[proxy] Edge upstream failure → ${target}${rewrittenPath}: ${errorMessage(error)}`);
-        res.status(502).json(proxyErrorBody(502));
-      });
+      forward(deps, req, res, { id, target, label: 'Edge upstream failure' });
     } catch (error: unknown) {
       logProxyFailure(deps, `[proxy] Edge request failure: ${errorMessage(error)}`);
       res.status(500).json(proxyErrorBody(500));
@@ -518,12 +558,7 @@ export function proxyRouter(deps: Deps): Router {
       const rewrittenPath = restricted ?? resolveTarget(id, req.originalUrl, target).rewrittenPath;
       applyAdminProxyHeaders(req, headers);
       req.url = rewrittenPath;
-      proxy.web(req, res, { target, headers, ignorePath: false }, error => {
-        invalidateUpstream(id);
-        const targetUrl = `${target}${rewrittenPath}`;
-        logProxyFailure(deps, `[proxy] 502 → ${targetUrl}: ${errorMessage(error)}`);
-        res.status(502).json(proxyErrorBody(502));
-      });
+      forward(deps, req, res, { id, target, headers, label: '502' });
     } catch (error: unknown) {
       logProxyFailure(deps, `[proxy] Admin request failure: ${errorMessage(error)}`);
       res.status(500).json(proxyErrorBody(500));
