@@ -262,10 +262,20 @@ jobs:
         run: |
           registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # GHCR sometimes answers "blob unknown" for a layer it has just accepted.
+          # Pushing again sends only what is missing.
+          push() {
+            for wait in 10 30 60; do
+              docker push "$1" && return
+              echo "::warning::Push of $1 failed, trying again in ${wait}s"
+              sleep "$wait"
+            done
+            docker push "$1"
+          }
           for name in api console postgres edge-runtime orchestrator; do
             for tag in "sha-$GITHUB_SHA" ${RELEASE:+"$RELEASE" latest}; do
               docker tag "motherbase-$name:1.0.0" "$registry/motherbase-$name:$tag"
-              docker push "$registry/motherbase-$name:$tag"
+              push "$registry/motherbase-$name:$tag"
             done
           done
 
