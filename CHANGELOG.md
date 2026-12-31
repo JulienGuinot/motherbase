@@ -37,13 +37,16 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
 - An idle project sends about 97% fewer queue queries to Postgres. New work is
   still picked up at once; the retry of a failed one can start later than before.
 - Studio: the Realtime inspector no longer polls behind the page's other tabs.
+- Studio loads the code editors for logs, database functions and Edge Functions
+  when you open them, reducing the initial download.
 - Security: Studio signs in with an `HttpOnly` cookie and no longer keeps the
   session token in `localStorage`, where any injected script could read it.
-  Tokens stored by earlier releases are erased, without signing you out. The CLI
-  and MCP still use a token. In prod mode the Console now needs HTTPS in the
-  browser: its cookie is `Secure`.
-- Security: a revoked access token is now refused by every API process on the
-  database, not only the one that revoked it.
+  Studio erases old tokens on first load. In production, sign in again over
+  HTTPS after upgrading. The new `__Host-` cookie is scoped to the console
+  host. CLI and MCP still use bearer tokens.
+- Security: the API announces access token revocations to other processes over
+  PostgreSQL and invalidates cached tokens on reconnect. A notification that
+  still fails after three retries can be missed by another process.
 - Security: REST, storage policies and realtime no longer connect to PostgreSQL
   as the superuser, but as `motherbase_api`. A `RESET ROLE` injected into one of
   their queries now reaches no session, key or setting. The role is created on
@@ -67,6 +70,19 @@ versions and are published separately; see [docs/publishing-the-sdk.md](docs/pub
   only read `CORS_ORIGINS`, at startup.
 - Security: signing out of Studio ends the session on the server, and changing
   your password signs out your other sessions.
+- Security: a page a project serves through the console's domain, from an edge
+  function or a stored file, is now sandboxed and can set no cookie there. Its
+  scripts could act with the operator's session. The project's own domain is
+  unchanged.
+- Console: a download interrupted on the project's side now fails in the browser
+  instead of looking complete, and one the browser leaves stops on the project.
+
+**Rollback.** Keep a copy of the pre-upgrade configuration and a verified
+database backup. Rolling back the images leaves database migrations and the
+`motherbase_api` role in place. Keep that role while any upgraded API uses it.
+Before resuming scheduled backups, check the bucket and prefix. Older versions
+look at the bucket root and may prune unrelated files. Keep copies in the new
+prefix separate. A cookie name change requires signing in again.
 
 ## [1.6.0] - 2026-12-30
 
