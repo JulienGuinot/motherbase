@@ -1,17 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-// api.ts creates the axios instance at import time, so the mock has to be in
-// place first. `post` is the refresh call; the instance methods are unused here.
-const post = vi.fn();
-vi.mock('axios', () => {
-  const create = () => ({
-    interceptors: { request: { use: vi.fn() }, response: { use: vi.fn() } },
-  });
-  return { default: { create, post: (...args: unknown[]) => post(...args) } };
-});
+import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
 import { auth } from './auth';
-import { ensureAccessToken, refreshAccessToken, withProjectPrefix } from './api';
+import { api, withProjectPrefix } from './api';
 import { project } from './project';
 
 describe('withProjectPrefix', () => {
@@ -34,55 +25,52 @@ describe('withProjectPrefix', () => {
   });
 });
 
-describe('token refresh', () => {
-  beforeEach(() => {
-    post.mockReset();
-    auth.clear();
+/** Answer the next requests without a network, as the server would. */
+function answer(status: number, client = api) {
+  const send = vi.fn(async (config: InternalAxiosRequestConfig) => {
+    const response = { data: {}, status, statusText: '', headers: {}, config };
+    if (status >= 400) throw new AxiosError('refused', undefined, config, null, response);
+    return response;
+  });
+  client.defaults.adapter = send;
+  return send;
+}
+
+it('drops legacy browser tokens and requests a new login when the old cookie is refused', async () => {
+  localStorage.setItem('console.accessToken', 'legacy');
+  localStorage.setItem('console.refreshToken', 'legacy');
+  vi.resetModules();
+  const { auth: upgraded } = await import('./auth');
+  const { api: client } = await import('./api');
+  const send = answer(401, client);
+  expect(localStorage.getItem('console.accessToken')).toBeNull();
+  expect(localStorage.getItem('console.refreshToken')).toBeNull();
+  expect(upgraded.isAuthed()).toBe(true);
+  await expect(client.get('/platform/me')).rejects.toThrow();
+  expect(send.mock.calls[0][0].headers.has('Authorization')).toBe(false);
+  expect(upgraded.isAuthed()).toBe(false);
+  expect(upgraded.takeSignOutReason()).toBe('expired');
+});
+
+describe('session', () => {
+  beforeEach(() => auth.signedIn({ mustChangePassword: false }));
+  afterEach(() => auth.clear());
+
+  it('sends no token: the browser attaches the HttpOnly cookie', async () => {
+    const send = answer(200);
+    await api.get('/platform/me');
+    expect(send.mock.calls[0][0].headers.has('Authorization')).toBe(false);
   });
 
-  it('returns the current access token without hitting the network', async () => {
-    auth.set('live-token', 'refresh-token');
-    await expect(ensureAccessToken()).resolves.toBe('live-token');
-    expect(post).not.toHaveBeenCalled();
-  });
-
-  it('refreshes exactly once for concurrent callers', async () => {
-    auth.set('', 'refresh-token');
-    let release: (v: unknown) => void = () => {};
-    post.mockReturnValue(new Promise(resolve => { release = resolve; }));
-
-    // Three callers race in before the single in-flight refresh settles. A
-    // second POST here would burn the rotating refresh token and sign the
-    // operator out mid-task.
-    const inflight = Promise.all([refreshAccessToken(), refreshAccessToken(), refreshAccessToken()]);
-    release({ data: { data: { accessToken: 'new-access', refreshToken: 'new-refresh' } } });
-
-    await expect(inflight).resolves.toEqual(['new-access', 'new-access', 'new-access']);
-    expect(post).toHaveBeenCalledTimes(1);
-    expect(auth.getAccess()).toBe('new-access');
-  });
-
-  it('starts a fresh refresh after the previous one settled', async () => {
-    auth.set('', 'refresh-token');
-    post.mockResolvedValue({ data: { data: { accessToken: 'a', refreshToken: 'r' } } });
-
-    await refreshAccessToken();
-    await refreshAccessToken();
-
-    expect(post).toHaveBeenCalledTimes(2);
-  });
-
-  it('signs out and records the reason when the refresh fails', async () => {
-    auth.set('stale', 'refresh-token');
-    post.mockRejectedValue(new Error('401'));
-
-    await expect(refreshAccessToken()).resolves.toBeNull();
+  it('signs out and records the reason when the server refuses the session', async () => {
+    answer(401);
+    await expect(api.get('/platform/me')).rejects.toThrow();
     expect(auth.isAuthed()).toBe(false);
-    expect(auth.takeSignOutReason()).toBe('expired');
   });
 
-  it('does not call the network at all with no refresh token', async () => {
-    await expect(refreshAccessToken()).resolves.toBeNull();
-    expect(post).not.toHaveBeenCalled();
+  it("stays signed in when it is a project's API that refuses", async () => {
+    answer(401);
+    await expect(api.get('/projects/p1/admin/session')).rejects.toThrow();
+    expect(auth.isAuthed()).toBe(true);
   });
 });

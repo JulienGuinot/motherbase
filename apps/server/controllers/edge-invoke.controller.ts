@@ -8,6 +8,7 @@ import { edgeInvokeGuard } from '../middlewares/edge-invoke-guard';
 import { edgeInvokeLimiter } from '../middlewares/rate-limit';
 import { callerFor, presentedToken } from '../middlewares/api-key.middleware';
 import { rlsContextFor } from '../lib/rls-claims';
+import { capacityError } from '../services/admin/edge-runtime-client';
 import type { EdgeCaller } from '../services/admin/edge-runtime-contract';
 
 /**
@@ -84,6 +85,13 @@ export default class EdgeInvokeController {
         headers: plainHeaders(req.headers),
         body: edgeRequestBody(req),
       }, caller);
+
+      // The sender has to retry: a 200 describing the refusal would read as a
+      // delivery.
+      if (result.saturated || result.overCapacity) {
+        res.setHeader('Retry-After', '1');
+        throw capacityError(result);
+      }
 
       // A function using the `(req) => Response` shape owns its own status,
       // headers and body. Wrapping that in the envelope would turn a webhook

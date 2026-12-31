@@ -1,12 +1,22 @@
 import { before, GET, POST, route } from 'awilix-express';
 import { NextFunction, Request, Response } from 'express';
+import { z } from 'zod';
 import IContextContainer from '../../context/icontext-container';
 import { adminOnly } from '../../middlewares/platform-admin.middleware';
 import * as apiResponse from '../../helpers/api-response.helper';
 import { env } from '../../config/env';
-import { withRestrictedSql } from '../../services/admin/restricted-sql';
+import { HttpException } from '../../exceptions/http-exception';
+import { withRestrictedClient, withRestrictedSql } from '../../services/admin/restricted-sql';
+import { sendCsv, withOwnerClient } from '../../services/admin/sql-export';
 import { localApiUrl } from '../../lib/local-api-url';
 
+const sqlOptionsSchema = z.object({ maxRows: z.number().int().min(1).max(10_000).optional() });
+
+function sqlOptions(body: unknown): { maxRows?: number } {
+  const parsed = sqlOptionsSchema.safeParse(body ?? {});
+  if (!parsed.success) throw new HttpException('maxRows must be a whole number from 1 to 10000', 400);
+  return parsed.data;
+}
 
 @route('/api/admin')
 export default class AdminCoreController {
@@ -61,7 +71,7 @@ export default class AdminCoreController {
   @before(adminOnly)
   async sql(req: Request, res: Response, next: NextFunction) {
     try {
-      const result = await this.di.SqlService.execute(req.body?.sql);
+      const result = await this.di.SqlService.execute(req.body?.sql, undefined, undefined, sqlOptions(req.body));
       return apiResponse.successResponseWithData(res, 'OK', result);
     } catch (error: unknown) {
       return next(error);
@@ -78,7 +88,12 @@ export default class AdminCoreController {
   @before(adminOnly)
   async sqlReadonly(req: Request, res: Response, next: NextFunction) {
     try {
-      const result = await this.di.SqlService.execute(req.body?.sql, { enabled: true, readonly: true });
+      const result = await this.di.SqlService.execute(
+        req.body?.sql,
+        { enabled: true, readonly: true },
+        undefined,
+        sqlOptions(req.body)
+      );
       return apiResponse.successResponseWithData(res, 'OK', result);
     } catch (error: unknown) {
       return next(error);
@@ -93,7 +108,9 @@ export default class AdminCoreController {
   @before(adminOnly)
   async sqlRestricted(req: Request, res: Response, next: NextFunction) {
     try {
-      const result = await withRestrictedSql(database => this.di.SqlService.execute(req.body?.sql, undefined, database));
+      const result = await withRestrictedSql(database =>
+        this.di.SqlService.execute(req.body?.sql, undefined, database, sqlOptions(req.body))
+      );
       return apiResponse.successResponseWithData(res, 'OK', result);
     } catch (error: unknown) {
       return next(error);
@@ -106,10 +123,40 @@ export default class AdminCoreController {
   async sqlRestrictedReadonly(req: Request, res: Response, next: NextFunction) {
     try {
       const mode = { enabled: true, readonly: true };
-      const result = await withRestrictedSql(database => this.di.SqlService.execute(req.body?.sql, mode, database));
+      const result = await withRestrictedSql(database =>
+        this.di.SqlService.execute(req.body?.sql, mode, database, sqlOptions(req.body))
+      );
       return apiResponse.successResponseWithData(res, 'OK', result);
     } catch (error: unknown) {
       return next(error);
     }
+  }
+
+  // Every row of one query, as a CSV download. Read-only whatever the editor's
+  // mode, and with a restricted twin like the routes above.
+  @POST()
+  @route('/sql/export')
+  @before(adminOnly)
+  async sqlExport(req: Request, res: Response, next: NextFunction) {
+    try {
+      await this.exportSql(res, req.body?.sql, withOwnerClient);
+    } catch (error: unknown) {
+      return next(error);
+    }
+  }
+
+  @POST()
+  @route('/sql/restricted/export')
+  @before(adminOnly)
+  async sqlRestrictedExport(req: Request, res: Response, next: NextFunction) {
+    try {
+      await this.exportSql(res, req.body?.sql, withRestrictedClient);
+    } catch (error: unknown) {
+      return next(error);
+    }
+  }
+
+  private exportSql(res: Response, sql: string, connect: typeof withOwnerClient): Promise<void> {
+    return this.di.SqlService.auditExport(sql, () => connect(client => sendCsv(res, client, sql)));
   }
 }

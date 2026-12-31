@@ -1,6 +1,5 @@
 import { Upload } from 'tus-js-client';
 import { api, withProjectPrefix } from '@/shared/lib/api';
-import { auth } from '@/shared/lib/auth';
 import type {
   BucketCorsConfig,
   BucketDeleteResult,
@@ -121,11 +120,6 @@ export const storageApi = {
           bucketName: payload.bucket,
           objectName: generatedKey(payload.file),
           contentType: payload.file.type || 'application/octet-stream',
-        },
-        // Read per request: a long upload outlives the token it started with.
-        onBeforeRequest: request => {
-          const token = auth.getAccess();
-          if (token) request.setHeader('Authorization', `Bearer ${token}`);
         },
         onProgress: (sent, total) => onProgress(total ? sent / total : 0),
         onError: reject,

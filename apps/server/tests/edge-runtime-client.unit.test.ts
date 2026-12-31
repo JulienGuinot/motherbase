@@ -74,6 +74,27 @@ describe('EdgeRuntimeClient.run', () => {
     expect((await client.run('', {}, {})).error).toContain('code is required');
   });
 
+  it('tells a refusal at capacity from a function that failed', async () => {
+    const full = clientWith(async () => Response.json({ error: 'at capacity' }, { status: 503 }));
+    expect(await full.run('x', {}, {})).toMatchObject({ saturated: true, error: 'at capacity' });
+    const crowded = clientWith(async () =>
+      Response.json({ value: null, stdout: '', error: 'out of memory', durationMs: 1, overCapacity: true }));
+    await expect(crowded.check('x')).rejects.toMatchObject({ statusCode: 503, expose: true });
+    // The code was not checked, so it is not a bad deploy.
+    await expect(full.check('x')).rejects.toMatchObject({ statusCode: 503 });
+  });
+
+  it('reads the pool load, and null from a sidecar that does not answer', async () => {
+    const stats = { maxWorkers: 6, running: 1 };
+    let seen: { url: string; init: RequestInit } | undefined;
+    const up = clientWith(async (url, init) => { seen = { url, init }; return Response.json(stats); });
+    expect(await up.stats()).toEqual(stats);
+    expect(seen?.url).toBe('http://edge-runtime:9000/stats');
+    expect((seen?.init.headers as Record<string, string>)['x-edge-runtime-token']).toBe('tok');
+    const down = clientWith(async () => { throw new Error('fetch failed'); });
+    expect(await down.stats()).toBeNull();
+  });
+
   it('rejects an invalid success payload', async () => {
     const client = clientWith(async () => Response.json({ ok: true }));
     expect((await client.run('x', {}, {})).error).toContain('invalid response');

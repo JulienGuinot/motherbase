@@ -33,7 +33,7 @@ Table `audit_event` has an autoincrement `seq`, a unique `id`, and indexes on `a
 - **Mutations** through the platform, project-hosting (branches, custom hostnames, vanity subdomains), users, orgs
   and proxy routers.
 
-Action names in use: `auth.login`, `account.password.change`, `platform.settings.update`, `project.create`,
+Action names in use: `auth.login`, `account.password.change`, `account.sessions.revoke`, `platform.settings.update`, `project.create`,
 `project.delete`, `project.runtime.<action>`, `project.branch.*`, `project.domain.*`, `project.vanity.*`,
 `project.admin.<surface>.<method>` (a write through the [project proxy](/docs/console/proxy/)),
 `project.admin.users.impersonate.start` / `.stop`, `user.create`, `user.update`, `user.delete`,

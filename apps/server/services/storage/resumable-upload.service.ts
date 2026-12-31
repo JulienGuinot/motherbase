@@ -1,7 +1,8 @@
 import path from 'path';
 import { randomUUID } from 'crypto';
+import type { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'http';
-import { Server, type ServerOptions } from '@tus/server';
+import { EVENTS, Server, type ServerOptions } from '@tus/server';
 import { S3Store } from '@tus/s3-store';
 import { FileStore } from '@tus/file-store';
 import type { Upload } from '@tus/utils';
@@ -126,7 +127,21 @@ export class ResumableUploadService extends BaseContext {
   private server(mount: Mount, basePath: string): Server {
     const existing = this.servers.get(mount);
     if (existing) return existing;
-    const server = new Server({ ...this.options(mount, basePath), datastore: this.store() });
+    const store = this.store();
+    const { disk } = this.di.StorageService;
+    // Both mounts share the store. TUS cancels pending POST_RECEIVE events
+    // when a write ends, so record the durable offset before it unlocks.
+    if (!this.servers.size) {
+      const write = store.write.bind(store);
+      store.write = async (stream: Readable, id: string, offset: number) => {
+        const persisted = await write(stream, id, offset);
+        disk.hold(id, persisted, UPLOAD_EXPIRY_MS);
+        return persisted;
+      };
+    }
+    const server = new Server({ ...this.options(mount, basePath), datastore: store });
+    server.on(EVENTS.POST_RECEIVE, (_req, upload) => disk.hold(upload.id, upload.offset, UPLOAD_EXPIRY_MS));
+    server.on(EVENTS.POST_TERMINATE, (_req, _res, id) => disk.release(id));
     this.servers.set(mount, server);
     return server;
   }
@@ -159,6 +174,7 @@ export class ResumableUploadService extends BaseContext {
         if (upload.metadata?.owner !== ownerTag(scopeOf(req))) {
           throw { status_code: 404, body: 'Upload not found\n' };
         }
+        if (req.method === 'PATCH') await this.di.StorageService.disk.check(Number(req.headers.get('content-length')) || 0);
       },
 
       onUploadCreate: async (req, upload) => {
@@ -190,6 +206,8 @@ export class ResumableUploadService extends BaseContext {
         const store = this.store();
         try {
           const body = await store.read(upload.id);
+          // The object takes over from its staged copy, which goes away below.
+          this.di.StorageService.disk.release(upload.id);
           await this.di.StorageService.upload({
             ownerId: scope.userId,
             filename: path.posix.basename(target.objectName),

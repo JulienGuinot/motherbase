@@ -5,6 +5,7 @@ import { EmptyState } from '@/shared/ui/EmptyState';
 import { SidebarHeader } from '@/shared/ui/SidebarHeader';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { WriteButton } from '@/shared/ui/WriteButton';
+import { EdgeRuntimeLoad } from '@/features/api-tools/components/EdgeRuntimeLoad';
 import type { EdgeFn } from '@/features/api-tools/types';
 
 export function EdgeFunctionSidebar({
@@ -85,6 +86,8 @@ export function EdgeFunctionSidebar({
 
         {!isLoading && functions.length === 0 && <EmptyState as="li" title="No edge functions yet" description="Create one to run code on your own routes." />}
       </ul>
+
+      <EdgeRuntimeLoad />
     </aside>
   );
 }

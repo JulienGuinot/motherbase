@@ -527,6 +527,18 @@ export const edgeFunctions = [
   },
 ];
 
+export const edgeRuntime = {
+  maxWorkers: 6,
+  running: 2,
+  idle: 1,
+  queued: 1,
+  maxQueue: 64,
+  memoryMb: 212,
+  memoryBudgetMb: 640,
+  rejected: 3,
+  overBudget: 0,
+};
+
 export const edgeLogs = [
   {
     id: 'log_1',
@@ -629,6 +641,7 @@ export const backupsList = {
       extractable: false,
     },
   ],
+  remoteError: null,
   remote: [
     {
       key: 's3://mb-offsite/demo/motherbase-db-2026-07-05-0300.sql',
@@ -650,6 +663,11 @@ export const backupsList = {
 };
 
 export const backupsConfig = { enabled: true, cron: '0 3 * * *', retention: 7, offsite: true };
+export const backupsStatus = {
+  lastSuccessAt: iso(3_600_000 * 5),
+  lastError: null as string | null,
+  destination: { label: 'http://minio:9000/backups (us-east-1)', independent: false, error: null as string | null },
+};
 
 // Git integration (Studio → Migrations). Starts configured but unconnected, so
 // mock mode opens on the state that has something to click.

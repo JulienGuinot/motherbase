@@ -149,21 +149,23 @@ Logical buckets are configured in Project Studio and map onto the physical publi
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `BACKUP_DIR` | `backups` | Local directory for database dumps and temporary Supabase import files |
+| `BACKUP_DIR` | `backups` | Local directory for database dumps, uploads being received, restores in progress and temporary Supabase import files |
 | `BACKUP_ENABLED` | `false` | Enable scheduled automatic database backups |
 | `BACKUP_CRON` | `0 3 * * *` | Schedule for automatic backups |
 | `BACKUP_RETENTION` | `7` | Number of local backups to retain |
 | `BACKUP_OFFSITE` | `false` | Upload scheduled backups to S3-compatible storage |
-| `BACKUP_BUCKET` | `backups` | Dedicated offsite backup bucket |
-| `BACKUP_S3_ENDPOINT` | empty | Optional offsite S3 endpoint override |
-| `BACKUP_S3_REGION` | empty | Optional offsite S3 region override |
-| `BACKUP_S3_ACCESS_KEY_ID` | empty | Optional offsite S3 access key override |
-| `BACKUP_S3_SECRET_ACCESS_KEY` | empty | Optional offsite S3 secret key override |
+| `BACKUP_BUCKET` | `backups` | Dedicated private bucket for offsite copies. Must exist, and differ from the storage buckets |
+| `BACKUP_PREFIX` | empty | Folder inside the bucket. Projects sharing a bucket each need their own |
+| `BACKUP_S3_PROVIDER` | `auto` | `aws` for Amazon S3, `s3` for any compatible service at `BACKUP_S3_ENDPOINT`, `auto` for the endpoint when set and the main `S3_*` storage otherwise |
+| `BACKUP_S3_ENDPOINT` | empty | Offsite endpoint, scheme and host only. Required with `s3`, ignored with `aws` |
+| `BACKUP_S3_REGION` | empty | Offsite region. Required with `aws` |
+| `BACKUP_S3_ACCESS_KEY_ID` | empty | Offsite access key. The main `S3_*` key is reused only for the main endpoint |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | empty | Offsite secret key, set together with the access key |
 | `PG_BIN_DIR` | empty | Directory containing `pg_dump` / `psql` when they are not on `PATH` (common on native Windows/macOS dev machines) |
 
 The Supabase importer writes a temporary dump file under `BACKUP_DIR` and removes it after the import.
 
-Offsite upload happens only when `STORAGE_DRIVER=s3` **and** offsite is enabled. See [backups and restore](/docs/self-hosting/backups-and-restore/).
+Offsite copies do not depend on `STORAGE_DRIVER`: a project on local storage can send them too. See [backups and restore](/docs/self-hosting/backups-and-restore/).
 
 ---
 
@@ -271,7 +273,9 @@ And these are read by the sidecar process itself, not by the API:
 |----------|---------|-------------|
 | `EDGE_RUNTIME_PORT` | `9000` | Port the sidecar listens on |
 | `EDGE_ALLOWED_INTERNAL_ORIGINS` | empty | Comma-separated exact origins (`http://api:5001`) a function's `fetch` may call despite resolving to a private address. Matched on scheme + host + port, never by suffix |
-| `EDGE_MAX_WORKERS` | `16` | Soft cap on cached worker processes. A burst goes over it rather than failing a call |
+| `EDGE_MAX_WORKERS` | from the container's memory, 1 to 16 | Hard cap on worker processes. Calls past it wait, then get a `503` |
+| `EDGE_MAX_QUEUE` | `64` | Calls that may wait for a process. `0` refuses at once |
+| `EDGE_QUEUE_TIMEOUT_MS` | `5000` | Longest wait for a process, `8000` at most |
 | `EDGE_WORKER_IDLE_TTL_MS` | `300000` | Idle time before a worker is retired |
 | `EDGE_WORKER_MAX_INVOCATIONS` | `500` | Calls a worker serves before it is recycled |
 | `EDGE_WORKER_BASE_RSS_MB` | `96` | Allowance above a function's memory limit for Deno itself, used by the resident-size watchdog. A calibration knob, not a precise number |

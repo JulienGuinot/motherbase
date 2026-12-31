@@ -64,6 +64,8 @@ export interface EdgeResult {
   error: string | null;
   durationMs: number;
   response?: { status: number; headers: Record<string, string>; body: string };
+  /** Stopped because the functions together were out of memory, not for anything this one did. */
+  overCapacity?: true;
 }
 
 /** Validate and default an incoming job. Throws with a message naming the field. */

@@ -177,7 +177,7 @@ export class EdgeFunctionService extends BaseContext {
     await prisma.edgeFunctionLog.create({
       data: {
         functionId: fn.id,
-        status: result.error ? 500 : 200,
+        status: result.saturated || result.overCapacity ? 503 : result.error ? 500 : 200,
         durationMs: result.durationMs,
         stdout: result.stdout,
         errorMessage: result.error ?? undefined,

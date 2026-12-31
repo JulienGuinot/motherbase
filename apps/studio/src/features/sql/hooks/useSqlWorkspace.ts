@@ -76,13 +76,13 @@ export function useSqlWorkspace() {
       return { data, durationMs: Math.round(performance.now() - started) };
     },
     onSuccess: ({ data, durationMs }, query) => {
-      patchActive({ result: data, error: undefined, durationMs });
+      patchActive({ result: data, ranSql: query, error: undefined, durationMs });
       remember({
         id: uid(),
         sql: query,
         at: Date.now(),
         durationMs,
-        rows: data.kind === 'read' ? data.rows?.length : data.rowsAffected,
+        rows: data.kind === 'read' ? data.totalRows ?? data.rows?.length : data.rowsAffected,
       });
       if (data.wrote) void invalidateAfterArbitrarySql(qc);
     },
@@ -94,7 +94,14 @@ export function useSqlWorkspace() {
     },
   });
 
+  const exportAll = useMutation({
+    mutationFn: sqlApi.exportAll,
+    onError: error => toast.push({ kind: 'error', title: 'Export failed', message: getErrorMessage(error) }),
+  });
+
   return {
+    exportAll: () => active?.ranSql && exportAll.mutate(active.ranSql),
+    exporting: exportAll.isPending,
     tabs,
     active,
     activeId,

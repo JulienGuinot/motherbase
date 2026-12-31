@@ -432,7 +432,7 @@ cannot stay missing from this page.
 
 | Command | Usage | What it does |
 |---|---|---|
-| `login` | `motherbase login [--url <consoleUrl>] [--email <email>] [--code <totp>] [--new-password <password>]` | Log in to a Motherbase Console (email/password → session token) |
+| `login` | `motherbase login [--url <consoleUrl>] [--email <email>] [--password-stdin] [--code <totp>] [--new-password <password> \| --new-password-stdin]` | Log in to a Motherbase Console (email/password → session token) |
 | `logout` | `motherbase logout [--url <consoleUrl>]` | Remove the stored token for the current (or --url) console |
 | `whoami` | `motherbase whoami` | Show the current console, account and platform info |
 | `link` | `motherbase link [projectNameOrId]` | Link the current directory to a project (writes ./.motherbase/config.json) |
@@ -569,10 +569,10 @@ cannot stay missing from this page.
 | `users` | `motherbase users <list\|get\|create\|update\|delete\|reset-password\|promote\|demote\|revoke-sessions\|deactivate\|impersonate\|audit> ...` | Project auth users |
 | `users list` | `motherbase users list` | List project users |
 | `users get` | `motherbase users get <id>` | Get a user by id |
-| `users create` | `motherbase users create --email <e> --password <p> [--name <n>] [--role <r>]` | Create a user |
+| `users create` | `motherbase users create --email <e> [--password <p> \| --password-stdin] [--name <n>] [--role <r>]` | Create a user |
 | `users update` | `motherbase users update <id> [--email ...] [--name ...] [--role ...]` | Update a user |
 | `users delete` | `motherbase users delete <id>` | Delete a user |
-| `users reset-password` | `motherbase users reset-password <id> [--password <p>]` | Reset a user password |
+| `users reset-password` | `motherbase users reset-password <id> [--password <p> \| --password-stdin]` | Reset a user password |
 | `users promote` | `motherbase users promote <id>` | Promote a user to ADMIN |
 | `users demote` | `motherbase users demote <id>` | Demote a user to USER |
 | `users revoke-sessions` | `motherbase users revoke-sessions <id>` | Revoke all sessions for a user |
@@ -631,16 +631,16 @@ cannot stay missing from this page.
 | `vault` | `motherbase vault <list\|enable\|create\|update\|reveal\|delete> ...` | Encrypted secrets (Vault) |
 | `vault list` | `motherbase vault list` | List Vault secrets (names and metadata, never values) |
 | `vault enable` | `motherbase vault enable` | Install the Vault for this project |
-| `vault create` | `motherbase vault create <name> --secret <value> [--description <text>]` | Store an encrypted secret |
-| `vault update` | `motherbase vault update <id> [--name <n>] [--secret <value>] [--description <text>]` | Rename a secret, change its value or its description |
+| `vault create` | `motherbase vault create <name> [--secret <value> \| --secret-stdin] [--description <text>]` | Store an encrypted secret |
+| `vault update` | `motherbase vault update <id> [--name <n>] [--secret <value> \| --secret-stdin] [--description <text>]` | Rename a secret, change its value or its description |
 | `vault reveal` | `motherbase vault reveal <id>` | Print the decrypted value of a secret |
 | `vault delete` | `motherbase vault delete <id>` | Delete a secret |
 | `wrappers` | `motherbase wrappers <list\|enable\|create-server\|drop-server\|credentials\|import\|create-table\|drop-table> ...` | Foreign data wrappers (postgres_fdw, file_fdw) |
 | `wrappers list` | `motherbase wrappers list` | List wrappers, foreign servers and foreign tables |
 | `wrappers enable` | `motherbase wrappers enable <postgres_fdw\|file_fdw>` | Install a wrapper extension |
-| `wrappers create-server` | `motherbase wrappers create-server <name> --wrapper <postgres_fdw\|file_fdw> [--option k=v ...] [--user <u> --password <p>]` | Create a foreign server; the password goes to the Vault |
+| `wrappers create-server` | `motherbase wrappers create-server <name> --wrapper <postgres_fdw\|file_fdw> [--option k=v ...] [--user <u> [--password <p> \| --password-stdin]]` | Create a foreign server; the password goes to the Vault |
 | `wrappers drop-server` | `motherbase wrappers drop-server <name>` | Drop a foreign server |
-| `wrappers credentials` | `motherbase wrappers credentials <server> --user <u> --password <p>` | Replace the remote credentials of a foreign server |
+| `wrappers credentials` | `motherbase wrappers credentials <server> --user <u> [--password <p> \| --password-stdin]` | Replace the remote credentials of a foreign server |
 | `wrappers import` | `motherbase wrappers import <server> --remote-schema <s> --local-schema <s> [--tables a,b]` | Import a remote schema as foreign tables |
 | `wrappers create-table` | `motherbase wrappers create-table <schema>.<table> --server <s> --column <name>:<type> ... [--option k=v ...]` | Create one foreign table |
 | `wrappers drop-table` | `motherbase wrappers drop-table <schema>.<table>` | Drop a foreign table |

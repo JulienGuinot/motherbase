@@ -116,14 +116,14 @@ describe('console server', { timeout: SLOW }, () => {
     const login = await agent.post('/api/platform/login').send({ email: 'admin@example.com', password: 'pw12345' });
     expect(login.status).toBe(200);
     // Better Auth sets a session cookie (cookiePrefix 'console') AND returns the
-    // bearer token in the body (the console UI stores it).
+    // bearer token in the body (for a client that is not a browser).
     expect(String(login.headers['set-cookie'] ?? '')).toContain('console');
     expect(login.body.data.token).toBeTruthy();
 
     const ok = await agent.get('/api/platform/projects');
     expect(ok.status).toBe(200);
 
-    // The returned token also authorizes as a bearer (what the UI actually sends).
+    // The returned token also authorizes as a bearer (what the CLI sends).
     const viaBearer = await request(app).get('/api/platform/projects').set('Authorization', `Bearer ${login.body.data.token}`);
     expect(viaBearer.status).toBe(200);
   });
@@ -143,6 +143,60 @@ describe('console server', { timeout: SLOW }, () => {
     const app = await loadApp(dir);
     const bad = await request(app).post('/api/platform/login').send({ email: 'admin@example.com', password: 'nope' });
     expect(bad.status).toBe(401);
+  });
+
+  it('never shows a session token to a browser, whose cookie signs it in', async () => {
+    const app = await loadApp(dir);
+    const browser = { 'sec-fetch-site': 'same-origin' };
+    const credentials = { email: 'admin@example.com', password: 'pw12345' };
+    const agent = request.agent(app);
+
+    const login = await agent.post('/api/platform/login').set(browser).send(credentials);
+    expect(login.body.data).toEqual({ mustChangePassword: false });
+    const cookie = String(login.headers['set-cookie']);
+    expect(cookie).toContain('HttpOnly');
+    const token = /session_token=([^.;]+)/.exec(cookie)![1];
+
+    // Everything Better Auth would put it in: the body, a list, a header.
+    const answers = [
+      await agent.get('/api/auth/get-session').set(browser),
+      await agent.get('/api/auth/list-sessions').set(browser),
+      await request(app).post('/api/auth/sign-in/email').set(browser).send(credentials),
+    ];
+    for (const answer of answers) {
+      expect(answer.status).toBe(200);
+      expect(answer.headers['set-auth-token']).toBeUndefined();
+      expect(answer.body.token ?? answer.body.session?.token ?? answer.body[0]?.token).toBeUndefined();
+      expect(JSON.stringify(answer.body)).not.toContain(token);
+    }
+    expect(answers[0].body.user.email).toBe('admin@example.com');
+  });
+
+  it("lists an operator's sessions by id and signs the others out, alone or on a password change", async () => {
+    const app = await loadApp(dir);
+    const credentials = { email: 'admin@example.com', password: 'pw12345' };
+    const signIn = async () => {
+      const agent = request.agent(app);
+      await agent.post('/api/platform/login').send(credentials);
+      return agent;
+    };
+    const status = async (agent: Awaited<ReturnType<typeof signIn>>) => (await agent.get('/api/platform/me')).status;
+    const [mine, second, third] = [await signIn(), await signIn(), await signIn()];
+
+    const { sessions } = (await mine.get('/api/platform/account/sessions')).body.data;
+    expect(sessions.filter((s: any) => s.current)).toHaveLength(1);
+    expect(sessions.every((s: any) => s.token === undefined)).toBe(true);
+
+    const secondId = (await second.get('/api/platform/account/sessions')).body.data.sessions.find((s: any) => s.current).id;
+    expect((await mine.delete(`/api/platform/account/sessions/${secondId}`)).status).toBe(200);
+    expect((await mine.delete('/api/platform/account/sessions/unknown')).status).toBe(404);
+    expect([await status(mine), await status(second), await status(third)]).toEqual([200, 401, 200]);
+
+    const changed = await mine
+      .post('/api/platform/account/password')
+      .send({ currentPassword: 'pw12345', newPassword: 'another-password-1' });
+    expect(changed.status).toBe(200);
+    expect([await status(mine), await status(third)]).toEqual([200, 401]);
   });
 
   it('authorizes a guarded route with a Better Auth bearer token (CLI path)', async () => {

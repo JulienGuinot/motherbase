@@ -1,7 +1,8 @@
 import type { Request } from 'express';
 import { writeOrigin } from '../../lib/request-origin';
 
-function headerHosts(value: string | string[] | undefined): string[] {
+/** Every host a proxy chain may have written in a Host or X-Forwarded-Host header. */
+export function headerHosts(value: string | string[] | undefined): string[] {
   const raw = Array.isArray(value) ? value.join(',') : value;
   return String(raw ?? '')
     .split(',')

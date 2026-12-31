@@ -1,3 +1,7 @@
+import http from 'node:http';
+import type { CorsRequest } from 'cors';
+import type { AddressInfo } from 'node:net';
+import { Server as SocketServer } from 'socket.io';
 import express from 'express';
 import cors from 'cors';
 import request from 'supertest';
@@ -69,6 +73,26 @@ describe('CORS middleware settings', () => {
 
     expect(res.status).toBe(204);
     expect(res.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+  });
+
+  it('gives Socket.IO the live origins, not the ones read at startup', async () => {
+    let origins = 'https://old.example.com';
+    const io = new SocketServer({ path: '/ws', cors: createCorsOptionsDelegate<CorsRequest>(async () => ({ origins })) });
+    const server = http.createServer();
+    io.attach(server);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const allowed = async () => {
+      const { port } = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}/ws/?EIO=4&transport=polling`, { headers: { origin: 'https://new.example.com' } });
+      return res.headers.get('access-control-allow-origin');
+    };
+    try {
+      expect(await allowed()).toBeNull();
+      origins += ',https://new.example.com';
+      expect(await allowed()).toBe('https://new.example.com');
+    } finally {
+      await io.close();
+    }
   });
 
   it('keeps credentials configurable from settings', () => {

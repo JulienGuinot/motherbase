@@ -70,10 +70,34 @@ export async function denyNetFor(job: EdgeJob): Promise<string> {
 }
 
 export interface PoolOptions {
+  /** Hard cap on worker processes, warm and one-call ones together. */
   maxWorkers?: number;
+  /** Calls that may wait for a process. Past it, a call is refused at once. */
+  maxQueue?: number;
+  /** How long a call waits for a process before it is refused. */
+  queueTimeoutMs?: number;
+  /** What all workers may hold together, in megabytes. Null: no shared limit. */
+  memoryBudgetMb?: number | null;
+  /** What the container's RAM-backed files hold, in megabytes: it comes out of the same budget. */
+  ramFilesMb?: () => number;
   idleTtlMs?: number;
   maxInvocations?: number;
   runnerPath?: string;
+}
+
+/** What the pool is doing now, and what it had to refuse since it started. */
+export interface PoolStats {
+  maxWorkers: number;
+  running: number;
+  idle: number;
+  queued: number;
+  maxQueue: number;
+  memoryMb: number;
+  memoryBudgetMb: number | null;
+  /** Calls refused because no process came free in time. */
+  rejected: number;
+  /** Calls killed because the workers together went over the memory budget. */
+  overBudget: number;
 }
 
 interface Worker {
@@ -91,12 +115,74 @@ interface Worker {
   workDir: string;
   /** Spawned for one call because the function's cached worker was busy. */
   ephemeral: boolean;
-  /** Set by the memory watchdog just before it kills the process. */
-  overMemory: boolean;
+  /** Which memory limit the watchdog killed the process for. */
+  overMemory: 'function' | 'pool' | null;
+  /** Being stopped, and still holding its memory until it is reaped. */
+  dying: boolean;
+  /** Resident size at the last watchdog reading. */
+  rssMb: number;
+}
+
+/** Kept out of the workers' budget: the sidecar itself, and a margin under the container's limit. */
+const SIDECAR_RESERVE_MB = 128;
+/** What a worker running an ordinary function weighs, measured at 60 to 90 MB. */
+const TYPICAL_WORKER_MB = 96;
+const MAX_DEFAULT_WORKERS = 16;
+
+/** The container's memory limit in megabytes, or null when it has none (or outside Linux). */
+function containerMemoryMb(): number | null {
+  if (Deno.build.os !== 'linux') return null;
+  for (const path of ['/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes']) {
+    try {
+      const mb = Number(Deno.readTextFileSync(path).trim()) / 1024 / 1024; // "max" is NaN
+      // cgroup v1 writes "no limit" as a number close to 2^63.
+      if (mb > 0 && mb < 1024 * 1024) return mb;
+    } catch {
+      // Not this cgroup version.
+    }
+  }
+  return null;
+}
+
+/** Pool size and shared memory for a container of `containerMb`. */
+export function capacityFor(containerMb: number | null): { maxWorkers: number; memoryBudgetMb: number | null } {
+  if (containerMb === null) return { maxWorkers: MAX_DEFAULT_WORKERS, memoryBudgetMb: null };
+  const memoryBudgetMb = Math.max(TYPICAL_WORKER_MB, Math.floor(containerMb - SIDECAR_RESERVE_MB));
+  const maxWorkers = Math.min(MAX_DEFAULT_WORKERS, Math.max(1, Math.floor(memoryBudgetMb / TYPICAL_WORKER_MB)));
+  return { maxWorkers, memoryBudgetMb };
+}
+
+const CAPACITY = capacityFor(containerMemoryMb());
+
+/**
+ * /tmp is a tmpfs, so the modules Deno downloads there count against the
+ * container's memory like the workers do.
+ */
+function containerRamFilesMb(): number {
+  for (const path of ['/sys/fs/cgroup/memory.stat', '/sys/fs/cgroup/memory/memory.stat']) {
+    try {
+      return Number(/^shmem (\d+)/m.exec(Deno.readTextFileSync(path))?.[1] ?? 0) / 1024 / 1024;
+    } catch {
+      // Not this cgroup version.
+    }
+  }
+  return 0;
+}
+
+/** A whole number from the environment, or the default. Compose forwards an unset variable as ''. */
+export function wholeNumber(raw: string | undefined, min: number, fallback: number): number {
+  const value = Number(raw || NaN);
+  return Number.isInteger(value) && value >= min ? value : fallback;
 }
 
 const DEFAULTS = {
-  maxWorkers: Number(Deno.env.get('EDGE_MAX_WORKERS') ?? 16),
+  maxWorkers: wholeNumber(Deno.env.get('EDGE_MAX_WORKERS'), 1, CAPACITY.maxWorkers),
+  maxQueue: wholeNumber(Deno.env.get('EDGE_MAX_QUEUE'), 0, 64),
+  // Capped: the API gives up on the sidecar 10 s after the function's own timeout.
+  queueTimeoutMs: Math.min(wholeNumber(Deno.env.get('EDGE_QUEUE_TIMEOUT_MS'), 0, 5_000), 8_000),
+  memoryBudgetMb: CAPACITY.memoryBudgetMb,
+  // Outside a container the figure would be the whole machine's.
+  ramFilesMb: CAPACITY.memoryBudgetMb === null ? () => 0 : containerRamFilesMb,
   idleTtlMs: Number(Deno.env.get('EDGE_WORKER_IDLE_TTL_MS') ?? 300_000),
   maxInvocations: Number(Deno.env.get('EDGE_WORKER_MAX_INVOCATIONS') ?? 500),
 };
@@ -112,7 +198,17 @@ const BASE_RSS_MB = Number(Deno.env.get('EDGE_WORKER_BASE_RSS_MB') ?? 96);
 const WATCHDOG_INTERVAL_MS = 50;
 
 export class WorkerPool {
+  /** Warm workers by function, least recently leased first. */
   private readonly workers = new Map<string, Worker>();
+  /** Every process there is, one-call ones included. */
+  private readonly live = new Set<Worker>();
+  /** Processes started or being started, and not yet reaped. Never above maxWorkers. */
+  private slots = 0;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
+  private readonly waiting: Array<() => void> = [];
+  private closed = false;
+  private rejected = 0;
+  private overBudget = 0;
   private readonly options: Required<PoolOptions>;
   private readonly encoder = new TextEncoder();
   private readonly decoder = new TextDecoder();
@@ -123,6 +219,10 @@ export class WorkerPool {
     if (Deno.build.os === 'linux') Deno.readTextFileSync('/proc/self/status');
     this.options = {
       maxWorkers: options.maxWorkers ?? DEFAULTS.maxWorkers,
+      maxQueue: options.maxQueue ?? DEFAULTS.maxQueue,
+      queueTimeoutMs: options.queueTimeoutMs ?? DEFAULTS.queueTimeoutMs,
+      memoryBudgetMb: options.memoryBudgetMb === undefined ? DEFAULTS.memoryBudgetMb : options.memoryBudgetMb,
+      ramFilesMb: options.ramFilesMb ?? DEFAULTS.ramFilesMb,
       idleTtlMs: options.idleTtlMs ?? DEFAULTS.idleTtlMs,
       maxInvocations: options.maxInvocations ?? DEFAULTS.maxInvocations,
       runnerPath: options.runnerPath ?? new URL('./runner.ts', import.meta.url).href,
@@ -133,12 +233,27 @@ export class WorkerPool {
     return this.workers.size;
   }
 
+  stats(): PoolStats {
+    const running = [...this.live].filter((worker) => worker.busy).length;
+    return {
+      maxWorkers: this.options.maxWorkers,
+      running,
+      idle: this.live.size - running,
+      queued: this.waiting.length,
+      maxQueue: this.options.maxQueue,
+      memoryMb: Math.round(this.memoryMb()),
+      memoryBudgetMb: this.options.memoryBudgetMb,
+      rejected: this.rejected,
+      overBudget: this.overBudget,
+    };
+  }
+
+  /** @throws PoolSaturatedError when no process came free in time. The function did not run. */
   async run(job: EdgeJob): Promise<EdgeResult> {
     const key = await hash(JSON.stringify({ code: job.code, source: job.source }));
     const worker = await this.lease(key, job.limits.memoryLimitMb, await denyNetFor(job));
     const start = Date.now();
 
-    const watchdog = watchMemory(worker, job.limits.memoryLimitMb + BASE_RSS_MB);
     try {
       await worker.writer.write(this.encoder.encode(JSON.stringify(job) + '\n'));
       const line = await this.readLine(worker, job.limits.timeoutMs);
@@ -160,60 +275,134 @@ export class WorkerPool {
         stdout: '',
         error: await this.explain(err, job, worker),
         durationMs: Date.now() - start,
+        ...(worker.overMemory === 'pool' ? { overCapacity: true as const } : {}),
       };
     } finally {
-      clearInterval(watchdog);
       worker.busy = false;
       if (worker.ephemeral) await this.kill(worker);
       else if (this.workers.get(key) === worker) {
         if (worker.invocations >= this.options.maxInvocations) await this.destroy(key);
-        else this.armIdleTimer(key, worker);
+        else {
+          this.armIdleTimer(key, worker);
+          this.waiting.shift()?.();
+        }
       }
     }
   }
 
   async shutdown(): Promise<void> {
-    await Promise.all([...this.workers.keys()].map((key) => this.destroy(key)));
+    this.closed = true;
+    this.workers.clear();
+    for (const wake of this.waiting.splice(0)) wake();
+    await Promise.all([...this.live].map((worker) => this.kill(worker)));
   }
 
+  /**
+   * A process for one call: the function's warm one when it is free, else a new
+   * one, else the first to come free. The checks and the slot count run without
+   * an await between them, so two calls cannot both take the last slot.
+   */
   private async lease(key: string, memoryLimitMb: number, denyNet: string): Promise<Worker> {
-    const existing = this.workers.get(key);
-    // Both flags are baked into the process, so a changed memory limit, or an
-    // API container that came back on another address, needs a new one.
-    const current = existing?.memoryLimitMb === memoryLimitMb && existing.denyNet === denyNet;
-    if (existing && current && !existing.busy) {
-      if (existing.idleTimer !== null) clearTimeout(existing.idleTimer);
-      existing.idleTimer = null;
-      existing.busy = true;
-      // Re-insert so the Map's iteration order is recency order, which is what
-      // makes the eviction below actually least-recently-used rather than
-      // first-created. Without this a hot function is evicted ahead of a cold
-      // one purely because it was leased first.
-      this.workers.delete(key);
-      this.workers.set(key, existing);
-      return existing;
-    }
-    // A concurrent call of a function already running gets a process of its
-    // own for that one call. Killing the busy worker to make room would fail
-    // the call in flight: a burst of webhooks on one function must not.
-    if (existing?.busy) return this.spawn(key, memoryLimitMb, denyNet, true);
-    if (existing) await this.destroy(key);
+    const deadline = Date.now() + this.options.queueTimeoutMs;
+    let queued = false;
+    for (;;) {
+      if (this.closed) throw new PoolSaturatedError(this.options.maxWorkers);
+      const warm = this.workers.get(key);
+      if (warm && !warm.busy) {
+        // Both flags are baked into the process, so a changed memory limit, or an
+        // API container that came back on another address, needs a new one.
+        if (warm.memoryLimitMb === memoryLimitMb && warm.denyNet === denyNet) return this.reuse(key, warm);
+        await this.takeSlotOf(key, warm);
+        return await this.start(key, memoryLimitMb, denyNet);
+      }
 
-    // Least recently leased first (the re-insert above keeps Map order as
-    // recency), and never a worker that is running a call. When every worker
-    // is busy the pool goes over maxWorkers rather than failing a call.
-    // ponytail: soft cap; a queue is the upgrade if bursts outgrow memory.
-    for (const [lruKey, lru] of this.workers) {
-      if (this.workers.size < this.options.maxWorkers) break;
-      if (!lru.busy) await this.destroy(lruKey);
-    }
+      if (this.slots < this.options.maxWorkers) {
+        this.slots++;
+        return await this.start(key, memoryLimitMb, denyNet);
+      }
 
-    const worker = await this.spawn(key, memoryLimitMb, denyNet, false);
+      // Map order is recency order (see reuse), so this is the least recently used.
+      const idle = [...this.workers].find(([, worker]) => !worker.busy);
+      if (idle) {
+        await this.takeSlotOf(...idle);
+        return await this.start(key, memoryLimitMb, denyNet);
+      }
+
+      if (Date.now() >= deadline || (!queued && this.waiting.length >= this.options.maxQueue)) {
+        this.rejected++;
+        throw new PoolSaturatedError(this.options.maxWorkers);
+      }
+      // A call that was woken and found nothing left keeps its place at the front.
+      await this.waitForRelease(deadline - Date.now(), queued);
+      queued = true;
+    }
+  }
+
+  /**
+   * Stop an idle worker and keep its slot. Releasing it would wake the next call
+   * in the queue, which would take the slot ahead of the one that made room.
+   */
+  private async takeSlotOf(key: string, worker: Worker): Promise<void> {
+    this.workers.delete(key);
+    await this.kill(worker, { keepSlot: true });
+  }
+
+  private reuse(key: string, worker: Worker): Worker {
+    if (worker.idleTimer !== null) clearTimeout(worker.idleTimer);
+    worker.idleTimer = null;
+    worker.busy = true;
+    // Re-insert so the Map's iteration order is recency order, which is what
+    // makes eviction least-recently-used rather than first-created. Without
+    // this a hot function is evicted ahead of a cold one purely because it was
+    // leased first.
+    this.workers.delete(key);
     this.workers.set(key, worker);
     return worker;
   }
 
-  private async spawn(key: string, memoryLimitMb: number, denyNet: string, ephemeral: boolean): Promise<Worker> {
+  /** Start a process in a slot already counted, and give the slot back if it cannot start. */
+  private async start(key: string, memoryLimitMb: number, denyNet: string): Promise<Worker> {
+    try {
+      if (this.closed) throw new PoolSaturatedError(this.options.maxWorkers);
+      const worker = await this.spawn(key, memoryLimitMb, denyNet);
+      // A concurrent call of a function already running gets a process of its
+      // own for that one call. Killing the busy worker to make room would fail
+      // the call in flight: a burst of webhooks on one function must not.
+      if (this.workers.has(key)) worker.ephemeral = true;
+      else this.workers.set(key, worker);
+      return worker;
+    } catch (err) {
+      this.releaseSlot();
+      throw err;
+    }
+  }
+
+  private waitForRelease(timeoutMs: number, atFront: boolean): Promise<void> {
+    return new Promise((resolve) => {
+      const wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        const index = this.waiting.indexOf(wake);
+        if (index >= 0) this.waiting.splice(index, 1);
+        resolve();
+      }, timeoutMs);
+      if (atFront) this.waiting.unshift(wake);
+      else this.waiting.push(wake);
+    });
+  }
+
+  private releaseSlot(): void {
+    this.slots--;
+    this.waiting.shift()?.();
+  }
+
+  private memoryMb(): number {
+    return [...this.live].reduce((total, worker) => total + worker.rssMb, this.options.ramFilesMb());
+  }
+
+  private async spawn(key: string, memoryLimitMb: number, denyNet: string): Promise<Worker> {
     const workDir = await Deno.makeTempDir({ prefix: 'edge-worker-' });
     const command = new Deno.Command(Deno.execPath(), {
       args: [
@@ -263,9 +452,15 @@ export class WorkerPool {
       idleTimer: null,
       busy: true,
       workDir,
-      ephemeral,
-      overMemory: false,
+      ephemeral: false,
+      overMemory: null,
+      dying: false,
+      rssMb: 0,
     };
+    this.live.add(worker);
+    if (Deno.build.os === 'linux' && this.watchdog === null) {
+      this.watchdog = setInterval(() => this.checkMemory(), WATCHDOG_INTERVAL_MS);
+    }
     return worker;
   }
 
@@ -302,6 +497,9 @@ export class WorkerPool {
     if (err instanceof TimeoutError) {
       return `Function timed out after ${job.limits.timeoutMs}ms.`;
     }
+    if (err instanceof WorkerExitError && worker.overMemory === 'pool') {
+      return `Function stopped: the functions running together used more than the ${this.options.memoryBudgetMb} MB this project's edge runtime has. Retry, or give the runtime more memory.`;
+    }
     if (err instanceof WorkerExitError && worker.overMemory) {
       return memoryLimitMessage(job.limits.memoryLimitMb);
     }
@@ -333,7 +531,8 @@ export class WorkerPool {
     await this.kill(worker);
   }
 
-  private async kill(worker: Worker): Promise<void> {
+  private async kill(worker: Worker, { keepSlot = false } = {}): Promise<void> {
+    worker.dying = true;
     if (worker.idleTimer !== null) clearTimeout(worker.idleTimer);
     try {
       worker.process.kill('SIGKILL');
@@ -344,6 +543,40 @@ export class WorkerPool {
     await worker.reader.cancel().catch(() => {});
     await worker.process.status.catch(() => {});
     await Deno.remove(worker.workDir, { recursive: true }).catch(() => {});
+    // Only now is its memory back. `delete` is true once, however many callers killed it.
+    if (!this.live.delete(worker)) return;
+    if (!this.live.size && this.watchdog !== null) {
+      clearInterval(this.watchdog);
+      this.watchdog = null;
+    }
+    if (!keepSlot) this.releaseSlot();
+  }
+
+  /** A warm worker can retain or allocate memory between calls. Sample the whole
+   * pool together before deciding whether a running function needs to stop. */
+  private checkMemory(): void {
+    for (const worker of this.live) {
+      worker.rssMb = residentMb(worker.process.pid);
+      if (worker.dying || worker.rssMb <= worker.memoryLimitMb + BASE_RSS_MB) continue;
+      if (worker.busy) terminate(worker, 'function');
+      else void this.destroy(worker.key);
+    }
+    const budget = this.options.memoryBudgetMb;
+    if (budget === null || this.memoryMb() <= budget) return;
+    // One at a time: its memory is only back once it has exited.
+    if ([...this.live].some(worker => worker.dying)) return;
+    const idle = [...this.workers].find(([, worker]) => !worker.busy);
+    if (idle) return void this.destroy(idle[0]);
+    const largest = [...this.live].reduce((a, b) => (b.rssMb > a.rssMb ? b : a));
+    this.overBudget++;
+    terminate(largest, 'pool');
+  }
+}
+
+/** Every process was busy for longer than a call may wait, or too many calls were waiting already. */
+export class PoolSaturatedError extends Error {
+  constructor(maxWorkers: number) {
+    super(`The edge runtime is at capacity (${maxWorkers} functions running). Retry in a moment.`);
   }
 }
 
@@ -359,30 +592,26 @@ class WorkerExitError extends Error {
   }
 }
 
-/** Linux only: /proc is where the process's resident size is readable. */
-function watchMemory(worker: Worker, limitMb: number): ReturnType<typeof setInterval> | undefined {
-  if (Deno.build.os !== 'linux') return undefined;
-  return setInterval(() => {
-    let status: string;
-    try {
-      status = Deno.readTextFileSync(`/proc/${worker.process.pid}/status`);
-    } catch (err) {
-      // NotFound: the process is already gone. Anything else is unexpected,
-      // since the constructor checked /proc is readable; never crash the
-      // sidecar over it from inside a timer.
-      if (!(err instanceof Deno.errors.NotFound)) console.error('memory watchdog:', err);
-      return;
-    }
-    const rssKb = Number(/^VmRSS:\s+(\d+)/m.exec(status)?.[1] ?? 0);
-    if (rssKb / 1024 > limitMb) {
-      worker.overMemory = true;
-      try {
-        worker.process.kill('SIGKILL');
-      } catch {
-        // Already gone.
-      }
-    }
-  }, WATCHDOG_INTERVAL_MS);
+function residentMb(pid: number): number {
+  try {
+    return Number(/^VmRSS:\s+(\d+)/m.exec(Deno.readTextFileSync(`/proc/${pid}/status`))?.[1] ?? 0) / 1024;
+  } catch (err) {
+    // NotFound: the process is already gone. Anything else is unexpected, since
+    // the constructor checked /proc is readable; never crash the sidecar over it
+    // from inside a timer.
+    if (!(err instanceof Deno.errors.NotFound)) console.error('memory watchdog:', err);
+    return 0;
+  }
+}
+
+function terminate(worker: Worker, reason: 'function' | 'pool'): void {
+  worker.overMemory = reason;
+  worker.dying = true;
+  try {
+    worker.process.kill('SIGKILL');
+  } catch {
+    // Already gone.
+  }
 }
 
 function isOomMessage(text: string): boolean {

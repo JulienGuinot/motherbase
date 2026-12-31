@@ -126,7 +126,7 @@ describe('admin route contract', () => {
     const result = await admin.sql({ body: { sql: 'SELECT 1' } } as never, {} as never, next);
 
     expect(result).toBeUndefined();
-    expect(execute).toHaveBeenCalledWith('SELECT 1');
+    expect(execute).toHaveBeenCalledWith('SELECT 1', undefined, undefined, {});
     expect(next).toHaveBeenCalledOnce();
     expect(next).toHaveBeenCalledWith(failure);
   });

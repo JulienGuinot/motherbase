@@ -6,6 +6,7 @@ import {
   type EdgeLimits,
   type EdgeMailBridge,
   type EdgeRequestInit,
+  type EdgeRuntimeStats,
   type SandboxResult,
 } from './edge-runtime-contract';
 
@@ -64,10 +65,11 @@ export class EdgeRuntimeClient {
       const payload: unknown = await response.json().catch(() => null);
 
       if (!response.ok) {
-        return errorResult(
+        const failure = errorResult(
           getErrorMessage(payload) ?? `The edge runtime answered HTTP ${response.status}. Retry the request.`,
           startedAt
         );
+        return response.status === 503 ? { ...failure, saturated: true } : failure;
       }
       if (!isSandboxResult(payload)) {
         return errorResult(
@@ -86,6 +88,19 @@ export class EdgeRuntimeClient {
     }
   }
 
+  /** The pool's current load, or null when the sidecar does not answer. */
+  async stats(): Promise<EdgeRuntimeStats | null> {
+    try {
+      const response = await this.fetchImpl(`${this.baseUrl}/stats`, {
+        headers: { [TOKEN_HEADER]: this.token },
+        signal: AbortSignal.timeout(2_000),
+      });
+      return response.ok ? ((await response.json()) as EdgeRuntimeStats) : null;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Deploy-time gate: load the module (resolving every import) without calling
    * its handler, so a missing package or a syntax error is a 400 on save
@@ -96,8 +111,14 @@ export class EdgeRuntimeClient {
   async check(code: string, memoryLimitMb?: number | null): Promise<void> {
     const limits = { timeoutMs: 15_000, ...(memoryLimitMb ? { memoryLimitMb } : {}) };
     const result = await this.run(code, {}, {}, { limits, check: true });
+    if (result.saturated || result.overCapacity) throw capacityError(result);
     if (result.error) throw new HttpException(`Edge function cannot be deployed: ${result.error}`, 400);
   }
+}
+
+/** For a run the runtime had no room for: nothing is wrong with the function, and a retry can work. */
+export function capacityError(result: SandboxResult): HttpException {
+  return new HttpException(result.error ?? 'The edge runtime is at capacity.', 503, undefined, { expose: true });
 }
 
 function errorResult(error: string, startedAt: number): SandboxResult {

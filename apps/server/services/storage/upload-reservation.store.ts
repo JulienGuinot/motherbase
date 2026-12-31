@@ -1,5 +1,6 @@
 import { File, FileStatus, FileVisibility, Prisma, PrismaClient } from '@prisma/client';
 import { HttpException } from '../../exceptions/http-exception';
+import type { ProjectDisk } from './project-disk';
 import type { ObjectMetadata } from './storage.types';
 
 interface ReservationInput {
@@ -28,9 +29,13 @@ type ObjectRemover = (file: File) => Promise<void>;
  * finalize and cleanup from acting on the same reservation.
  */
 export class UploadReservationStore {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly disk?: ProjectDisk
+  ) {}
 
   async reserve(input: ReservationInput): Promise<File> {
+    await this.disk?.assertRoom(input.size);
     try {
       return await this.reserveInTransaction(input);
     } catch (error) {
@@ -95,8 +100,8 @@ export class UploadReservationStore {
    * never be refused by a quota it already satisfies.
    */
   async assertReplacementFits(file: File, newSize: number): Promise<void> {
-    if (!file.bucketId) return;
-    await this.assertFits(file.bucketId, newSize, file.size);
+    await this.disk?.assertRoom(newSize - file.size);
+    if (file.bucketId) await this.assertBucketFits(file.bucketId, newSize, file.size);
   }
 
   /**
@@ -108,6 +113,11 @@ export class UploadReservationStore {
    * gigabytes rather than after.
    */
   async assertFits(bucketId: string, size: number, replacedSize = 0): Promise<void> {
+    await this.disk?.check(size - replacedSize);
+    await this.assertBucketFits(bucketId, size, replacedSize);
+  }
+
+  private async assertBucketFits(bucketId: string, size: number, replacedSize: number): Promise<void> {
     await this.prisma.$transaction(async tx => {
       const buckets = await tx.$queryRaw<LockedBucket[]>(Prisma.sql`
         SELECT "id", "quotaBytes"

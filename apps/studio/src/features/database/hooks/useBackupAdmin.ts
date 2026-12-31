@@ -20,6 +20,10 @@ export function useBackupAdmin() {
 
   const configQuery = useBackupConfig(setEdited);
   const invalidateList = () => qc.invalidateQueries({ queryKey: ['backups-list'] });
+  const refreshStatus = async () => {
+    const { status } = await dbBackupsApi.config();
+    qc.setQueryData<Awaited<ReturnType<typeof dbBackupsApi.config>>>(['backups-config'], old => old && { ...old, status });
+  };
   const fail = (title: string) => (e: unknown) =>
     toast.push({ kind: 'error', title, message: getErrorMessage(e) });
 
@@ -40,13 +44,16 @@ export function useBackupAdmin() {
       toast.push({ kind: 'success', title: 'Backup complete' });
     },
     onError: fail('Backup failed'),
+    // Failed runs too: the card shows the last outcome. An unsaved edit survives,
+    // because only the status is taken from this read.
+    onSettled: refreshStatus,
   });
 
   const restore = useMutation({
     mutationFn: (target: RestoreTarget) => dbBackupsApi.restore(target),
     onSuccess: () => {
       invalidateList();
-      toast.push({ kind: 'success', title: 'Restore started' });
+      toast.push({ kind: 'success', title: 'Database restored', message: 'The previous contents were saved as a new backup.' });
     },
     onError: fail('Restore failed'),
   });
@@ -95,13 +102,15 @@ export function useBackupAdmin() {
     onError: fail('Extract failed'),
   });
 
-  const config = edited ?? configQuery.data ?? null;
+  const saved = configQuery.data?.config;
+  const config = edited ?? saved ?? null;
 
   return {
     config,
     setConfig: setEdited,
+    status: configQuery.data?.status,
     loadingConfig: configQuery.isLoading,
-    dirty: Boolean(config && configQuery.data && JSON.stringify(config) !== JSON.stringify(configQuery.data)),
+    dirty: Boolean(config && saved && JSON.stringify(config) !== JSON.stringify(saved)),
     saveConfig: () => config && saveConfig.mutate(config),
     savingConfig: saveConfig.isPending,
     runNow: () => runNow.mutate(),

@@ -4,43 +4,13 @@ import IContextContainer from '../../context/icontext-container';
 import { adminOnly } from '../../middlewares/platform-admin.middleware';
 import * as apiResponse from '../../helpers/api-response.helper';
 import { HttpException } from '../../exceptions/http-exception';
-import { applyRateLimitLimits } from '../../middlewares/rate-limit';
-import { applyRateLimitRules } from '../../middlewares/custom-rate-limit';
-import { applyCaptchaConfig } from '../../middlewares/captcha-guard';
+import { applySettingsSideEffects } from '../../services/settings-effects';
 import { SYSTEM_EVENTS } from '../../services/events/event-dispatcher.service';
 
 
 @route('/api/admin')
 export default class AdminSettingsController {
   constructor(private di: IContextContainer) {}
-
-  private async applySettingsSideEffects(group: string): Promise<void> {
-    // AuthManager derives Better Auth's providers, plugins and trusted origins
-    // from settings, so those groups need a live rebuild after every mutation.
-    if (group.startsWith('auth.') || group === 'server.cors' || group === 'phone.sms') {
-      this.di.AuthManager.reload();
-    }
-    if (group === 'security.rateLimit') {
-      applyRateLimitLimits(await this.di.SettingsService.get('security.rateLimit'));
-    }
-    if (group === 'auth.attackProtection') {
-      applyCaptchaConfig(await this.di.SettingsService.get('auth.attackProtection'));
-    }
-    if (group === 'security.rateLimitRules') {
-      applyRateLimitRules(await this.di.SettingsService.get('security.rateLimitRules'));
-    }
-    if (group === 'data.retention' || group === 'logs.retention') {
-      await this.di.DataRetentionSchedulerService.reschedule();
-    }
-    if (group === 'logs.retention') {
-      // The buffer listener decides synchronously whether to keep a line, so
-      // it reads a cached flag that has to be refreshed when it changes.
-      await this.di.LogPersistenceService.reload();
-    }
-    if (group === 'backup.schedule') {
-      await this.di.BackupSchedulerService.reschedule();
-    }
-  }
 
   // The events a webhook can subscribe to that are not row changes. Served so the
   // picker cannot drift from what the dispatcher actually publishes.
@@ -163,7 +133,7 @@ export default class AdminSettingsController {
     try {
       const userId = (req.user as any)?.id;
       const updated = await this.di.SettingsService.set(req.params.group, req.body ?? {}, userId);
-      await this.applySettingsSideEffects(req.params.group);
+      await applySettingsSideEffects(this.di, req.params.group);
       return apiResponse.successResponseWithData(res, 'Saved', updated);
     } catch (error: unknown) {
       return next(error);
@@ -177,7 +147,7 @@ export default class AdminSettingsController {
     try {
       const userId = (req.user as any)?.id;
       const reset = await this.di.SettingsService.reset(req.params.group, userId);
-      await this.applySettingsSideEffects(req.params.group);
+      await applySettingsSideEffects(this.di, req.params.group);
       return apiResponse.successResponseWithData(res, 'Reset', reset);
     } catch (error: unknown) {
       return next(error);

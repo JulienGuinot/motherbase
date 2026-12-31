@@ -225,6 +225,8 @@ interface RemoteBackup extends BackupContract {
 export interface BackupList {
   local: LocalBackup[];
   remote: RemoteBackup[];
+  /** Why the offsite copies could not be listed. */
+  remoteError: string | null;
 }
 
 export interface BackupConfig {
@@ -232,4 +234,18 @@ export interface BackupConfig {
   cron: string;
   retention: number;
   offsite: boolean;
+}
+
+/** What the server reports about backups, next to the settings it lets you edit. */
+export interface BackupStatus {
+  lastSuccessAt: string | null;
+  /** Why the newest run failed. Null when it succeeded. */
+  lastError: string | null;
+  destination: {
+    label: string;
+    /** False when offsite copies land on the storage this project already uses. */
+    independent: boolean;
+    /** Why the destination cannot be used as configured. */
+    error: string | null;
+  };
 }

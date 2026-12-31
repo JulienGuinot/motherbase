@@ -47,12 +47,29 @@ export interface SandboxResult {
   stdout: string;
   error: string | null;
   durationMs: number;
+  /** The runtime had no process free and refused the call: the function did not run. */
+  saturated?: true;
+  /** Stopped part-way because the functions together were out of memory. It may have had effects. */
+  overCapacity?: true;
   /**
    * Present when the function used the `(req: Request) => Response` shape. The
    * caller sends it verbatim: a webhook handler that answers 400 has to reach
    * the sender as a 400, not as a 200 wrapping a description of one.
    */
   response?: { status: number; headers: Record<string, string>; body: string };
+}
+
+/** What the sidecar's worker pool is doing (`PoolStats` in deploy/edge-runtime/pool.ts). */
+export interface EdgeRuntimeStats {
+  maxWorkers: number;
+  running: number;
+  idle: number;
+  queued: number;
+  maxQueue: number;
+  memoryMb: number;
+  memoryBudgetMb: number | null;
+  rejected: number;
+  overBudget: number;
 }
 
 /** Clamp a requested pair of limits into the configured ceilings. */

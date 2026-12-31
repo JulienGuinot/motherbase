@@ -1,19 +1,14 @@
-import { Client } from 'pg';
 import { errorMessage } from '../../lib/errors';
 import { logActivity } from '../../lib/activity-log';
 import BaseContext from '../../context/base-context';
 import { REALTIME_OUTBOX_CHANNEL } from './realtime-outbox.service';
-import { nodeIntervalScheduler, type IntervalScheduler } from '../../lib/schedulers';
+import { BUSY_POLL_MS, IDLE_POLL_MS, QueuePoller } from '../../lib/schedulers';
+import { pgListener } from '../../lib/pg-listener';
 import type { JobTrigger } from '../admin/job-ledger.service';
 import type { JobDescriptor } from '../admin/job-inventory.service';
 
-const POLL_INTERVAL_MS = 2_000;
 const WORKER_CONCURRENCY = 1;
 const MAX_EVENTS_PER_RUN = 100;
-// How long to wait before rebuilding the LISTEN connection after it drops. The
-// 2s poll keeps delivering meanwhile, so this only affects push latency, never
-// correctness.
-const LISTEN_RETRY_MS = 2_000;
 
 type RunResult = { ran: boolean; claimed: number };
 
@@ -27,30 +22,32 @@ type RunResult = { ran: boolean; claimed: number };
  */
 
 export class RealtimeOutboxSchedulerService extends BaseContext {
-  protected scheduler: IntervalScheduler = nodeIntervalScheduler;
-  private task: { stop(): void } | null = null;
+  private readonly poller = new QueuePoller({
+    pass: async () => {
+      const { ran, claimed } = await this.runOnce();
+      return !ran || claimed > 0;
+    },
+    onError: error => logActivity('error', 'realtime', `[realtime-outbox] worker failed: ${errorMessage(error)}`),
+    // Without NOTIFY the poll is the only thing that sees a new event.
+    mayBackOff: () => this.listening,
+  });
+  private listening = false;
   private currentRun: Promise<RunResult> | null = null;
-  private listenClient: Client | null = null;
-  private listenStopped = false;
+  private unsubscribe: (() => Promise<void>) | null = null;
   private rerunRequested = false;
 
   async start(): Promise<void> {
     await this.stop();
-    this.listenStopped = false;
     await this.runOnce();
-    this.task = this.scheduler.every(POLL_INTERVAL_MS, () => {
-      void this.runOnce().catch(error => {
-        logActivity('error', 'realtime', `[realtime-outbox] worker failed: ${errorMessage(error)}`);
-      });
-    });
-    this.startListener();
+    this.poller.start();
+    this.listen();
   }
 
   async stop(): Promise<void> {
-    this.listenStopped = true;
-    this.task?.stop();
-    this.task = null;
-    await this.teardownListener();
+    this.poller.stop();
+    this.listening = false;
+    await this.unsubscribe?.();
+    this.unsubscribe = null;
     await this.currentRun;
   }
 
@@ -77,49 +74,17 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
     return result;
   }
 
-  /** Open a dedicated connection that LISTENs for outbox NOTIFYs and drains on each. */
-  private startListener(): void {
-    if (this.listenStopped) return;
-    const client = new Client({ connectionString: process.env.DATABASE_URL });
-    this.listenClient = client;
-
-    const onFailure = (error: unknown) => {
-      if (this.listenClient !== client) return; // already replaced/torn down
-      logActivity('error', 'realtime', `[realtime-outbox] LISTEN connection lost: ${errorMessage(error)}`);
-      this.listenClient = null;
-      client.removeAllListeners();
-      void client.end().catch(() => {});
-      if (!this.listenStopped) setTimeout(() => this.startListener(), LISTEN_RETRY_MS).unref();
+  /** Drain on each outbox NOTIFY, and after any gap in which one could have been missed. */
+  private listen(): void {
+    const changed = (listening: boolean) => {
+      this.listening = listening;
+      this.poller.wake();
     };
-
-    client.on('notification', () => {
-      void this.runOnce().catch(error => {
-        logActivity('error', 'realtime', `[realtime-outbox] drain on notify failed: ${errorMessage(error)}`);
-      });
+    this.unsubscribe = pgListener.subscribe(REALTIME_OUTBOX_CHANNEL, {
+      onNotify: () => this.poller.wake(),
+      onUp: () => changed(true),
+      onDown: () => changed(false),
     });
-    client.on('error', onFailure);
-
-    client
-      .connect()
-      .then(() => client.query(`LISTEN ${REALTIME_OUTBOX_CHANNEL}`))
-      // Drain anything enqueued during the connect/reconnect gap, when NOTIFYs
-      // could not have been observed.
-      .then(() => {
-        void this.runOnce().catch(() => {});
-      })
-      .catch(onFailure);
-  }
-
-  private async teardownListener(): Promise<void> {
-    const client = this.listenClient;
-    this.listenClient = null;
-    if (!client) return;
-    client.removeAllListeners();
-    try {
-      await client.end();
-    } catch {
-      /* ignore */
-    }
   }
 
   /**
@@ -168,9 +133,9 @@ export class RealtimeOutboxSchedulerService extends BaseContext {
         id: 'realtime-outbox',
         name: 'Realtime delivery worker',
         kind: 'platform',
-        schedule: `polls every ${Math.round(POLL_INTERVAL_MS / 1000)}s, plus on NOTIFY`,
+        schedule: `on NOTIFY, and polls every ${BUSY_POLL_MS / 1000}s to ${IDLE_POLL_MS / 1000}s`,
         enabled: true,
-        scheduled: this.task !== null,
+        scheduled: this.poller.active,
         running: this.currentRun !== null,
         nextRunAt: null,
         maxIntervalMs: null,

@@ -1,6 +1,7 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { errorMessage } from '../../lib/errors';
 import type { LogBuffer } from '../../lib/log-buffer';
+import { isBrowserRequest } from '../lib/browser-session';
 import type { AuthInstance } from '../auth/instance';
 import { burnPasswordCheck } from '../auth/password';
 import type { AuditStore } from '../services/audit.service';
@@ -48,6 +49,16 @@ function recordLoginAudit(
   }
 }
 
+/**
+ * What the session list shows of the device, and nothing else the client sent.
+ * The address is Express's, which reads X-Forwarded-For only behind a trusted proxy.
+ */
+function deviceHeaders(req: Request): Headers {
+  const headers = new Headers({ 'user-agent': req.get('user-agent') ?? '' });
+  if (req.ip) headers.set('x-forwarded-for', req.ip);
+  return headers;
+}
+
 const invalidCredentials = (res: Response) => res.status(401).json({ success: false, message: 'Invalid credentials' });
 
 /**
@@ -67,7 +78,11 @@ export function platformLoginHandler(deps: LoginDeps): RequestHandler {
       return invalidCredentials(res);
     }
     try {
-      const response = await deps.auth.api.signInEmail({ body: { email, password }, asResponse: true });
+      const response = await deps.auth.api.signInEmail({
+        body: { email, password },
+        headers: deviceHeaders(req),
+        asResponse: true,
+      });
       if (response.status !== 200) {
         recordLoginAudit(deps, req, user, 'invalid_credentials');
         return invalidCredentials(res);
@@ -93,7 +108,8 @@ export function platformLoginHandler(deps: LoginDeps): RequestHandler {
       }
       recordLoginAudit(deps, req, user, 'authenticated');
       deps.logs.push({ level: 'info', source: 'console', message: `platform login ${user.email}` });
-      return res.status(200).json({ success: true, data: { token, mustChangePassword: user.mustChangePassword } });
+      const credentials = isBrowserRequest(req.headers) ? {} : { token };
+      return res.status(200).json({ success: true, data: { ...credentials, mustChangePassword: user.mustChangePassword } });
     } catch {
       recordLoginAudit(deps, req, user, 'authentication_error');
       deps.logs.push({ level: 'error', source: 'console', message: 'platform authentication failed' });

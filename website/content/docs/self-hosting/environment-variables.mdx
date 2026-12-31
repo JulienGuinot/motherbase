@@ -178,9 +178,12 @@ function away from the stack's internals.
 | `DENO_DIR` | `edge-runtime` | no | `/tmp/deno-dir` | Module cache for the worker processes. |
 | `EDGE_RUNTIME_IMAGE` | `edge-runtime` service | no | `motherbase-edge-runtime:1.0.0` | Sidecar image. |
 | `EDGE_RUNTIME_CPUS` | Compose | no | `0.5` | Sidecar CPU limit. |
-| `EDGE_RUNTIME_MEM` | Compose | no | `768M` | Sidecar memory limit. |
+| `EDGE_RUNTIME_MEM` | Compose | no | `768M` | Sidecar memory limit. It also sets how many functions run at once. |
+| `EDGE_MAX_WORKERS` | `edge-runtime` | no | from the memory limit | Functions running at once, at most. |
+| `EDGE_MAX_QUEUE` | `edge-runtime` | no | `64` | Calls that may wait for a free process. |
+| `EDGE_QUEUE_TIMEOUT_MS` | `edge-runtime` | no | `5000` | Longest wait before a call gets a `503`. |
 
-Worker-pool tuning (`EDGE_MAX_WORKERS`, `EDGE_WORKER_IDLE_TTL_MS`,
+The rest of the worker-pool tuning (`EDGE_WORKER_IDLE_TTL_MS`,
 `EDGE_WORKER_MAX_INVOCATIONS`, `EDGE_WORKER_BASE_RSS_MB`) is read by the sidecar too and
 documented in the [environment reference](/docs/reference/environment/#the-runtime-sidecar).
 
@@ -217,6 +220,7 @@ These are validated by `apps/server/config/env.ts`. Rows already defined in the 
 | `STATIC_PATH` | local storage | no | `uploads` | not forwarded |
 | `USER_PATH` | legacy local user path | no | `users` | not forwarded |
 | `MAX_UPLOAD_MB` | upload ceiling | no | `25` | forwarded from `.env.prod`, default `25` |
+| `PROJECT_DISK_GB` | disk quota over database, files and local backups | no | `0` (none) | `DISK_GB`, default `10` |
 | `STORAGE_DRIVER` | storage service | no | `local` | forced to `s3` |
 | `S3_ENDPOINT` | S3 driver | no | empty | forced to `http://minio:9000` |
 | `S3_ACCESS_KEY_ID` | S3 driver | no | empty | set from `MINIO_ROOT_USER` |
@@ -235,15 +239,17 @@ These are validated by `apps/server/config/env.ts`. Rows already defined in the 
 | `BACKUP_DIR` | backup/import service | no | `backups` | not forwarded; volume is mounted at `/app/backups` |
 | `AI_DATA_DIR` | assistant thread store | no | `data` | not forwarded; volume is mounted at `/app/data` |
 | `PG_BIN_DIR` | pg_dump/psql launcher | no | PATH lookup | not forwarded |
-| `BACKUP_ENABLED` | backup settings fallback | no | `false` | not forwarded |
-| `BACKUP_CRON` | backup settings fallback | no | `0 3 * * *` | not forwarded |
-| `BACKUP_RETENTION` | backup settings fallback | no | `7` | not forwarded |
-| `BACKUP_OFFSITE` | backup settings fallback | no | `false` | not forwarded |
-| `BACKUP_BUCKET` | offsite backup client | no | `backups` | not forwarded |
-| `BACKUP_S3_ENDPOINT` | offsite backup client | no | main S3 endpoint | not forwarded |
-| `BACKUP_S3_REGION` | offsite backup client | no | main S3 region | not forwarded |
-| `BACKUP_S3_ACCESS_KEY_ID` | offsite backup client | no | main S3 access key | not forwarded |
-| `BACKUP_S3_SECRET_ACCESS_KEY` | offsite backup client | no | main S3 secret | not forwarded |
+| `BACKUP_ENABLED` | backup settings fallback | no | `false` | forwarded from `.env.prod` |
+| `BACKUP_CRON` | backup settings fallback | no | `0 3 * * *` | forwarded from `.env.prod` |
+| `BACKUP_RETENTION` | backup settings fallback | no | `7` | forwarded from `.env.prod` |
+| `BACKUP_OFFSITE` | backup settings fallback | no | `false` | forwarded from `.env.prod` |
+| `BACKUP_BUCKET` | offsite backup client | no | `backups` | forwarded from `.env.prod` |
+| `BACKUP_PREFIX` | offsite backup client | no | empty | forwarded, default `${PROJECT_DOMAIN}` |
+| `BACKUP_S3_PROVIDER` | offsite backup client | no | `auto` | forwarded from `.env.prod` |
+| `BACKUP_S3_ENDPOINT` | offsite backup client | with `s3` | main S3 endpoint with `auto` | forwarded from `.env.prod` |
+| `BACKUP_S3_REGION` | offsite backup client | with `aws` | main S3 region, except with `aws` | forwarded from `.env.prod` |
+| `BACKUP_S3_ACCESS_KEY_ID` | offsite backup client | for another endpoint | main S3 access key, only for the main endpoint | forwarded from `.env.prod` |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | offsite backup client | for another endpoint | main S3 secret, only for the main endpoint | forwarded from `.env.prod` |
 
 `TRUST_PROXY` defaults to empty (`false`) in code, but `deploy/docker-compose.prod.yml`
 forwards it as `${TRUST_PROXY:-1}`: a project stack behind Traefik trusts exactly the

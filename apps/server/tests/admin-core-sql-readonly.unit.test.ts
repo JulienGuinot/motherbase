@@ -25,7 +25,7 @@ describe('AdminCoreController.sqlReadonly', () => {
 
     await controller.sqlReadonly(req, res, next);
 
-    expect(execute).toHaveBeenCalledWith('select 1', { enabled: true, readonly: true });
+    expect(execute).toHaveBeenCalledWith('select 1', { enabled: true, readonly: true }, undefined, {});
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -43,7 +43,7 @@ describe('AdminCoreController.sqlReadonly', () => {
 
     await controller.sqlReadonly(req, res, next);
 
-    expect(execute).toHaveBeenCalledWith('delete from users', { enabled: true, readonly: true });
+    expect(execute).toHaveBeenCalledWith('delete from users', { enabled: true, readonly: true }, undefined, {});
     expect(next).toHaveBeenCalledWith(error);
     expect(res.json).not.toHaveBeenCalled();
   });
@@ -58,6 +58,6 @@ describe('AdminCoreController.sqlReadonly', () => {
 
     await controller.sql(req, res, next);
 
-    expect(execute).toHaveBeenCalledWith('delete from users where id = 1');
+    expect(execute).toHaveBeenCalledWith('delete from users where id = 1', undefined, undefined, {});
   });
 });

@@ -63,5 +63,8 @@ export function classifyPlatformMutation(req: Request): AuditMutation {
   if (req.method === 'POST' && routePath === '/account/password') {
     return { action: 'account.password.change', target: 'account:self' };
   }
+  if (req.method === 'DELETE' && /^\/account\/sessions(?:\/|$)/.test(routePath)) {
+    return { action: 'account.sessions.revoke', target: 'account:self' };
+  }
   return { action: 'platform.mutation', target: 'platform' };
 }

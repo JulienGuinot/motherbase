@@ -133,7 +133,7 @@ async function authPost(url, body, headers = {}) {
   return { res, body: parsed };
 }
 
-// The `two_factor` cookie (prefixed `__Secure-` on https) scopes the
+// The `two_factor` cookie (prefixed `__Host-` in production) scopes the
 // verify-totp call to the pending sign-in.
 function twoFactorCookie(res) {
   const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];

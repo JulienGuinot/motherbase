@@ -10,10 +10,13 @@ import { env } from '../config/env';
 const AVATAR_MIMETYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const TEMP_UPLOAD_DIRECTORY = path.join(os.tmpdir(), `motherbase-uploads-${randomUUID()}`);
 
-const temporaryStorage = multer.diskStorage({
+/** Under BACKUP_DIR: backups are far too large for the RAM-backed /tmp of the production container. */
+export const BACKUP_UPLOAD_DIR = '.uploads';
+
+const diskStorage = (directory: string) => multer.diskStorage({
   destination: (_req, _file, callback) => {
-    void fs.mkdir(TEMP_UPLOAD_DIRECTORY, { recursive: true, mode: 0o700 }).then(
-      () => callback(null, TEMP_UPLOAD_DIRECTORY),
+    void fs.mkdir(directory, { recursive: true, mode: 0o700 }).then(
+      () => callback(null, directory),
       error => callback(error, '')
     );
   },
@@ -22,7 +25,7 @@ const temporaryStorage = multer.diskStorage({
 
 const temporaryUploader = (fileFilter?: multer.Options['fileFilter']) =>
   multer({
-    storage: temporaryStorage,
+    storage: diskStorage(TEMP_UPLOAD_DIRECTORY),
     limits: { fileSize: env.MAX_UPLOAD_BYTES },
     fileFilter,
   });
@@ -37,7 +40,7 @@ export const streamUpload = temporaryUploader();
  * route.
  */
 export const backupUpload = multer({
-  storage: temporaryStorage,
+  storage: diskStorage(path.resolve(env.BACKUP_DIR, BACKUP_UPLOAD_DIR)),
   limits: { fileSize: env.MAX_BACKUP_UPLOAD_BYTES },
 });
 

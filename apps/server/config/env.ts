@@ -49,6 +49,10 @@ const envSchema = z.object({
   // memory-exhaustion DoS surface.
   MAX_UPLOAD_MB: numeric(25),
 
+  // The project's disk quota in GB (its `DISK_GB`), 0 for none: uploads past it
+  // are refused. See services/storage/project-disk.ts.
+  PROJECT_DISK_GB: numeric(0),
+
   // Separate ceiling for uploading a backup file back into BACKUP_DIR. It has
   // to be its own number: a database dump is routinely far larger than the
   // 25 MB tenant-upload limit, and raising that one to fit a backup would
@@ -170,8 +174,11 @@ const envSchema = z.object({
     .transform(v => v === 'true'),
   // Dedicated bucket for offsite backup uploads. NEVER the public bucket.
   BACKUP_BUCKET: z.string().optional().default('backups'),
-  // Optional dedicated offsite S3 credentials. When empty, fall back to the
-  // main S3_* values (same creds, dedicated bucket = the approved design).
+  // Folder inside the bucket. Projects sharing a bucket each need their own.
+  BACKUP_PREFIX: z.string().optional().default(''),
+  // Where offsite copies go. `aws` = Amazon S3, `s3` = any compatible service at
+  // BACKUP_S3_ENDPOINT, `auto` = the endpoint when set, else the main S3_* storage.
+  BACKUP_S3_PROVIDER: z.enum(['auto', 'aws', 's3']).default('auto'),
   BACKUP_S3_ENDPOINT: z.string().optional().default(''),
   BACKUP_S3_REGION: z.string().optional().default(''),
   BACKUP_S3_ACCESS_KEY_ID: z.string().optional().default(''),

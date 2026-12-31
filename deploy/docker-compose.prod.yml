@@ -113,9 +113,8 @@ services:
       S3_BUCKET: ${S3_BUCKET:-uploads}
       S3_PUBLIC_BUCKET: ${S3_PUBLIC_BUCKET:-public}
       # The project's disk quota (console Resource quotas), enforced here as a
-      # hard MinIO bucket quota: uploads past it are refused. ponytail: each
-      # bucket gets the whole quota, so files can reach 2x in the worst case;
-      # the console meters every volume against the quota and flags the excess.
+      # hard MinIO bucket quota. Each bucket gets the whole of it: a backstop
+      # behind the API, which counts everything together (PROJECT_DISK_GB).
       DISK_GB: ${DISK_GB:-10}
       # mc keeps its config under $HOME; the root filesystem is read-only.
       HOME: /tmp
@@ -143,6 +142,10 @@ services:
       EDGE_RUNTIME_TOKEN: ${EDGE_RUNTIME_TOKEN:?EDGE_RUNTIME_TOKEN is required}
       # Functions may call this project's own API, and only that private address.
       EDGE_ALLOWED_INTERNAL_ORIGINS: http://api:5001
+      # Empty: sized to this container's memory. See the environment reference.
+      EDGE_MAX_WORKERS: "${EDGE_MAX_WORKERS:-}"
+      EDGE_MAX_QUEUE: "${EDGE_MAX_QUEUE:-}"
+      EDGE_QUEUE_TIMEOUT_MS: "${EDGE_QUEUE_TIMEOUT_MS:-}"
     deploy:
       # 0 for a project that runs no edge functions (Console > Runtime): the
       # stack then comes up without this container, and `up` removes a running
@@ -205,6 +208,19 @@ services:
       BASE_HOST: ${PROJECT_DOMAIN:?PROJECT_DOMAIN is required}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://${PROJECT_DOMAIN}}
       STORAGE_DRIVER: s3
+      BACKUP_ENABLED: "${BACKUP_ENABLED:-false}"
+      BACKUP_CRON: "${BACKUP_CRON:-0 3 * * *}"
+      BACKUP_RETENTION: "${BACKUP_RETENTION:-7}"
+      BACKUP_OFFSITE: "${BACKUP_OFFSITE:-false}"
+      BACKUP_BUCKET: "${BACKUP_BUCKET:-backups}"
+      # One folder per project, so projects can share an offsite bucket.
+      BACKUP_PREFIX: "${BACKUP_PREFIX:-${PROJECT_DOMAIN}}"
+      BACKUP_S3_PROVIDER: "${BACKUP_S3_PROVIDER:-auto}"
+      BACKUP_S3_ENDPOINT: "${BACKUP_S3_ENDPOINT:-}"
+      BACKUP_S3_REGION: "${BACKUP_S3_REGION:-}"
+      BACKUP_S3_ACCESS_KEY_ID: "${BACKUP_S3_ACCESS_KEY_ID:-}"
+      BACKUP_S3_SECRET_ACCESS_KEY: "${BACKUP_S3_SECRET_ACCESS_KEY:-}"
+      MAX_BACKUP_UPLOAD_MB: "${MAX_BACKUP_UPLOAD_MB:-2048}"
       S3_ENDPOINT: http://minio:9000
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
@@ -246,6 +262,9 @@ services:
       EDGE_INVOKE_TOKEN: ${EDGE_INVOKE_TOKEN:-}
       EDGE_PUBLIC_INVOKE_ENABLED: ${EDGE_PUBLIC_INVOKE_ENABLED:-false}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      # The disk quota over the database, files and backups together. MinIO's own,
+      # set by minio-init, is per bucket.
+      PROJECT_DISK_GB: ${DISK_GB:-10}
     deploy:
       resources:
         limits:

@@ -7,6 +7,7 @@
 const api = require('../api');
 const { output, requireArg } = require('./_util');
 const { CliError } = require('../context');
+const { secretInput } = require('../secret-input');
 
 const schemaQuery = flags => (flags.schema ? { schema: flags.schema } : undefined);
 const csv = value => String(value).split(',').map(s => s.trim()).filter(Boolean);
@@ -24,7 +25,7 @@ function tableRef(ref) {
   return { schema, table };
 }
 
-function roleAttributes(flags) {
+async function roleAttributes(flags) {
   const attributes = {
     canLogin: bool(flags.login),
     isSuperuser: bool(flags.superuser),
@@ -34,7 +35,7 @@ function roleAttributes(flags) {
     canBypassRls: bool(flags.bypassrls),
     inheritRole: bool(flags.inherit),
     connectionLimit: flags['connection-limit'] === undefined ? undefined : Number(flags['connection-limit']),
-    password: typeof flags.password === 'string' ? flags.password : undefined,
+    password: await secretInput(flags, 'password'),
     validUntil: flags['valid-until'] === undefined ? undefined : String(flags['valid-until']),
   };
   return Object.fromEntries(Object.entries(attributes).filter(([, v]) => v !== undefined));
@@ -155,7 +156,7 @@ const types = {
   },
 };
 
-const ROLE_FLAGS = '[--login] [--password p] [--createdb] [--createrole] [--replication] [--bypassrls] [--superuser] [--connection-limit n] [--valid-until iso]';
+const ROLE_FLAGS = '[--login] [--password p | --password-stdin] [--createdb] [--createrole] [--replication] [--bypassrls] [--superuser] [--connection-limit n] [--valid-until iso]';
 
 const roles = {
   summary: 'Postgres roles: list, create, alter, drop',
@@ -184,7 +185,7 @@ const roles = {
       usage: `motherbase db roles create <name> ${ROLE_FLAGS}`,
       async run(ctx, args, flags) {
         const name = requireArg(args[0], 'name');
-        const data = await api.adminRequest(ctx, 'POST', '/database/roles', { body: { name, ...roleAttributes(flags) } });
+        const data = await api.adminRequest(ctx, 'POST', '/database/roles', { body: { name, ...(await roleAttributes(flags)) } });
         output(ctx, data, (_d, ui) => ui.success(`Created role ${name}`));
       },
     },
@@ -193,7 +194,7 @@ const roles = {
       usage: `motherbase db roles alter <name> [--rename new] ${ROLE_FLAGS}`,
       async run(ctx, args, flags) {
         const name = requireArg(args[0], 'name');
-        const body = { ...roleAttributes(flags), ...(flags.rename ? { name: String(flags.rename) } : {}) };
+        const body = { ...(await roleAttributes(flags)), ...(flags.rename ? { name: String(flags.rename) } : {}) };
         if (!Object.keys(body).length) throw new CliError('Nothing to change: pass at least one attribute flag.');
         const data = await api.adminRequest(ctx, 'PATCH', `/database/roles/${encodeURIComponent(name)}`, { body });
         output(ctx, data, (_d, ui) => ui.success(`Updated role ${name}`));

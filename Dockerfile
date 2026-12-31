@@ -17,7 +17,7 @@ RUN npx turbo run build --filter=@motherbase/server...
 # Drop devDependencies from the tree copied into the runtime image. Runs AFTER
 # the build (tsc/vite need dev deps); prebuilt native addons (argon2) are
 # prod deps and survive the prune.
-RUN npm prune --omit=dev --legacy-peer-deps
+RUN npm prune --omit=dev
 # The studio is not built here, so its sources are dead weight in the runtime.
 RUN rm -rf apps/studio
 

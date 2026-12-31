@@ -113,6 +113,24 @@ describe('console login + bootstrap', { timeout: SLOW }, () => {
     expect(seeded?.role).toBe('owner');
   });
 
+  it('remembers the device a session was opened from', async () => {
+    const dir = freshDir();
+    await seedUser(dir, { email: 'device@example.com', password: 'devicepass1', role: 'owner' });
+    vi.stubEnv('TRUST_PROXY', '1');
+    try {
+      const agent = request.agent(await loadApp(dir));
+      await agent
+        .post('/api/platform/login')
+        .set({ 'User-Agent': 'Firefox on Linux', 'X-Forwarded-For': '198.51.100.1, 203.0.113.9' })
+        .send({ email: 'device@example.com', password: 'devicepass1' })
+        .expect(200);
+      const { body } = await agent.get('/api/platform/account/sessions').expect(200);
+      expect(body.data.sessions).toMatchObject([{ userAgent: 'Firefox on Linux', ipAddress: '203.0.113.9', current: true }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('rejects login for a disabled user (401) and accepts an active one', async () => {
     const dir = freshDir();
     await seedUser(dir, { email: 'active@example.com', password: 'activepass1', role: 'owner' });

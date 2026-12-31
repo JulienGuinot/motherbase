@@ -10,9 +10,9 @@ export function useBackupConfig(onLoad: (cfg: BackupConfig) => void) {
   return useQuery({
     queryKey: ['backups-config'],
     queryFn: async () => {
-      const cfg = await dbBackupsApi.config();
-      onLoad(cfg);
-      return cfg;
+      const loaded = await dbBackupsApi.config();
+      onLoad(loaded.config);
+      return loaded;
     },
   });
 }

@@ -35,7 +35,9 @@ database volume. It then runs `./setup.sh --yes`.
 An install from the published bundle has no `.git`. There `update.sh` downloads the bundle of the latest
 release (`MOTHERBASE_BUNDLE_URL`) and its checksum (`MOTHERBASE_BUNDLE_SHA256_URL`, by default the bundle
 URL plus `.sha256`), refuses to go on unless the SHA-256 matches, and only then unpacks it over the
-install directory. The bundle carries no `.env`, so secrets and volumes stay as they are; a failed
+install directory. It also checks the build attestation when it can (see
+[Deploy](/docs/getting-started/deploy)); for a bundle of your own, name the repository that signed it with
+`MOTHERBASE_BUNDLE_REPO`. The bundle carries no `.env`, so secrets and volumes stay as they are; a failed
 download or a mismatch leaves the install untouched.
 
 ```bash

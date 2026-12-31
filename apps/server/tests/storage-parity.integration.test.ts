@@ -39,6 +39,7 @@ let storageRoot: string;
 let secretId: string;
 let secretKey: string;
 let secret: MotherbaseClient;
+let storage: StorageService;
 let resumable: ResumableUploadService;
 let restore: () => void;
 
@@ -51,7 +52,7 @@ beforeAll(async () => {
   const settingsService = { get: async (name: string) => settings[name] ?? {} };
   const buckets = new BucketService({ prisma } as any);
   vi.spyOn(buckets, 'dispatchWebhook').mockResolvedValue(undefined);
-  const storage = new StorageService({ prisma, BucketService: buckets, SettingsService: settingsService } as any);
+  storage = new StorageService({ prisma, BucketService: buckets, SettingsService: settingsService } as any);
   (storage as any).driver = new LocalStorageDriver(storageRoot);
   const render = new ImageRenderService({ StorageService: storage, BucketService: buckets, SettingsService: settingsService } as any);
   resumable = new ResumableUploadService({ StorageService: storage } as any);
@@ -193,6 +194,36 @@ describe.each(stores)('resumable uploads (TUS 1.0.0) on the $name', ({ make }) =
     // A fresh service per store: tus servers are built once per service.
     resumable = new ResumableUploadService((resumable as any).di);
     (resumable as any).staging = make();
+  });
+
+  it('tracks the persisted offset of each unfinished upload after fast PATCHes', async () => {
+    const hold = vi.spyOn(storage.disk, 'hold');
+    const urls: string[] = [];
+    try {
+      for (const size of [10, 20]) {
+        const created = await tus(RESUMABLE_UPLOAD_PATH, {
+          method: 'POST',
+          headers: {
+            'Upload-Length': '100',
+            'Upload-Metadata': tusMetadata({ bucketName: publicSlug, objectName: `partial-${size}.bin` }),
+          },
+        });
+        expect(created.status).toBe(201);
+        const url = created.headers.get('location')!;
+        urls.push(url);
+        const response = await tus(url, {
+          method: 'PATCH',
+          headers: { 'Upload-Offset': '0', 'Content-Type': 'application/offset+octet-stream' },
+          body: new Uint8Array(size),
+        });
+        expect(response.status).toBe(204);
+      }
+      const offsets = new Map(hold.mock.calls.map(([id, bytes]) => [path.basename(id), bytes]));
+      expect(urls.map(url => offsets.get(path.basename(url)))).toEqual([10, 20]);
+    } finally {
+      hold.mockRestore();
+      for (const url of urls) await tus(url, { method: 'DELETE' });
+    }
   });
 
   it('creates, reports offsets, resumes, and lands the object where the metadata said', async () => {

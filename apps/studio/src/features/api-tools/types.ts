@@ -18,6 +18,19 @@ export interface InvokeResult {
   durationMs: number;
 }
 
+/** Load of the process pool every edge function shares. */
+export interface EdgeRuntimeStats {
+  maxWorkers: number;
+  running: number;
+  idle: number;
+  queued: number;
+  maxQueue: number;
+  memoryMb: number;
+  memoryBudgetMb: number | null;
+  rejected: number;
+  overBudget: number;
+}
+
 export interface FnLog {
   id: string;
   status: number;

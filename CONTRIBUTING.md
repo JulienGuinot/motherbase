@@ -14,7 +14,7 @@ what a pull request has to satisfy. The extended version lives at
 ## Getting a working checkout
 
 ```bash
-npm run install:all                       # npm ci --legacy-peer-deps
+npm run install:all                       # npm ci
 cp apps/server/.env.example apps/server/.env
 npm run infra                             # Postgres on :55432 + MinIO on :9000
 npm run prisma:generate

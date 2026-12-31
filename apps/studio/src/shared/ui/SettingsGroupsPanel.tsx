@@ -61,7 +61,7 @@ export default function SettingsGroupsPanel({
         ))}
       </nav>
 
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         {active?.render ? (
           active.render()
         ) : active ? (

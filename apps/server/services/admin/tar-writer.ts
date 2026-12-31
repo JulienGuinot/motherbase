@@ -7,7 +7,15 @@
 // allowed 1024 characters, far past the 100-byte USTAR name field. The archive
 // is built in one pass, so a single long name would abort the whole backup.
 
+import type { FileHandle } from 'fs/promises';
+import { Readable } from 'stream';
+import { HttpException } from '../../exceptions/http-exception';
+
 const BLOCK = 512;
+/** How much of an entry is held in memory while it is extracted. */
+const CHUNK = 256 * 1024;
+/** Far above the 1024 characters a storage key may have, far below a hostile allocation. */
+const MAX_LONG_NAME = 8192;
 /** USTAR stores the size as 11 octal digits, so this is the largest it can hold. */
 const MAX_ENTRY_SIZE = 0o77777777777; // 8 GiB - 1
 const LONG_NAME_MARKER = '././@LongLink';
@@ -141,4 +149,76 @@ export function readTar(archive: Buffer): Array<{ name: string; data: Buffer }> 
     pendingLongName = null;
   }
   return entries;
+}
+
+export interface TarFileEntry {
+  name: string;
+  size: number;
+  /** The entry's bytes, read from the archive when consumed. */
+  body: () => Readable;
+}
+
+/**
+ * The entries of an archive on disk, one header in memory at a time.
+ *
+ * Reads what {@link tarStream} writes, like {@link readTar}, and is stricter
+ * about it: a file that came from outside is refused on a bad checksum, a
+ * missing trailer or an entry running past the end, rather than half extracted.
+ */
+export async function* tarFiles(file: FileHandle): AsyncGenerator<TarFileEntry> {
+  const { size: length } = await file.stat();
+  const read = async (position: number, size: number) => {
+    const data = Buffer.alloc(size);
+    const { bytesRead } = await file.read(data, 0, size, position);
+    if (bytesRead !== size) throw new HttpException('The archive is truncated', 400);
+    return data;
+  };
+  async function* slices(start: number, size: number) {
+    for (let done = 0; done < size; done += CHUNK) yield await read(start + done, Math.min(CHUNK, size - done));
+  }
+  const isZero = (block: Buffer) => block.every(byte => byte === 0);
+
+  let offset = 0;
+  let longName: string | undefined;
+  while (true) {
+    const head = await read(offset, BLOCK);
+    offset += BLOCK;
+    if (isZero(head)) {
+      if (longName || !isZero(await read(offset, BLOCK))) throw new HttpException('Invalid archive trailer', 400);
+      return;
+    }
+
+    const checksum = parseInt(head.toString('ascii', 148, 156), 8);
+    head.fill(0x20, 148, 156); // the checksum is computed with its own field blank
+    const size = parseInt(head.toString('ascii', 124, 136), 8);
+    if (checksum !== head.reduce((sum, byte) => sum + byte, 0) || !Number.isFinite(size) || size < 0) {
+      throw new HttpException('Corrupt archive header', 400);
+    }
+    if (offset + size > length) throw new HttpException('The archive is truncated', 400);
+
+    const typeflag = head[156];
+    if (typeflag === 0x4c) {
+      // "L": the name of the NEXT entry, which carries a truncated one in its header.
+      if (!size || size > MAX_LONG_NAME) throw new HttpException('Invalid archive entry name', 400);
+      longName = (await read(offset, size)).toString('utf8').split('\0')[0];
+    } else {
+      // "5": a directory, which a file's own path creates anyway.
+      if (typeflag === 0x35 && size === 0) {
+        longName = undefined;
+        continue;
+      }
+      // "0" or a zero byte: a regular file. No links, no devices.
+      if (typeflag !== 0x30 && typeflag !== 0) throw new HttpException('Unsupported archive entry type', 400);
+      const name = longName ?? head.toString('utf8', 0, 100).split('\0')[0];
+      longName = undefined;
+      const start = offset;
+      yield {
+        name,
+        size,
+        // Not createReadStream: each would leave a listener on `file` until the end.
+        body: () => Readable.from(slices(start, size)),
+      };
+    }
+    offset += Math.ceil(size / BLOCK) * BLOCK;
+  }
 }

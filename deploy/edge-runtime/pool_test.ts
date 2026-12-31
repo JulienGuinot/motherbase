@@ -1,6 +1,6 @@
-import { assert, assertEquals } from 'jsr:@std/assert@1';
+import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { parseJob } from './protocol.ts';
-import { egressEnv, WorkerPool } from './pool.ts';
+import { capacityFor, egressEnv, PoolSaturatedError, wholeNumber, WorkerPool } from './pool.ts';
 
 function job(code: string, extra: Record<string, unknown> = {}) {
   return parseJob({ code, limits: { memoryLimitMb: 128, timeoutMs: 5000 }, ...extra });
@@ -176,6 +176,179 @@ Deno.test('eviction past maxWorkers never kills a worker that is running a call'
   } finally {
     await pool.shutdown();
   }
+});
+
+const slow = (name: string, ms: number) =>
+  job(`export default async () => { await new Promise(r => setTimeout(r, ${ms})); return new Response('${name}'); };`);
+
+Deno.test('never runs more processes than maxWorkers, and queues the calls past it', async () => {
+  const pool = new WorkerPool({ maxWorkers: 2 });
+  let peak = 0;
+  const sampler = setInterval(() => {
+    const { running, idle } = pool.stats();
+    peak = Math.max(peak, running + idle);
+  }, 5);
+  try {
+    // Six calls, half of them concurrent calls of one function.
+    const calls = ['a', 'a', 'a', 'b', 'c', 'd'].map((name) => pool.run(slow(name, 60)));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assertEquals(pool.stats().queued, 4);
+    const results = await Promise.all(calls);
+    assertEquals(results.map((result) => result.response?.body), ['a', 'a', 'a', 'b', 'c', 'd']);
+    assertEquals(peak, 2);
+    assertEquals(pool.stats().queued, 0);
+  } finally {
+    clearInterval(sampler);
+    await pool.shutdown();
+  }
+});
+
+Deno.test('a queued call takes over the warm worker of its function instead of replacing it', async () => {
+  const pool = new WorkerPool({ maxWorkers: 1 });
+  try {
+    const pid = job(`export default async () => { await new Promise(r => setTimeout(r, 100)); return new Response(String(Deno.pid)); };`);
+    const [first, second] = await Promise.all([pool.run(pid), pool.run(pid)]);
+    assertEquals(second.response!.body, first.response!.body);
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test('refuses a call when the queue is full or the wait is too long', async () => {
+  const pool = new WorkerPool({ maxWorkers: 1, maxQueue: 1, queueTimeoutMs: 200 });
+  try {
+    const running = pool.run(slow('running', 1500));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const waiting = assertRejects(() => pool.run(slow('waiting', 1)), PoolSaturatedError);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await assertRejects(() => pool.run(slow('refused', 1)), PoolSaturatedError);
+    await waiting;
+    assertEquals(pool.stats().rejected, 2);
+    assertEquals((await running).response?.body, 'running');
+    // A refusal costs nothing: the pool serves the next call.
+    assertEquals((await pool.run(slow('next', 1))).response?.body, 'next');
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test({
+  name: 'stops the largest function when they are together over the shared memory',
+  ignore: Deno.build.os !== 'linux',
+}, async () => {
+  // Each stays under its own limit; an idle worker weighs about 60 MB.
+  const pool = new WorkerPool({ maxWorkers: 2, memoryBudgetMb: 150 });
+  try {
+    const small = pool.run(slow('small', 1500));
+    const large = await pool.run(job(
+      `export default async () => { const held = new Uint8Array(110 * 1024 * 1024).fill(1); await new Promise(r => setTimeout(r, 1500)); return new Response(String(held.length)); };`,
+    ));
+    assert(large.error?.includes('150 MB'), `got: ${large.error}`);
+    assertEquals(large.overCapacity, true);
+    assertEquals((await small).response?.body, 'small');
+    assertEquals(pool.stats().overBudget, 1);
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+async function waitForPoolState(ready: () => boolean, message: string) {
+  const deadline = Date.now() + 3000;
+  while (!ready()) {
+    assert(Date.now() < deadline, message);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+Deno.test('serves waiting calls in order, also when each has to replace an idle worker', async () => {
+  const pool = new WorkerPool({ maxWorkers: 1, queueTimeoutMs: 15_000 });
+  const calls: Promise<void>[] = [];
+  try {
+    const order: string[] = [];
+    // Hashing precedes the queue and can finish out of order. Hold the only
+    // slot with a, then observe each admission before starting the next call.
+    for (const [index, name] of ['a', 'b', 'c', 'd', 'e'].entries()) {
+      calls.push(pool.run(slow(name, index === 0 ? 1500 : 20)).then(result => {
+        assertEquals(result.response?.body, name);
+        order.push(name);
+      }));
+      await waitForPoolState(
+        () => pool.stats().running === 1 && pool.stats().queued === index,
+        'Expected ' + name + ' to enter the pool',
+      );
+    }
+    await Promise.all(calls);
+    assertEquals(order, ['a', 'b', 'c', 'd', 'e']);
+  } finally {
+    await Promise.all([pool.shutdown(), Promise.allSettled(calls)]);
+  }
+});
+
+Deno.test({
+  name: 'stops an idle worker first, and spares the running one when that is enough',
+  ignore: Deno.build.os !== 'linux',
+}, async () => {
+  const pool = new WorkerPool({ maxWorkers: 2, memoryBudgetMb: 170 });
+  try {
+    await pool.run(slow('idle', 1));
+    const grown = await pool.run(job(
+      `export default async () => { const held = new Uint8Array(40 * 1024 * 1024).fill(1); await new Promise(r => setTimeout(r, 600)); return new Response(String(held.length)); };`,
+    ));
+    assertEquals(grown.error, null);
+    assertEquals(pool.stats().overBudget, 0);
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test({
+  name: 'refreshes idle RSS and reclaims a warm worker under memory pressure without another call',
+  ignore: Deno.build.os !== 'linux',
+}, async () => {
+  let filesMb = 0;
+  const pool = new WorkerPool({ memoryBudgetMb: 256, ramFilesMb: () => filesMb });
+  try {
+    const result = await pool.run(job(`
+      export default () => {
+        setTimeout(() => { globalThis.held = new Uint8Array(64 * 1024 * 1024).fill(1); }, 300);
+        return new Response('ok');
+      };
+    `));
+    assertEquals(result.error, null);
+    const initial = pool.stats().memoryMb;
+    await waitForPoolState(() => pool.stats().memoryMb >= initial + 32, 'Idle RSS did not increase');
+    assertEquals(pool.stats().idle, 1);
+    filesMb = 256;
+    await waitForPoolState(() => pool.stats().idle === 0, 'Idle worker was not recycled');
+    assertEquals(pool.stats().overBudget, 0);
+  } finally {
+    await pool.shutdown();
+  }
+});
+
+Deno.test('shutdown refuses the waiting calls and leaves no process behind', async () => {
+  const pool = new WorkerPool({ maxWorkers: 1 });
+  const running = pool.run(slow('running', 5000));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const waiting = assertRejects(() => pool.run(slow('waiting', 1)), PoolSaturatedError);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await pool.shutdown();
+  await waiting;
+  assert((await running).error);
+  const { running: busy, idle, queued } = pool.stats();
+  assertEquals([busy, idle, queued], [0, 0, 0]);
+});
+
+Deno.test('ignores a limit that is not a whole number', () => {
+  assertEquals(['8', '0', '', undefined, '-1', '1.5', 'many'].map((raw) => wholeNumber(raw, 1, 6)), [8, 6, 6, 6, 6, 6, 6]);
+  assertEquals(wholeNumber('0', 0, 64), 0);
+});
+
+Deno.test('sizes itself to its container', () => {
+  assertEquals(capacityFor(768), { maxWorkers: 6, memoryBudgetMb: 640 });
+  assertEquals(capacityFor(128), { maxWorkers: 1, memoryBudgetMb: 96 });
+  assertEquals(capacityFor(8192).maxWorkers, 16);
+  assertEquals(capacityFor(null), { maxWorkers: 16, memoryBudgetMb: null });
 });
 
 Deno.test('hands workers the host proxy settings and nothing else of its environment', () => {

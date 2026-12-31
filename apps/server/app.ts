@@ -29,7 +29,7 @@ import container from './container';
 import bodyParser from 'body-parser';
 import { registerStorageProtocolRoutes } from './lib/storage-protocol-routes';
 import { userContentHeaders } from './helpers/storage-stream.helper';
-import { createCorsOptionsDelegate, parseCorsOrigins, validateProdCorsConfig } from './middlewares/cors.middleware';
+import { createCorsOptionsDelegate, validateProdCorsConfig } from './middlewares/cors.middleware';
 import { createCookieOriginGuard } from './middlewares/cookie-origin.middleware';
 import { adminGuard } from './middlewares/platform-admin.middleware';
 import { createBucketCorsLoader } from './middlewares/bucketCors.middleware';
@@ -37,6 +37,7 @@ import { env } from './config/env';
 import { installProcessSafety } from './lib/process-safety';
 import { errorMessage } from './lib/errors';
 import { createApiErrorHandler } from './middlewares/api-error.middleware';
+import type { CorsRequest } from 'cors';
 import { HttpException } from './exceptions/http-exception';
 import { bigintReplacer } from './lib/json-bigint';
 import { APP_NAME } from './constants/app.constants';
@@ -77,22 +78,21 @@ import { toNodeHandler } from 'better-auth/node';
 import { HTTP_ROUTES } from '@motherbase/contracts';
 import { registerProjectAuthRoutes } from './auth/routes';
 import { makeIdentityResolver } from './auth/session';
+import { startRevocationSync } from './auth/revocation-sync';
 import { createAuthRateLimiter } from './auth/rate-limits';
 import { REALTIME_OFF_MESSAGE } from './constants/realtime.constants';
 import { LARGE_ADMIN_BODY_LIMIT, LARGE_ADMIN_BODY_PATHS } from './lib/large-admin-bodies';
-// Reuse the same CORS allowlist for Socket.IO instead of a blanket '*'.
-const socketOrigins = parseCorsOrigins(env.CORS_ORIGINS);
-const socketCorsOrigin =
-  socketOrigins.length && !socketOrigins.includes('*')
-    ? socketOrigins
-    : NODE_ENV === 'production'
-      ? false // no allowlist in prod → deny cross-origin sockets
-      : true; // dev convenience
+
+// CORS: the origin list is read from SettingsService on every request, so it can
+// be changed from the console without a restart. Falls back to CORS_ORIGINS when
+// the settings table is unreachable (e.g. during migrations). HTTP and Socket.IO
+// share it: an app allowed to call the API may open its socket too.
+const loadCorsSettings = () =>
+  container.resolve('SettingsService').get<{ origins: string; credentials: boolean }>('server.cors');
+
 const io = new Server(http, {
   path: '/ws',
-  cors: {
-    origin: socketCorsOrigin,
-  },
+  cors: createCorsOptionsDelegate<CorsRequest>(loadCorsSettings),
 });
 
 // Who a bearer or a cookie names, for the two callers below that are not an
@@ -221,11 +221,6 @@ app.use(helmet({
   }
 }));
 
-// CORS: origin list is read from SettingsService on every request so it can be
-// changed from the console without a server restart. Falls back to CORS_ORIGINS
-// env var when the settings table is unreachable (e.g. during migrations).
-const loadCorsSettings = () =>
-  container.resolve('SettingsService').get<{ origins: string; credentials: boolean }>('server.cors');
 app.use(
   cors(
     createCorsOptionsDelegate(
@@ -428,6 +423,8 @@ const bootstrap = async () => {
     })
   );
 
+  let stopRevocationSync: (() => Promise<void>) | undefined;
+
   // Keep one un-awaited promise from taking the process down, and drain
   // in-flight requests on deploy/restart instead of severing them.
   installProcessSafety({
@@ -444,6 +441,7 @@ const bootstrap = async () => {
       },
       async () => container.resolve('BucketDeletionSchedulerService').stop(),
       async () => container.resolve('RealtimeOutboxSchedulerService').stop(),
+      async () => stopRevocationSync?.(),
       async () => container.resolve('BackupSchedulerService').stop(),
       async () => container.resolve('DataRetentionSchedulerService').stop(),
       async () => container.resolve('StorageCleanupSchedulerService').stop(),
@@ -456,6 +454,7 @@ const bootstrap = async () => {
   // Don't advertise readiness before the DB is actually reachable.
   await dbReady;
 
+  if (NODE_ENV !== 'test') stopRevocationSync = startRevocationSync(prisma);
   if (NODE_ENV !== 'test' && env.REALTIME_ENABLED) {
     await container.resolve('RealtimeOutboxSchedulerService').start();
   }

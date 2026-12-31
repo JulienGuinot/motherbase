@@ -73,6 +73,7 @@ export default function Backups() {
 
         <BackupScheduleCard
           config={backups.config}
+          status={backups.status}
           isLoading={backups.loadingConfig}
           dirty={backups.dirty}
           saving={backups.savingConfig}
@@ -93,6 +94,7 @@ export default function Backups() {
         {backups.config?.offsite && (
           <RemoteBackupList
             backups={listQuery.data?.remote ?? []}
+            error={listQuery.data?.remoteError ?? null}
             isLoading={listQuery.isLoading}
             onRestore={setRestoreTarget}
             onDownload={key => backups.download({ kind: 'remote', key, name: key.split('/').pop() ?? key })}

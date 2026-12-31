@@ -6,6 +6,7 @@ import { installInt8Parser } from './pg-int8';
 import { installTemporalParsers } from './pg-temporal';
 import { logActivity } from './activity-log';
 import { errorMessage } from './errors';
+import { LoginRole } from './login-role';
 
 // Process-wide (node-postgres keeps parsers on the module), installed here
 // because this pool is the one that serves REST reads. See lib/pg-int8 and
@@ -52,6 +53,27 @@ export async function rlsEnabledTables(client: PoolClient, tables: string[]): Pr
 }
 
 /**
+ * The role behind every data-plane connection, so that a statement which escapes
+ * its transaction's role with `RESET ROLE` does not become the superuser. What it
+ * holds itself is the bookkeeping `withOwnerRole` does, and nothing else: the
+ * three RLS roles are only reachable by switching to them (NOINHERIT).
+ */
+export const dataPlaneRole = new LoginRole({
+  name: 'motherbase_api',
+  // BYPASSRLS for those same bookkeeping tables, whose RLS has no policy.
+  attributes: 'NOINHERIT BYPASSRLS',
+  grants: [
+    'GRANT anon, authenticated, service_role TO motherbase_api',
+    'GRANT USAGE ON SCHEMA public, platform, realtime TO motherbase_api',
+    'GRANT SELECT, INSERT, DELETE ON platform.rest_write_requests TO motherbase_api',
+    'GRANT SELECT ON platform.rest_write_changes TO motherbase_api',
+    'GRANT INSERT ON platform.realtime_outbox TO motherbase_api',
+    'GRANT SELECT, INSERT ON realtime.messages TO motherbase_api',
+  ],
+  passwordLabel: 'data-plane-role-v1',
+});
+
+/**
  * Dedicated data-plane connection pool. Separate from Prisma (which stays on the
  * superuser control plane). Every query runs inside a transaction that switches to
  * a non-owner role so Postgres RLS is enforced.
@@ -61,32 +83,52 @@ export async function rlsEnabledTables(client: PoolClient, tables: string[]): Pr
  * container default here) always invokes the constructor with the dependency
  * cradle as its sole argument; a declared parameter with a default value (e.g.
  * `connectionString = process.env.DATABASE_URL`) would silently receive the cradle
- * object instead of the default. Reading `process.env.DATABASE_URL` directly in
- * the constructor body avoids that trap.
+ * object instead of the default.
  */
 export class RlsPool {
-  private pool: Pool;
+  private pool: Pool | null = null;
 
-  constructor() {
+  private open(connectionString: string | undefined): Pool {
     // application_name tags every backend with this process's id, which is how
     // `countApiInstances()` notices a second replica attached to the same
     // database: the situation in which the in-memory rate limiter, log buffer
     // and telemetry each hold only their own share. See lib/instance.ts.
-    this.pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
+    const pool = new Pool({
+      connectionString,
       max: 10,
       connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
       application_name: APPLICATION_NAME,
     });
     // The Logs Explorer's "Postgres connections" source (Supabase's pooler
     // logs): when the data plane opens and loses connections, and why.
-    this.pool.on('connect', () => logActivity('info', 'pooler', `[pooler] opened a connection (${this.usage()})`));
-    this.pool.on('remove', () => logActivity('info', 'pooler', `[pooler] closed a connection (${this.usage()})`));
-    this.pool.on('error', error => logActivity('error', 'pooler', `[pooler] idle connection failed: ${errorMessage(error)}`));
+    pool.on('connect', () => logActivity('info', 'pooler', `[pooler] opened a connection (${this.usage()})`));
+    pool.on('remove', () => logActivity('info', 'pooler', `[pooler] closed a connection (${this.usage()})`));
+    pool.on('error', error => logActivity('error', 'pooler', `[pooler] idle connection failed: ${errorMessage(error)}`));
+    return pool;
   }
 
   private usage(): string {
-    return `total=${this.pool.totalCount} idle=${this.pool.idleCount} waiting=${this.pool.waitingCount}`;
+    const { totalCount = 0, idleCount = 0, waitingCount = 0 } = this.pool ?? {};
+    return `total=${totalCount} idle=${idleCount} waiting=${waitingCount}`;
+  }
+
+  private async connect(): Promise<PoolClient> {
+    if (!this.pool) {
+      const url = await this.loginUrl();
+      this.pool ??= this.open(url); // another request may have opened it meanwhile
+    }
+    const pool = this.pool;
+    return dataPlaneRole.connecting(() => pool.connect());
+  }
+
+  private async loginUrl(): Promise<string | undefined> {
+    if (await dataPlaneRole.manageable()) {
+      await dataPlaneRole.ensure();
+      return dataPlaneRole.url();
+    }
+    // No superuser to step down from: the boundary is the one its owner chose.
+    logActivity('warn', 'pooler', '[pooler] DATABASE_URL is no superuser: the data plane connects with it directly');
+    return process.env.DATABASE_URL;
   }
 
   assertRole(role: RlsRole): void {
@@ -117,7 +159,7 @@ export class RlsPool {
     options: { rollback?: boolean; readOnly?: boolean; statementTimeoutMs?: number; rlsGate?: string[] } = {}
   ): Promise<T> {
     this.assertRole(ctx.role);
-    const client = await this.pool.connect();
+    const client = await this.connect();
     // A client whose ROLLBACK failed may still hold the transaction (and the
     // SET LOCAL ROLE), so it is destroyed instead of going back to the pool.
     let discard = false;
@@ -149,7 +191,7 @@ export class RlsPool {
     }
   }
 
-  end(): Promise<void> {
-    return this.pool.end();
+  async end(): Promise<void> {
+    await this.pool?.end();
   }
 }

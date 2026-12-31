@@ -147,7 +147,7 @@ An empty `downSql` is sent as `undefined` rather than an empty string — a migr
 | Action | Endpoint |
 |---|---|
 | List | `GET /admin/backups/list` |
-| Read schedule config | `GET /admin/backups/config` |
+| Read schedule config, last outcome and offsite destination | `GET /admin/backups/config` |
 | Save schedule config | `PUT /admin/backups/config` |
 | Run now | `POST /admin/backups/run` |
 | Download | `GET /admin/backups/download?file=` (a local dump) or `?key=` (an offsite object, fetched locally first) |
@@ -159,7 +159,7 @@ An empty `downSql` is sent as `undefined` rather than an empty string — a migr
 Restore takes either a local file (`{ file }`) or an offsite object (`{ key }`), **plus** `confirm: 'RESTORE'`. `RestoreModal` is what collects that confirmation.
 
 <Warning>
-Restoring replaces the project's database contents. The confirmation string is required by the API itself, not just the UI, so an accidental API call cannot trigger it.
+Restoring a project backup replaces the database: what was created since is removed. The current contents are saved as a new backup first, and a restore that fails changes nothing. The confirmation string is required by the API itself, not just the UI, so an accidental API call cannot trigger it.
 </Warning>
 
 Schedule, retention and offsite settings live in the `backup.schedule` settings group; see [backups and restore](/docs/self-hosting/backups-and-restore/).

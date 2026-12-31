@@ -48,8 +48,8 @@ export function useLogin() {
   const [needsSecondFactor, setNeedsSecondFactor] = useState(false);
   const [mustChangeAfterSecondFactor, setMustChangeAfterSecondFactor] = useState(false);
 
-  async function finishConsoleLogin(token: string, mustChangePassword: boolean) {
-    auth.set(token, undefined, { mustChangePassword });
+  async function finishConsoleLogin(mustChangePassword: boolean) {
+    auth.signedIn({ mustChangePassword });
     if (mustChangePassword) {
       router.replace('/password-change-required');
       return;
@@ -66,16 +66,14 @@ export function useLogin() {
       const data = await sessionApi.consoleLogin(email, password);
       const result = data.data ?? data;
       const mustChangePassword = Boolean(result.mustChangePassword);
-      if (result.token) {
-        // The backend stays authoritative on every protected request. This
-        // persisted flag only prevents blocked org calls during routing.
-        await finishConsoleLogin(result.token, mustChangePassword);
-      } else if (result.twoFactor) {
+      if (result.twoFactor) {
         // Keep the first-step flag while Better Auth completes the challenge.
         setMustChangeAfterSecondFactor(mustChangePassword);
         setNeedsSecondFactor(true);
       } else {
-        throw new Error('No token returned');
+        // The backend stays authoritative on every protected request. This
+        // persisted flag only prevents blocked org calls during routing.
+        await finishConsoleLogin(mustChangePassword);
       }
     } catch (err) {
       auth.clear();
@@ -90,9 +88,8 @@ export function useLogin() {
     setError(null);
     setLoading(true);
     try {
-      const { token } = await sessionApi.verifyConsole2fa(code.trim());
-      if (!token) throw new Error('No token returned');
-      await finishConsoleLogin(token, mustChangeAfterSecondFactor);
+      await sessionApi.verifyConsole2fa(code.trim());
+      await finishConsoleLogin(mustChangeAfterSecondFactor);
     } catch {
       setError('Invalid authentication code.');
     } finally {

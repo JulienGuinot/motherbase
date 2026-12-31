@@ -4,6 +4,7 @@ import { z } from 'zod';
 import IContextContainer from '../../context/icontext-container';
 import { adminOnly } from '../../middlewares/platform-admin.middleware';
 import { parseRlsPolicyPreset } from '../../services/admin/rls.service';
+import { edgeRuntimeStats } from '../../services/admin/edge-sandbox';
 import * as apiResponse from '../../helpers/api-response.helper';
 import { parseBody } from '../../lib/zod-body';
 
@@ -200,6 +201,17 @@ export default class AdminSecurityController {
       const RANGES: Record<string, number> = { '15m': 15 * 60_000, '1h': 60 * 60_000, '24h': 24 * 60 * 60_000 };
       const windowMs = RANGES[String(req.query.range ?? '')];
       return apiResponse.successResponseWithData(res, 'OK', await this.di.ShieldService.run(windowMs));
+    } catch (error: unknown) {
+      return next(error);
+    }
+  }
+
+  @GET()
+  @route('/edge-runtime')
+  @before(adminOnly)
+  async edgeRuntime(_req: Request, res: Response, next: NextFunction) {
+    try {
+      return apiResponse.successResponseWithData(res, 'OK', { stats: await edgeRuntimeStats() });
     } catch (error: unknown) {
       return next(error);
     }

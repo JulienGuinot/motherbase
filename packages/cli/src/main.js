@@ -8,6 +8,10 @@ const ui = require("./ui");
 
 // Flags that never consume a following value.
 const PURE_BOOLEAN = new Set([
+  // `users reset-password --password-stdin <id>` must not swallow the id.
+  "password-stdin",
+  "secret-stdin",
+  "new-password-stdin",
   "json",
   "yes",
   "help",

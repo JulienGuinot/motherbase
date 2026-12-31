@@ -3,13 +3,16 @@
 const api = require('../api');
 const { output, requireArg } = require('./_util');
 const { CliError } = require('../context');
+const { secretInput } = require('../secret-input');
 
 // Collect known user fields from flags into a body.
-function userBody(flags) {
+async function userBody(flags, { passwordRequired = false } = {}) {
   const body = {};
-  for (const key of ['email', 'password', 'name', 'role']) {
+  for (const key of ['email', 'name', 'role']) {
     if (flags[key] !== undefined) body[key] = flags[key];
   }
+  const password = await secretInput(flags, 'password', { required: passwordRequired });
+  if (password !== undefined) body.password = password;
   return body;
 }
 
@@ -40,10 +43,10 @@ const subcommands = {
   },
   create: {
     summary: 'Create a user',
-    usage: 'motherbase users create --email <e> --password <p> [--name <n>] [--role <r>]',
+    usage: 'motherbase users create --email <e> [--password <p> | --password-stdin] [--name <n>] [--role <r>]',
     async run(ctx, args, flags) {
-      const body = userBody(flags);
-      if (!body.email || !body.password) throw new CliError('--email and --password are required');
+      if (!flags.email) throw new CliError('--email is required');
+      const body = await userBody(flags, { passwordRequired: true });
       const data = await api.adminRequest(ctx, 'POST', '/users', { body });
       output(ctx, data, (d, ui) => ui.success(`Created user ${body.email}`));
     },
@@ -53,7 +56,7 @@ const subcommands = {
     usage: 'motherbase users update <id> [--email ...] [--name ...] [--role ...]',
     async run(ctx, args, flags) {
       const id = requireArg(args[0], 'id');
-      const body = userBody(flags);
+      const body = await userBody(flags);
       const data = await api.adminRequest(ctx, 'PATCH', `/users/${id}`, { body });
       output(ctx, data, (d, ui) => ui.success(`Updated user ${id}`));
     },
@@ -69,10 +72,11 @@ const subcommands = {
   },
   'reset-password': {
     summary: 'Reset a user password',
-    usage: 'motherbase users reset-password <id> [--password <p>]',
+    usage: 'motherbase users reset-password <id> [--password <p> | --password-stdin]',
     async run(ctx, args, flags) {
       const id = requireArg(args[0], 'id');
-      const body = typeof flags.password === 'string' ? { password: flags.password } : {};
+      const password = await secretInput(flags, 'password');
+      const body = password === undefined ? {} : { password };
       const data = await api.adminRequest(ctx, 'POST', `/users/${id}/reset-password`, { body });
       output(ctx, data, (d, ui) => ui.success(`Password reset for ${id}`));
     },

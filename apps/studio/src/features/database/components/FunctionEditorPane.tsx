@@ -28,14 +28,6 @@ export function FunctionEditorPane({
 }) {
   const theme = useCodeMirrorTheme();
 
-  if (!selected && !isNew) {
-    return (
-      <div className="flex min-h-[420px] flex-1 items-center justify-center md:min-h-0" style={{ color: 'var(--text-mute)' }}>
-        <span className="text-[13px]">Select a SQL function or create a new one</span>
-      </div>
-    );
-  }
-
   return (
     <div className="flex min-h-[420px] flex-1 flex-col overflow-hidden md:min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-3 hairline sm:px-5">

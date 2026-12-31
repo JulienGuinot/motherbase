@@ -1,5 +1,5 @@
 import BaseContext from '../../context/base-context';
-import { errorMessage } from '../../lib/errors';
+import { describeError, errorMessage } from '../../lib/errors';
 import { logActivity } from '../../lib/activity-log';
 import type { BackupScheduleConfig } from './backup.service';
 import { nodeCronScheduler, type ScheduledTask, type Scheduler } from '../../lib/schedulers';
@@ -34,6 +34,10 @@ export class BackupSchedulerService extends BaseContext {
   /** Start the schedule when enabled. Safe to call repeatedly. */
   async start(): Promise<void> {
     this.stop();
+    // Housekeeping: it must never keep the schedule from starting.
+    await this.di.BackupService.removeAbandonedFiles().catch((error: unknown) =>
+      logActivity('error', 'job', `[backup] could not clean up abandoned files: ${describeError(error)}`)
+    );
     const cfg = await this.di.BackupService.config();
     if (!cfg.enabled) return;
     this.task = this.scheduler.schedule(cfg.cron, () => {
@@ -79,11 +83,16 @@ export class BackupSchedulerService extends BaseContext {
       const cfg: BackupScheduleConfig = await this.di.BackupService.config();
       const result = await this.di.BackupService.backupDatabase();
       let uploaded = false;
-      if (cfg.offsite) {
-        const up = await this.di.BackupService.uploadBackup(result.file.path, result.file.name);
-        uploaded = !up.skipped;
+      let prunedLocal: string[];
+      try {
+        if (cfg.offsite) {
+          const up = await this.di.BackupService.uploadBackup(result.file.path, result.file.name);
+          uploaded = !up.skipped;
+        }
+      } finally {
+        // Even when the upload fails: an unreachable bucket must not also fill the disk.
+        prunedLocal = await this.di.BackupService.pruneLocal(cfg.retention);
       }
-      const prunedLocal = await this.di.BackupService.pruneLocal(cfg.retention);
       const prunedRemote = cfg.offsite ? await this.di.BackupService.pruneRemote(cfg.retention) : [];
       this.lastRunAt = new Date().toISOString();
       this.lastError = null;

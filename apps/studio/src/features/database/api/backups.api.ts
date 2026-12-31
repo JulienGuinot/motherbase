@@ -1,10 +1,15 @@
 import { api } from '@/shared/lib/api';
 import { triggerDownload } from '@/shared/lib/export';
-import type { BackupConfig, BackupList, RestoreTarget } from '@/features/database/types';
+import type { BackupConfig, BackupList, BackupStatus, RestoreTarget } from '@/features/database/types';
 
 export const dbBackupsApi = {
   list: () => api.get('/admin/backups/list').then(r => r.data.data as BackupList),
-  config: () => api.get('/admin/backups/config').then(r => r.data.data as BackupConfig),
+  config: () =>
+    api.get('/admin/backups/config').then(r => {
+      // Apart from the settings, so a finished run never reads as an unsaved edit.
+      const { status, ...config } = r.data.data as BackupConfig & { status?: BackupStatus };
+      return { config: config as BackupConfig, status };
+    }),
   saveConfig: (cfg: BackupConfig) => api.put('/admin/backups/config', cfg),
   run: () => api.post('/admin/backups/run'),
   runFull: () => api.post('/admin/backups/export-full'),

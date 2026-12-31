@@ -106,6 +106,7 @@ describe('platform admin routes', () => {
       findById: vi.fn().mockResolvedValue({ id: 'u-owner', email: 'owner@example.com', role: 'owner', projects: [] }),
       verifyPassword: vi.fn().mockResolvedValue(currentOk),
       setPassword: vi.fn().mockResolvedValue({ id: 'u-owner' }),
+      revokeOtherSessions: vi.fn(),
     };
   }
 

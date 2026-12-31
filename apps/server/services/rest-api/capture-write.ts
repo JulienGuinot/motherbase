@@ -8,6 +8,26 @@ export interface CapturedChange {
 }
 
 /**
+ * The columns of the relation `$1` with domains replaced by the type under them,
+ * or NULL when it has none. Reading a row back as a domain checks it again, as
+ * this role, which may not read what the check reads. The write already passed it.
+ */
+const BASE_COLUMNS = `
+  SELECT CASE WHEN bool_or(t.typtype = 'd') THEN
+    string_agg(format('%I %s', a.attname, format_type(base.type, base.typmod)), ', ' ORDER BY a.attnum) END
+  FROM pg_attribute a
+  JOIN pg_type t ON t.oid = a.atttypid
+  CROSS JOIN LATERAL (
+    WITH RECURSIVE under(type, typmod, depth) AS (
+      SELECT a.atttypid, a.atttypmod, 0
+      UNION ALL
+      SELECT d.typbasetype, d.typtypmod, depth + 1 FROM under JOIN pg_type d ON d.oid = under.type WHERE d.typtype = 'd'
+    )
+    SELECT type, typmod FROM under ORDER BY depth DESC LIMIT 1
+  ) base
+  WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped`;
+
+/**
  * Capture database-trigger row images for internal events, independently of
  * RETURNING. The mutation itself ALWAYS runs as the caller, with native RLS.
  * Both the capture buffer and outbox share that transaction and its rollback.
@@ -18,9 +38,9 @@ export async function captureWrite(
   write: () => Promise<QueryResult>,
 ): Promise<{ response: QueryResult; changes: CapturedChange[] }> {
   const id = randomUUID();
-  await withOwnerRole(client, async () => {
-    const trigger = await client.query(
-      `SELECT 1 FROM pg_trigger
+  const restored = await withOwnerRole(client, async () => {
+    const trigger = await client.query<{ columns: string | null }>(
+      `SELECT (${BASE_COLUMNS}) AS columns FROM pg_trigger
        WHERE tgrelid = $1::regclass AND tgname = 'motherbase_capture_write'
          AND tgfoid = 'platform.capture_rest_write()'::regprocedure
          AND tgenabled IN ('O', 'A')`,
@@ -32,6 +52,10 @@ export async function captureWrite(
        VALUES ($1, pg_backend_pid(), txid_current(), $2::regclass::oid::bigint)`,
       [id, relation],
     );
+    const { columns } = trigger.rows[0];
+    return columns
+      ? `jsonb_to_record(captured.row) AS restored(${columns})`
+      : `jsonb_populate_record(NULL::${relation}, captured.row) restored`;
   });
 
   const response = await write();
@@ -42,7 +66,7 @@ export async function captureWrite(
     const captured = await client.query({
       text: `SELECT captured.action, restored.*
              FROM platform.rest_write_changes captured
-             CROSS JOIN LATERAL jsonb_populate_record(NULL::${relation}, captured.row) restored
+             CROSS JOIN LATERAL ${restored}
              WHERE captured."requestId" = $1 ORDER BY captured.ordinal`,
       values: [id],
       rowMode: 'array',

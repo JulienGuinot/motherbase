@@ -75,6 +75,7 @@ export class BucketDeletionService extends BaseContext {
       });
     }, { isolationLevel: 'Serializable' });
 
+    this.di.BucketDeletionSchedulerService.wake();
     return this.toView(job);
   }
 

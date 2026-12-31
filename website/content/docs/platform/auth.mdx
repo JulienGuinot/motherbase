@@ -119,9 +119,12 @@ mints a new access token, so a user whose session is still alive does not notice
 `iat_ms` is the start of the minting request, not the moment the token was signed: a token
 minted while a revocation was being committed is dated before it, and refused.
 
-What this does not cover: those cutoffs live in the memory of one API process. A change made
-directly in SQL, or through another API instance, is not seen, and the tokens it should have
-ended stay valid until they expire. The access token lifetime is that worst case; shorten it if
+Those cutoffs live in the memory of the API process, which announces each one to the others on
+the same database with `NOTIFY` (`auth/revocation-sync.ts`). A process that lost that connection
+refuses every token minted so far once it is back.
+
+What this does not cover: a change made directly in SQL is not seen, and the tokens it should
+have ended stay valid until they expire. The access token lifetime is that worst case; shorten it if
 it is too long for you.
 
 A token minted for an inactive account is dated like any other, so revocation applies to it;

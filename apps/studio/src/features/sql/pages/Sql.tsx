@@ -103,6 +103,8 @@ export default function Sql() {
         onSaveSnippet={workspace.saveSnippet}
         onRun={workspace.run}
         onSqlChange={workspace.setSql}
+        onExportAll={workspace.exportAll}
+        exporting={workspace.exporting}
       />
 
       {snippetMenu.menu && (

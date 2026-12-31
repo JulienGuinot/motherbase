@@ -5,7 +5,8 @@
 #   curl -fsSL https://www.motherbase.site/install.sh | bash -s -- --yes   # unattended, needs DOMAIN and ACME_EMAIL
 #
 # Downloads the install bundle of the latest release (setup.sh + deploy/, no
-# source), checks it against its published SHA-256, unpacks it into $MOTHERBASE_DIR
+# source), checks it against its published SHA-256 and, when it can, its signed
+# build attestation (MOTHERBASE_REQUIRE_ATTESTATION=1 insists), unpacks it into $MOTHERBASE_DIR
 # (~/motherbase by default) and runs ./setup.sh there in VPS mode. Every argument
 # is passed on to setup.sh.
 #
@@ -62,7 +63,8 @@ main() {
   [ -n "$expected" ] || die "The published checksum is empty. Refusing to install an unverified bundle."
   actual="$(sha256sum "$staging/bundle.tar.gz" | awk '{print $1}')"
   [ "$actual" = "$expected" ] || die "Bundle checksum mismatch (expected $expected, got $actual). Refusing to install it."
-  info "Bundle verified ($actual)"
+  info "Bundle checksum verified ($actual)"
+  verify_attestation "$staging/bundle.tar.gz"
 
   # Only a verified bundle reaches the install directory.
   mkdir -p "$install_dir"
@@ -76,6 +78,29 @@ main() {
     ./setup.sh --prod "$@" < /dev/tty
   else
     ./setup.sh --prod "$@"
+  fi
+}
+
+# The checksum comes from the same place as the bundle, so it only catches a bad
+# download. The attestation says who built it: GitHub signs it in this repository's
+# release workflow. Checking it takes a recent GitHub CLI, signed in, which a fresh
+# server does not have, so it is required only when asked for. A bundle from
+# somewhere else is signed by someone else: MOTHERBASE_BUNDLE_REPO says who.
+verify_attestation() {
+  local bundle="$1" repo="${MOTHERBASE_BUNDLE_REPO:-}" skipped=""
+  if [ -z "$repo" ] && [ -n "${MOTHERBASE_BUNDLE_URL:-}" ]; then
+    skipped="set MOTHERBASE_BUNDLE_REPO to the repository that built this bundle"
+  elif ! gh attestation verify --help >/dev/null 2>&1 || ! gh auth status >/dev/null 2>&1; then
+    skipped="that needs the GitHub CLI 2.49 or later, signed in (gh auth login)"
+  fi
+  if [ -z "$skipped" ]; then
+    gh attestation verify "$bundle" --repo "${repo:-JulienGuinot/motherbase}" >/dev/null \
+      || die "The bundle's build attestation could not be verified. Refusing to install it."
+    info "Build attestation verified"
+  elif [ "${MOTHERBASE_REQUIRE_ATTESTATION:-0}" = "1" ]; then
+    die "Build attestation not checked, and MOTHERBASE_REQUIRE_ATTESTATION=1: $skipped"
+  else
+    info "Build attestation not checked: $skipped"
   fi
 }
 

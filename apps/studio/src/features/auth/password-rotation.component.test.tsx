@@ -41,7 +41,7 @@ describe('password rotation UI', () => {
   afterEach(() => auth.clear());
 
   it('renders the standalone required-password screen with a complete form', () => {
-    auth.set('temporary-session', undefined, { mustChangePassword: true });
+    auth.signedIn({ mustChangePassword: true });
 
     const html = renderWithAppProviders(<PasswordChangeRequired />);
 
@@ -60,8 +60,8 @@ describe('password rotation UI', () => {
     expect(html).toContain('Update password');
   });
 
-  it('keeps and clears the required-password state independently of the token', () => {
-    auth.set('temporary-session', undefined, { mustChangePassword: true });
+  it('keeps and clears the required-password state independently of the session', () => {
+    auth.signedIn({ mustChangePassword: true });
     expect(auth.mustChangePassword()).toBe(true);
 
     auth.completePasswordChange();

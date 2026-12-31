@@ -162,11 +162,14 @@ export function LocalBackupList({
 
 export function RemoteBackupList({
   backups,
+  error,
   isLoading,
   onRestore,
   onDownload,
 }: {
   backups: RemoteBackup[];
+  /** Why they could not be listed, which is not the same as having none. */
+  error: string | null;
   isLoading: boolean;
   onRestore: (target: RestoreTarget) => void;
   onDownload: (key: string) => void;
@@ -175,7 +178,13 @@ export function RemoteBackupList({
     <section className="space-y-3">
       <SectionHeading icon={Cloud} title="Off-site backups" count={backups.length} />
 
-      {!isLoading && backups.length === 0 && (
+      {error && (
+        <p className="card p-4 text-[12px]" style={{ color: 'var(--red)' }} role="alert">
+          Off-site backups could not be listed. {error}
+        </p>
+      )}
+
+      {!isLoading && !error && backups.length === 0 && (
         <EmptyState
           className="card"
           title="No off-site backups yet. They appear here once a backup is copied off-site."

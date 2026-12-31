@@ -14,6 +14,7 @@ import { IStorageDriver, type ByteRange } from './storage.types';
 import { buildFileWhere, filePage, type FileListFilters } from './file-query';
 import { LocalStorageDriver } from './local.driver';
 import { S3StorageDriver } from './s3.driver';
+import { ProjectDisk, projectDiskUsage } from './project-disk';
 import { UploadReservationStore } from './upload-reservation.store';
 import { exactSizeStream } from './sized-stream';
 import { logActivity } from '../../lib/activity-log';
@@ -150,6 +151,8 @@ interface PresignInput {
  */
 export class StorageService extends BaseContext {
   private driver: IStorageDriver;
+  /** The project's disk quota, for the uploads that arrive in pieces. */
+  readonly disk: ProjectDisk;
   private reservations: UploadReservationStore;
   // Public and private objects live in separate buckets so a public/anonymous
   // download policy never exposes private objects.
@@ -160,7 +163,8 @@ export class StorageService extends BaseContext {
   constructor(di: IContextContainer) {
     super(di);
     this.driver = env.STORAGE_DRIVER === 's3' ? new S3StorageDriver() : new LocalStorageDriver();
-    this.reservations = new UploadReservationStore(di.prisma);
+    this.disk = new ProjectDisk(() => projectDiskUsage(di.prisma));
+    this.reservations = new UploadReservationStore(di.prisma, this.disk);
   }
 
   /** DNS-safe bucket names only; rejects path separators / traversal characters. */
@@ -427,7 +431,7 @@ export class StorageService extends BaseContext {
     }
     if (existing) {
       await this.assertWritable('update', { ...existing, size, mime: input.mime ?? existing.mime }, scope);
-      await this.reservations.assertReplacementFits(existing, size);
+      if (existing.bucketId) await this.reservations.assertFits(existing.bucketId, size, existing.size);
       return;
     }
     const candidate = await this.candidateFor({

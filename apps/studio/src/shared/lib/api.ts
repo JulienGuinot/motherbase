@@ -21,12 +21,8 @@ export function withProjectPrefix(url: string): string {
 
 api.interceptors.request.use(config => {
   if (config.url) config.url = withProjectPrefix(config.url);
-  const token = auth.getAccess();
-  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
-
-let refreshing: Promise<string | null> | null = null;
 
 function isProjectAdminProxyRequest(url?: string): boolean {
   return Boolean(url?.match(/^\/projects\/[^/]+\/admin(?:\/|$)/));
@@ -45,7 +41,7 @@ function redirectToRequiredPasswordChange(): void {
 /**
  * The session is gone and the user did not ask for it. `RequireAuth` reads
  * `auth.isAuthed()`, which is a module variable and not reactive, so clearing
- * the token alone leaves the operator on a dead page whose every query fails
+ * it alone leaves the operator on a dead page whose every query fails
  * one by one. A location assignment is also what cancels the in-flight
  * react-query requests: the document unloads with them.
  */
@@ -57,81 +53,29 @@ function redirectToLogin(): void {
   if (window.location.pathname !== destination) window.location.assign(destination);
 }
 
-async function refreshAccess(): Promise<string | null> {
-  const refreshToken = auth.getRefresh();
-  if (!refreshToken) return null;
-  try {
-    const { data } = await axios.post('/api/auth/refresh', { refreshToken });
-    const access = data?.data?.accessToken ?? data?.accessToken;
-    const newRefresh = data?.data?.refreshToken ?? data?.refreshToken;
-    if (access) {
-      auth.set(access, newRefresh);
-      return access;
-    }
-  } catch {
-    /* fall through */
-  }
-  return null;
-}
-
 /**
- * One refresh at a time, however many callers race into it. The previous
- * version cleared `refreshing` right after its own await, so a second caller
- * awaiting the same promise could null it while a third was still arriving and
- * start a competing refresh, with rotating refresh tokens that second call
- * fails and signs the user out. `finally` clears it exactly once.
+ * The server no longer accepts the session, and the operator did not ask for
+ * it: record why, so the login screen can explain itself, and get off the page.
+ * Otherwise every other query in flight fails on its own and the operator is
+ * left staring at a dead screen.
  */
-function dedupedRefresh(): Promise<string | null> {
-  refreshing ??= refreshAccess().finally(() => {
-    refreshing = null;
-  });
-  return refreshing;
-}
-
-/**
- * The access token to send, refreshing only when there is none. For callers
- * that cannot use the axios instance (the assistant's SSE stream).
- */
-export async function ensureAccessToken(): Promise<string | null> {
-  return auth.getAccess() ?? (await dedupedRefresh());
-}
-
-/** Force a refresh after a 401. `null` means the session is over. */
-export async function refreshAccessToken(): Promise<string | null> {
-  const access = await dedupedRefresh();
-  if (!access) {
-    auth.clear('expired');
-    redirectToLogin();
-  }
-  return access;
+export function sessionExpired(): void {
+  auth.clear('expired');
+  redirectToLogin();
 }
 
 api.interceptors.response.use(
   r => r,
-  async error => {
-    const original = error.config;
+  error => {
     if (error.response?.status === 403 && error.response?.data?.code === 'PASSWORD_CHANGE_REQUIRED') {
       auth.requirePasswordChange();
       redirectToRequiredPasswordChange();
     }
-    if (error.response?.status === 401 && !original._retry) {
-      original._retry = true;
-      const access = await dedupedRefresh();
-      if (access) {
-        original.headers.Authorization = `Bearer ${access}`;
-        return api(original);
-      }
-      // The refresh failed, so this sign-out is not something the user asked
-      // for. Record why, so the login screen can explain itself, and get off
-      // the page: otherwise every other query in flight fails on its own and
-      // the operator is left staring at a dead screen.
-      //
-      // A 401 from the project admin proxy is the *project's* API refusing,
-      // not the Console session expiring: it must not sign the operator out.
-      if (!isProjectAdminProxyRequest(original.url)) {
-        auth.clear('expired');
-        redirectToLogin();
-      }
+    // On the login page a 401 is a wrong password. From the project admin proxy
+    // it is the *project's* API refusing, not the Console session expiring: it
+    // must not sign the operator out.
+    if (error.response?.status === 401 && auth.isAuthed() && !isProjectAdminProxyRequest(error.config?.url)) {
+      sessionExpired();
     }
     return Promise.reject(error);
   }

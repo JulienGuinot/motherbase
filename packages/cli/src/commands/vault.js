@@ -3,6 +3,7 @@
 const api = require('../api');
 const { output, requireArg } = require('./_util');
 const { CliError } = require('../context');
+const { secretInput } = require('../secret-input');
 
 const subcommands = {
   list: {
@@ -31,11 +32,10 @@ const subcommands = {
   },
   create: {
     summary: 'Store an encrypted secret',
-    usage: 'motherbase vault create <name> --secret <value> [--description <text>]',
+    usage: 'motherbase vault create <name> [--secret <value> | --secret-stdin] [--description <text>]',
     async run(ctx, args, flags) {
       const name = requireArg(args[0], 'name');
-      if (typeof flags.secret !== 'string') throw new CliError('--secret is required');
-      const body = { name, secret: flags.secret };
+      const body = { name, secret: await secretInput(flags, 'secret', { required: true }) };
       if (typeof flags.description === 'string') body.description = flags.description;
       const data = await api.adminRequest(ctx, 'POST', '/vault/secrets', { body });
       output(ctx, data, (_d, ui) => ui.success(`Created secret ${name}`));
@@ -43,13 +43,15 @@ const subcommands = {
   },
   update: {
     summary: 'Rename a secret, change its value or its description',
-    usage: 'motherbase vault update <id> [--name <n>] [--secret <value>] [--description <text>]',
+    usage: 'motherbase vault update <id> [--name <n>] [--secret <value> | --secret-stdin] [--description <text>]',
     async run(ctx, args, flags) {
       const id = requireArg(args[0], 'id');
       const body = {};
-      for (const key of ['name', 'secret', 'description']) {
+      for (const key of ['name', 'description']) {
         if (typeof flags[key] === 'string') body[key] = flags[key];
       }
+      const secret = await secretInput(flags, 'secret');
+      if (secret !== undefined) body.secret = secret;
       if (!Object.keys(body).length) throw new CliError('nothing to update: pass --name, --secret or --description');
       const data = await api.adminRequest(ctx, 'PATCH', `/vault/secrets/${encodeURIComponent(id)}`, { body });
       output(ctx, data, (_d, ui) => ui.success(`Updated secret ${id}`));

@@ -4,7 +4,14 @@ import type { Request, Response } from 'express';
 import { env as appEnv } from '../../config/env';
 import { errorMessage } from '../../lib/errors';
 import { EdgeRuntimeClient } from './edge-runtime-client';
-import { resolveLimits, type EdgeCaller, type EdgeLimits, type EdgeRequestInit, type SandboxResult } from './edge-runtime-contract';
+import {
+  resolveLimits,
+  type EdgeCaller,
+  type EdgeLimits,
+  type EdgeRequestInit,
+  type EdgeRuntimeStats,
+  type SandboxResult,
+} from './edge-runtime-contract';
 
 export {
   MAX_MEMORY_LIMIT_MB,
@@ -132,6 +139,11 @@ export async function runInSandbox(
   } finally {
     if (mailToken) mailBridges.delete(mailToken);
   }
+}
+
+/** Load of the runtime every function shares, or null when it is off or unreachable. */
+export async function edgeRuntimeStats(): Promise<EdgeRuntimeStats | null> {
+  return (defaultRuntime ??= new EdgeRuntimeClient()).stats();
 }
 
 /** Deploy-time gate: every import resolves and the module loads. */

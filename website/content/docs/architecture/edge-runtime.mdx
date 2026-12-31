@@ -54,11 +54,15 @@ set, for an imported multi-file function).
 - A worker is retired after `EDGE_WORKER_IDLE_TTL_MS` (default `300000`) idle or
   `EDGE_WORKER_MAX_INVOCATIONS` (default `500`) calls, so a long-lived worker cannot accumulate
   state indefinitely.
-- `EDGE_MAX_WORKERS` (default `16`) is a **soft** cap, evicted least-recently-leased first and
-  never while a worker is running a call. When every worker is busy the pool goes over the cap
-  rather than failing a call.
 - A concurrent call to a function whose worker is busy gets an **ephemeral** process for that one
   call, killed afterwards. A burst of webhooks on one function must not fail the call in flight.
+- `EDGE_MAX_WORKERS` is a **hard** cap on processes, warm and ephemeral together. By default it
+  follows the container's memory: `(limit - 128 MB) / 96 MB`, between 1 and 16, so 6 for the
+  default 768 MB. To make room the pool stops the least recently used *idle* worker, never one
+  that is running a call.
+- When every process is busy, a call waits up to `EDGE_QUEUE_TIMEOUT_MS` (default `5000`) for one,
+  behind at most `EDGE_MAX_QUEUE` (default `64`) others. Past either limit the function is not run
+  and the caller gets a `503` with `Retry-After: 1`, which webhook senders retry. A scheduled function is tried again, up to 8 times over a few minutes.
 - Any failure reading a worker's answer retires it: a worker in an unknown state is never reused.
 
 A limit change is treated as a redeploy of the limits — the memory flag is baked into the
@@ -101,6 +105,14 @@ worker is around 56 MB; a calibration knob, not a precise number).
 The watchdog reads `/proc`, so on Linux the pool refuses to start when it cannot
 (`/proc/self/status` is read at construction): a watchdog that silently enforces nothing is
 worse than a startup failure.
+
+Functions also share one budget: the container's memory limit minus 128 MB for the sidecar. When
+they are together over it, the pool stops idle workers first, then the largest function running, whose
+caller gets a `503`. Modules downloaded to the RAM-backed `/tmp` come out of the same budget.
+Without that the kernel would choose, and could kill the sidecar with every call in it.
+
+`GET /stats` (same token as `/invoke`) reports running, idle and waiting calls, memory, and how
+many calls were refused. Studio shows it under the function list.
 
 A typed-array allocation past the cap throws a catchable `RangeError` rather than taking the
 process down. The pool recognises those messages and still reports them as the memory limit,

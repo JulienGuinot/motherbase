@@ -59,8 +59,33 @@ function registerSessionRoutes(r: Router, deps: PlatformDeps): void {
       return fail(res, 401, 'current password is incorrect');
     }
     await deps.users.setPassword(me.id, newPassword);
+    // Whoever knew the old password may be signed in with it.
+    await deps.users.revokeOtherSessions(me.id, me.sessionId);
     deps.logs?.push({ level: 'info', source: 'console', message: `password changed for ${record.email}` });
     return ok(res, { changed: true, mustChangePassword: false });
+  }));
+
+  // The caller's own signed-in devices, by id: Better Auth's equivalents take
+  // and return session tokens, which a browser is never given.
+  r.get('/account/sessions', guarded(deps, async (req, res) => {
+    const me = sessionUser(req);
+    if (!deps.users || !me) return fail(res, 401, 'Unauthorized');
+    const sessions = await deps.users.listSessions(me.id);
+    return ok(res, { sessions: sessions.map(session => ({ ...session, current: session.id === me.sessionId })) });
+  }));
+
+  r.delete('/account/sessions', guarded(deps, async (req, res) => {
+    const me = sessionUser(req);
+    if (!deps.users || !me) return fail(res, 401, 'Unauthorized');
+    await deps.users.revokeOtherSessions(me.id, me.sessionId);
+    return ok(res, { revoked: true });
+  }));
+
+  r.delete('/account/sessions/:sessionId', guarded(deps, async (req, res) => {
+    const me = sessionUser(req);
+    if (!deps.users || !me) return fail(res, 401, 'Unauthorized');
+    if (!(await deps.users.revokeSession(me.id, req.params.sessionId))) return fail(res, 404, 'Session not found');
+    return ok(res, { revoked: true });
   }));
 }
 

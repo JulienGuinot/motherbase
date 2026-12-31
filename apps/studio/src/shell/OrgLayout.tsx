@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { NavLink } from '@/shared/ui/NavLink';
-import { FolderOpen, Users, Gauge, CreditCard, Settings, Plus, type LucideIcon, ScrollText } from 'lucide-react';
+import { FolderOpen, Users, Gauge, CreditCard, Settings, Plus, LogOut, type LucideIcon, ScrollText } from 'lucide-react';
 import TwoFactorNudge from '@/features/platform/components/TwoFactorNudge';
 import OrgSwitcher from '@/shared/ui/OrgSwitcher';
 import MobileNav from '@/shared/ui/MobileNav';
@@ -14,6 +14,7 @@ import {
 } from '@/features/platform/hooks/usePlatformAccess';
 import type { PlatformCapability } from '@/shared/lib/api';
 import { usePlatformFeatures } from '@/features/platform/hooks/usePlatformFeatures';
+import { useSignOut } from '@/shared/hooks/useSignOut';
 
 // Organization-level shell for the pre-project area: a left sidebar (Projects /
 // Team / Usage / Billing / Settings) mirroring the per-project product nav, with
@@ -40,10 +41,20 @@ export default function OrgLayout({ children }: { children: ReactNode }) {
   const meQuery = usePlatformMe();
   const canCreateProject = hasPlatformCapability(meQuery.data, 'project.create');
   const features = usePlatformFeatures();
+  const signOut = useSignOut();
   const visibleItems = ITEMS.filter(
     item =>
       (!item.capability || hasPlatformCapability(meQuery.data, item.capability)) &&
       (!item.feature || features[item.feature])
+  );
+  const signOutButton = (
+    <button
+      onClick={signOut}
+      className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-[13px]"
+      style={{ color: 'var(--text-dim)' }}
+    >
+      <LogOut size={15} /> Sign out
+    </button>
   );
   return (
     <div className="relative flex h-dvh overflow-hidden" style={{ background: 'var(--bg)' }}>
@@ -74,6 +85,7 @@ export default function OrgLayout({ children }: { children: ReactNode }) {
           ))}
         </nav>
 
+        <div className="p-2">{signOutButton}</div>
         {canCreateProject && (
           <div className="border-t hairline p-3">
             <button onClick={() => nav.push('/new')} className="btn w-full justify-center">
@@ -101,6 +113,7 @@ export default function OrgLayout({ children }: { children: ReactNode }) {
       <MobileNav
         title="Organization"
         items={visibleItems.map(({ to, label, icon, end }) => ({ href: to, label, icon, end }))}
+        footer={signOutButton}
       />
     </div>
   );

@@ -13,11 +13,11 @@ import { algorithmOf, jwksForBetterAuth, type SigningKeyRow } from './signing-ke
 // token's claims; routes that need the whole user row still load it.
 //
 // What a signature cannot say is that the session behind it was revoked, or
-// that the user's role changed, a second ago. Two things close that gap in
-// this process: `revokeAccessTokens` (called wherever a session ends or a user's
-// standing changes) and the boot cutoff below. Outside this process (another
-// instance, SQL by hand) a token stays good until it expires, which is the
-// lifetime an operator sets in Auth settings.
+// that the user's role changed, a second ago. Two things close that gap:
+// `revokeAccessTokens` (called wherever a session ends or a user's standing
+// changes), which other processes hear of through auth/revocation-sync.ts, and
+// the boot cutoff below. After SQL by hand a token stays good until it expires,
+// which is the lifetime an operator sets in Auth settings.
 
 /** Claims this server adds to every token it mints (see `accessTokenClaims`). */
 export const ACCESS_TOKEN_CLAIMS = {
@@ -114,11 +114,16 @@ let keysVersion = 0;
 let keysLoading: { version: number; keys: Promise<Map<string, VerificationKey>> } | null = null;
 
 /**
- * Forget the key set. Called by everything that changes `auth.jwks` in this
- * process, which is what makes a revoked key stop verifying immediately here.
- * The TTL is for a change made anywhere else.
+ * Forget the key set. Called by everything that changes `auth.jwks` here, which
+ * is what makes a revoked key stop verifying immediately. The TTL is for a
+ * change made by hand.
  */
 export function invalidateSigningKeys(): void {
+  applyRevocation({ kind: 'keys' });
+  publish?.({ kind: 'keys' });
+}
+
+function forgetKeys(): void {
   keys = null;
   keysVersion += 1;
 }
@@ -245,6 +250,27 @@ export const MAX_ACCESS_TOKEN_LIFETIME_MS = 7 * 24 * 60 * 60_000;
  * otherwise pass the cutoff while still carrying what the change replaced.
  */
 export function revokeAccessTokens(userId?: string | null, now = Date.now()): void {
+  setCutoff(userId, now);
+  publish?.({ kind: 'tokens', userId: userId ?? null });
+}
+
+/** What one process tells the others. */
+export type Revocation = { kind: 'tokens'; userId: string | null } | { kind: 'keys' };
+
+let publish: ((revocation: Revocation) => void) | null = null;
+
+/** How revocations made here reach the other processes; null when nothing is listening. */
+export function publishRevocationsWith(announce: typeof publish): void {
+  publish = announce;
+}
+
+/** Apply a revocation to this process alone, without announcing it. */
+export function applyRevocation(revocation: Revocation): void {
+  if (revocation.kind === 'keys') forgetKeys();
+  else setCutoff(revocation.userId, Date.now());
+}
+
+function setCutoff(userId: string | null | undefined, now: number): void {
   if (userId && userCutoffsMs.size >= MAX_USER_CUTOFFS) {
     for (const [id, cutoff] of userCutoffsMs) {
       if (now - cutoff > MAX_ACCESS_TOKEN_LIFETIME_MS) userCutoffsMs.delete(id);
@@ -267,5 +293,5 @@ export function accessTokenAccepted(userId: string, issuedMs: number): boolean {
 export function __resetAccessTokensForTests(bootMs = 0): void {
   everyoneCutoffMs = bootMs;
   userCutoffsMs.clear();
-  invalidateSigningKeys();
+  forgetKeys();
 }

@@ -1,3 +1,4 @@
+import { headerHosts } from '../lib/same-origin';
 import path from 'path';
 import Database from 'better-sqlite3';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
@@ -65,17 +66,25 @@ export function consoleAuthOptions(cfg: ConsoleAuthCfg): BetterAuthOptions {
     // while working on any deployment domain out of the box.
     trustedOrigins: async request => {
       const origins = new Set<string>(cfg.trustedOrigins ?? []);
-      const host = request?.headers?.get?.('host');
-      if (host) {
+      // The hosts isOwnOrigin accepts, so that both checks agree behind a proxy.
+      const header = (name: string) => headerHosts(request?.headers?.get?.(name) ?? undefined);
+      for (const host of [...header('host'), ...header('x-forwarded-host')]) {
         origins.add(`https://${host}`);
         origins.add(`http://${host}`);
       }
       return [...origins];
     },
-    advanced: {
-      cookiePrefix: 'console',
-      useSecureCookies: cfg.mode !== 'dev',
-    },
+    // Every project lives on a sibling subdomain, which may set a cookie for the
+    // parent domain and have it sent here first. Browsers refuse that for a
+    // `__Host-` name. Better Auth would put its own `__Secure-` in front of it.
+    advanced:
+      cfg.mode === 'dev'
+        ? { cookiePrefix: 'console', useSecureCookies: false }
+        : {
+            cookiePrefix: '__Host-console',
+            useSecureCookies: false,
+            defaultCookieAttributes: { secure: true, path: '/' },
+          },
     // Organizations ARE project scope (UsersService.projectsByUser matches
     // organization.name to a project id), so users must never create their own:
     // membership rows are written only by UsersService.

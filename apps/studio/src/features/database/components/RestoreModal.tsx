@@ -20,8 +20,10 @@ export function RestoreModal({ target, pending, onClose, onConfirm }: {
         <div className="card flex items-start gap-3 p-3" style={{ background: 'var(--surface-2)' }}>
           <AlertTriangle size={16} style={{ color: 'var(--amber)', flexShrink: 0, marginTop: 1 }} />
           <p className="text-[12px]" style={{ color: 'var(--text-dim)' }}>
-            This will overwrite the current database with the contents of this backup. Existing data not in
-            the snapshot will be lost. This cannot be undone.
+            A project backup replaces the whole database: anything created since, tables included, is removed. A
+            script holding only part of a project is applied on top instead. If it fails, nothing changes. The
+            current database is saved as a new backup first. Pause your app before you start: what it writes while
+            this runs is lost, and is not in that backup.
           </p>
         </div>
         <Field label="Backup">

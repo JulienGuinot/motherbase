@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { shield as report } from '@/mocks/fixtures';
 import { useShield } from '@/features/logs/hooks/useAdvisor';
@@ -20,13 +20,18 @@ function renderAdvisor(data: typeof report | undefined, isError = false) {
 describe('Advisor', () => {
   it('starts with all findings, keeps critical actions open and filters categories', () => {
     renderAdvisor(report);
-    const titles = screen.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent);
+    const recommendations = within(screen.getByLabelText('Recommendations'));
+    const titles = recommendations.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent);
     expect(titles).toEqual(report.recommendations.map(finding => finding.title));
     expect(screen.getByText('Enable RLS and add a SELECT policy.').closest('details')).toHaveAttribute('open');
-    fireEvent.click(screen.getByRole('tab', { name: /Performance/ }));
+    const performance = recommendations.getByText('Performance', { selector: '[role="tab"]' });
+    fireEvent.click(performance);
+    expect(performance).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('RLS disabled on posts')).not.toBeInTheDocument();
     expect(screen.getByText('Sequential scans on users')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /Operations/ }));
+    const operations = recommendations.getByText('Operations', { selector: '[role="tab"]' });
+    fireEvent.click(operations);
+    expect(operations).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('No recommendations in this view')).toBeInTheDocument();
   });
 

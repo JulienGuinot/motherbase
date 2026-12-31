@@ -9,6 +9,83 @@ then rename that heading to the version when you cut it.
 The npm packages (`@motherbase/client`, `@motherbase/cli`, ...) carry their own
 versions and are published separately; see [docs/publishing-the-sdk.md](docs/publishing-the-sdk.md).
 
+## [Unreleased]
+
+- Backups: restoring a project backup over a populated database works. It used
+  to stop at `schema "auth" already exists`. It now replaces the database in one
+  transaction, after a trial load in a disposable database and a safety copy,
+  and a failed restore changes nothing.
+- Backups: offsite copies can go to Amazon S3 or any S3-compatible service. The
+  production Compose file forwards the `BACKUP_*` variables, which it did not.
+  Studio shows the destination, whether it is on another server, the last
+  successful backup and why the last run failed.
+- Backups: `offsite` no longer depends on `STORAGE_DRIVER=s3`, and a bucket that
+  cannot be used is refused when offsite is turned on. An install that had
+  `offsite` on without a usable bucket now reports failed runs.
+- Backups: retention only deletes the dumps the schedule wrote and, counted
+  apart, the safety copies restores leave. It used to delete uploads, and any
+  other object in the bucket.
+- Backups: offsite copies now go in a folder named after the project's domain
+  (`BACKUP_PREFIX`). Copies made by earlier releases stay at the root of the
+  bucket, where Studio no longer lists or prunes them.
+- Backups: uploads, restores and archive extraction no longer load the file in
+  memory, nor go through the RAM-backed `/tmp`.
+- Edge functions: `EDGE_MAX_WORKERS` is now a hard cap, sized to the container's
+  memory by default (6 for 768 MB, was 16 and could be exceeded). Calls past it
+  wait up to 5 seconds, then get a `503` with `Retry-After`. Studio shows the
+  load and how many calls were refused.
+- An idle project sends about 97% fewer queue queries to Postgres. New work is
+  still picked up at once; the retry of a failed one can start later than before.
+- Studio: the Realtime inspector no longer polls behind the page's other tabs.
+- Studio loads the code editors for logs, database functions and Edge Functions
+  when you open them, reducing the initial download.
+- Security: Studio signs in with an `HttpOnly` cookie and no longer keeps the
+  session token in `localStorage`, where any injected script could read it.
+  Studio erases old tokens on first load. In production, sign in again over
+  HTTPS after upgrading. The new `__Host-` cookie is scoped to the console
+  host. CLI and MCP still use bearer tokens.
+- Security: the API announces access token revocations to other processes over
+  PostgreSQL and invalidates cached tokens on reconnect. A notification that
+  still fails after three retries can be missed by another process.
+- Security: REST, storage policies and realtime no longer connect to PostgreSQL
+  as the superuser, but as `motherbase_api`. A `RESET ROLE` injected into one of
+  their queries now reaches no session, key or setting. The role is created on
+  upgrade. A function that tests `session_user = 'postgres'` sees the new name.
+- Security: `better-auth` 1.7.32 and `axios` 1.23, which fix high-severity
+  advisories. CI now fails on a high advisory instead of only a critical one, and
+  audits the documentation site too.
+- CLI: passwords and secrets can be piped in with `--password-stdin` and
+  `--secret-stdin`, or typed at a masked prompt, instead of sitting in the shell
+  history. The existing flags still work.
+- `install.sh` and `deploy/update.sh` check the bundle's signed build attestation
+  when the GitHub CLI is signed in. `MOTHERBASE_REQUIRE_ATTESTATION=1` insists.
+- SQL editor: shows the first 1,000 rows of a result instead of loading all of
+  it, which could take the API down, and exports every row as CSV. The API and
+  `motherbase db sql` answer an error for a result over about 16 MB.
+- Storage: a project's disk quota now covers its database, files and local
+  backups together, as Studio said. It used to apply to each bucket separately.
+  **A project already past its quota has its uploads refused after the upgrade**:
+  raise the quota in Studio first.
+- Realtime: allowed origins changed in Studio now apply to the socket too. It
+  only read `CORS_ORIGINS`, at startup.
+- Security: signing out of Studio ends the session on the server, and changing
+  your password signs out your other sessions.
+- Studio: the organization pages have a "Sign out" button; only a project's had
+  one. Active console sessions show the browser and address they were opened from.
+- Security: a page a project serves through the console's domain, from an edge
+  function or a stored file, is now sandboxed and can set no cookie there. Its
+  scripts could act with the operator's session. The project's own domain is
+  unchanged.
+- Console: a download interrupted on the project's side now fails in the browser
+  instead of looking complete, and one the browser leaves stops on the project.
+
+**Rollback.** Keep a copy of the pre-upgrade configuration and a verified
+database backup. Rolling back the images leaves database migrations and the
+`motherbase_api` role in place. Keep that role while any upgraded API uses it.
+Before resuming scheduled backups, check the bucket and prefix. Older versions
+look at the bucket root and may prune unrelated files. Keep copies in the new
+prefix separate. A cookie name change requires signing in again.
+
 ## [1.6.0] - 2026-12-30
 
 - Edge functions: `motherbase functions deploy` sends a function with its

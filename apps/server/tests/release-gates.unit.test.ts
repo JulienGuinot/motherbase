@@ -67,6 +67,7 @@ describe('production preflight', () => {
   it('wires both CI gates, and runs the post-deploy checks only when configured', () => {
     const workflow = load(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')) as any;
     const deploy = workflow.jobs['deploy-vps'];
+    expect(workflow.jobs.runtime.needs).toEqual(expect.arrayContaining(['ci', 'website']));
     expect(deploy.needs).toEqual(expect.arrayContaining(['ci', 'runtime']));
     // Production moves on a release tag, never on a push to master.
     expect(deploy.if).toBe("startsWith(github.ref, 'refs/tags/v')");

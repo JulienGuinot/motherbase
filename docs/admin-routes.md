@@ -66,8 +66,10 @@ Source: `apps/server/controllers/admin/admin-core.controller.ts`
 | `GET` | `/api/admin/connect-info` | `connectInfo` | `adminOnly` |
 | `GET` | `/api/admin/session` | `session` | `adminOnly` |
 | `POST` | `/api/admin/sql` | `sql` | `adminOnly` |
+| `POST` | `/api/admin/sql/export` | `sqlExport` | `adminOnly` |
 | `POST` | `/api/admin/sql/readonly` | `sqlReadonly` | `adminOnly` |
 | `POST` | `/api/admin/sql/restricted` | `sqlRestricted` | `adminOnly` |
+| `POST` | `/api/admin/sql/restricted/export` | `sqlRestrictedExport` | `adminOnly` |
 | `POST` | `/api/admin/sql/restricted/readonly` | `sqlRestrictedReadonly` | `adminOnly` |
 | `GET` | `/api/admin/tables` | `tables` | `adminOnly` |
 
@@ -401,6 +403,7 @@ Source: `apps/server/controllers/admin/admin-security.controller.ts`
 | `POST` | `/api/admin/api-keys` | `createApiKey` | `adminOnly` |
 | `DELETE` | `/api/admin/api-keys/:id` | `revokeApiKey` | `adminOnly` |
 | `GET` | `/api/admin/database/connection` | `databaseConnection` | `adminOnly` |
+| `GET` | `/api/admin/edge-runtime` | `edgeRuntime` | `adminOnly` |
 | `GET` | `/api/admin/edge-secrets` | `listSecrets` | `adminOnly` |
 | `PUT` | `/api/admin/edge-secrets` | `setSecret` | `adminOnly` |
 | `DELETE` | `/api/admin/edge-secrets/:name` | `deleteSecret` | `adminOnly` |

@@ -73,3 +73,26 @@ Deno.test('health needs no token', async () => {
     await pool.shutdown();
   }
 });
+
+Deno.test('answers 503 when every process is busy, and reports it in the stats', async () => {
+  const pool = new WorkerPool({ maxWorkers: 1, maxQueue: 0 });
+  const handler = createHandler({ pool, token: TOKEN });
+  const limits = { memoryLimitMb: 128, timeoutMs: 5000 };
+  const stats = (token?: string) =>
+    handler(new Request('http://edge-runtime:9000/stats', { headers: token ? { 'x-edge-runtime-token': token } : {} }));
+  try {
+    const running = handler(post({ code: `export default async () => { await new Promise(r => setTimeout(r, 400)); return new Response('ok'); };`, limits }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const refused = await handler(post({ code: `export default () => new Response('no');`, limits }));
+    assertEquals(refused.status, 503);
+    assertEquals(refused.headers.get('retry-after'), '1');
+    await refused.body?.cancel();
+
+    assertEquals((await stats()).status, 401);
+    const report = await (await stats(TOKEN)).json();
+    assertEquals([report.running, report.maxWorkers, report.rejected], [1, 1, 1]);
+    assertEquals((await (await running).json()).response.body, 'ok');
+  } finally {
+    await pool.shutdown();
+  }
+});

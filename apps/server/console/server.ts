@@ -35,6 +35,7 @@ import { projectHostingRouter } from './routes/project-hosting.routes';
 import { BranchService } from './services/branch.service';
 import { CustomDomainService } from './services/custom-domain.service';
 import { ProjectAdminClient } from './services/project-admin.client';
+import { withoutSessionToken } from './lib/browser-session';
 import { platformLoginHandler } from './routes/login.routes';
 import { applyHttpHardening, createAuthLimiter } from './http-hardening';
 
@@ -163,7 +164,9 @@ function mountAuthRoutes(app: Express, { auth, guard, users, audit, logs }: Cons
   const authLimiter = createAuthLimiter();
   // The Better Auth handler owns /api/auth/* and MUST be mounted before
   // express.json(): it reads the raw request body itself.
-  app.all('/api/auth/*', authLimiter, enforcePasswordRotation(auth), toNodeHandler(auth));
+  app.all('/api/auth/*', authLimiter, enforcePasswordRotation(auth), toNodeHandler(
+    async (request: globalThis.Request) => withoutSessionToken(request, await auth.handler(request)),
+  ));
   // The proxy re-serialises the parsed body, so a project's large admin bodies
   // need the same limit here as in the project API, or the console caps them.
   // Behind the session check, so nobody anonymous gets 25 MB parsed.

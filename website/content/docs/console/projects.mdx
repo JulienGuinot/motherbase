@@ -67,9 +67,10 @@ Hostnames are validated per label (`^(?!-)[a-z0-9-]{1,63}(?<!-)$`, max 253 chars
 | `diskGb` | `DISK_GB` | 10 |
 
 The CPU and memory values are enforced by compose `deploy.resources.limits`, the edge runtime
-sidecar included: it is its own container but counts against the project's quota. `diskGb` is
-not enforced by Docker; it is the quota the Console's disk-usage card measures the project's
-volumes against, between 1 GB and the host's disk size. All of them are read back for
+sidecar included: it is its own container but counts against the project's quota. `diskGb`,
+between 1 GB and the host's disk size, covers the database, files and local backups together: the
+API refuses an upload that would pass it with a `413`. Nothing stops the database or a scheduled
+backup from growing past it. The Console's disk-usage card measures the project's volumes against it. All of them are read back for
 usage-versus-quota metering. Projects created before these vars existed parse back to the defaults instead of failing.
 
 On a server set up for [one project](/docs/self-hosting/setup-script/#single-project-server)
@@ -118,7 +119,7 @@ untouched: while it is off, deploying or invoking one answers "Edge functions ar
 for this project". A project created with `edgeRuntime: false` never starts the container.
 
 **Realtime.** It runs inside the API, so turning it off removes no container: it saves the
-outbox worker (a query every 2 seconds and one open connection) and one insert per REST
+outbox worker (a query a minute when idle and one open connection) and one insert per REST
 write. Changing it on a running project recreates the API container. While it is off,
 websocket clients get a `connect_error` naming the reason and
 `POST /realtime/v1/api/broadcast` answers `503`.

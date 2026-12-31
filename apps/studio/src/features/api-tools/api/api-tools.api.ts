@@ -1,5 +1,5 @@
 import { api } from '@/shared/lib/api';
-import type { EdgeFn, FnLog, InvokeResult, Secret } from '@/features/api-tools/types';
+import type { EdgeFn, EdgeRuntimeStats, FnLog, InvokeResult, Secret } from '@/features/api-tools/types';
 import type { RestResource } from '@/features/api-tools/lib/endpoints';
 
 export const apiToolsApi = {
@@ -16,6 +16,9 @@ export const apiToolsApi = {
     api.get('/admin/edge-functions').then(r => r.data.data.functions as EdgeFn[]),
   edgeFunctionLogs: (id: string) =>
     api.get(`/admin/edge-functions/${id}/logs`).then(r => r.data.data.logs as FnLog[]),
+  /** Null when the runtime is turned off or does not answer. */
+  edgeRuntime: () =>
+    api.get('/admin/edge-runtime').then(r => r.data.data.stats as EdgeRuntimeStats | null),
   createEdgeFunction: (body: { name: string; route: string; code: string }) =>
     api.post('/admin/edge-functions', body),
   updateEdgeFunction: (id: string, body: Partial<{ code: string; schedule: string | null; enabled: boolean; isPublic: boolean }>) =>

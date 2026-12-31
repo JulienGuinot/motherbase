@@ -25,6 +25,8 @@ export interface SessionUser {
   role: UserRole;
   projects: string[];
   mustChangePassword: boolean;
+  /** The session this request came with, to tell it from the operator's other ones. */
+  sessionId?: string;
 }
 
 const PASSWORD_CHANGE_PATH = '/api/platform/account/password';
@@ -84,7 +86,10 @@ export function requireSession(
       return res.status(403).json({ success: false, message: 'Cross-origin request refused' });
     }
     try {
-      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      const { response: session, headers } = await auth.api.getSession({
+        headers: fromNodeHeaders(req.headers),
+        returnHeaders: true,
+      });
       if (!session?.user) return res.status(401).json({ success: false, message: 'Unauthorized' });
       const u = session.user as {
         id: string;
@@ -98,12 +103,16 @@ export function requireSession(
       if (mustChangePassword && req.originalUrl.split('?')[0] !== PASSWORD_CHANGE_PATH) {
         return passwordChangeRequired(res);
       }
+      // Better Auth extends a session in use and renews its cookie with it. The
+      // browser has to get that cookie, or it signs out a week after the login.
+      for (const cookie of headers.getSetCookie()) res.append('Set-Cookie', cookie);
       (req as any).user = {
         id: u.id,
         email: u.email,
         role: coerceRole(u.role),
         projects: mustChangePassword ? [] : await projectsOf(u.id),
         mustChangePassword,
+        sessionId: session.session?.id,
       } as SessionUser;
       return next();
     } catch {
